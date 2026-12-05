@@ -1,0 +1,5 @@
+[  25.601]    PROJECT SAVED (AUTO)
+[  25.895] ** SAMPLE RECEIVED
+[  25.901]    the sample sent: 4800 bytes, zones 1
+[  27.607]    the sample sent: peak 0.0073 (from the bank: 0.0085)
+TWIN: 44.2 s simulated, 16 checks, 0 failed; flash: 5 erases, 45 writes; window: 0 stale reads; core 2: 2072 jobs

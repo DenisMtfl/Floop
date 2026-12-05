@@ -1,0 +1,40 @@
+==13==LeakSanitizer has encountered a fatal error.
+==13==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==13==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+  ok   bt/ble_prim
+  ok   bt/ble_time
+  ok   bt/ble_stack
+  ok   bt/ble_stack_stream
+  ok   bt/ble_stack_enc
+  ok   bt/ble_stack_smp
+  ok   bt/ble_driver
+  ok   bt/ble_driver_pair
+  ok   bt/ble_driver_nodiag
+  ok   bt/ble_driver_pair_nodiag
+  ok   bt/ble_stack_central
+  ok   bt/ble_driver_central
+  ok   bt/ble_scan_driver
+  ok   bt/ble_scan_driver_nodiag
+  ok   bt/ble_scan
+  ok   bt/ble_central
+  ok   bt/ble_central_min
+  ok   bt/ble_central_min_bond
+  ok   bt/ble_stack_central_min
+  ok   bt/ble_central_driver
+  ok   bt/ble_central_driver_nodiag
+  ok   bt/ble_midi
+  ok   bt/bt_coex
+  ok   bt/bt_inq
+  ok   bt/bt_crypto
+  ok   bt/bt_ssp
+  ok   bt/bt_lmp
+  ok   bt/bt_afh
+  ok   bt/bt_ltx
+  ok   bt/bt_l2cap
+  ok   bt/bt_sdps
+  ok   bt/bt_avrcp
+  ok   bt/bt_avdtp
+  ok   bt/bt_keep
+  ok   bt/bt_sbc
+  ok   bt/ble_f2f
+  ok   bt/ble_f2f_l3

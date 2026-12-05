@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#pragma once
+#include <stdint.h>
+#ifdef HOST
+/* PC twin has no physical radio. */
+static inline void s3_bt_init(void){}
+static inline void s3_bt_scan(void){}
+static inline void s3_bt_stop(void){}
+static inline uint32_t s3_bt_devices(void){return 0;}
+static inline const char *s3_bt_name(uint32_t i){(void)i;return "";}
+static inline const char *s3_bt_status(void){return "NO RADIO";}
+static inline void s3_bt_pick(uint32_t i){(void)i;}
+static inline void s3_bt_poll(void){}
+static inline int s3_bt_feed(const int32_t *p,uint32_t n){(void)p;(void)n;return 0;}
+#else
+void s3_bt_init(void);
+void s3_bt_scan(void);
+void s3_bt_stop(void);
+uint32_t s3_bt_devices(void);
+const char *s3_bt_name(uint32_t i);
+const char *s3_bt_status(void);
+void s3_bt_pick(uint32_t i);
+void s3_bt_poll(void);
+int s3_bt_feed(const int32_t *p,uint32_t n);
+#endif
