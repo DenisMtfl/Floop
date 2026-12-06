@@ -52,7 +52,7 @@ Stop if any prerequisite cannot be confirmed.
 
 ## Gate 4 — Bluetooth audio (experimental)
 
-Use the repeatable headset tests in [Bluetooth audio R2](BLUETOOTH.md) before claiming stable headphone support.
+Use the repeatable headset tests in [Bluetooth audio R2.1](BLUETOOTH.md) before claiming stable headphone support.
 
 - [ ] At low volume, scan and pair a test headset using the FM-1 BT AUDIO page.
 - [ ] Verify stereo output, audible dropouts, reconnect/disconnect and session behavior.

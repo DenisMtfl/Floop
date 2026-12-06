@@ -18,6 +18,7 @@
 #define FELUCCA_BT_DIAG 0
 #define FELUCCA_DUAL 0
 #define BTI_RING 12u
+#define BTA_MEMS S3_BT_REMEMBERED
 /* Conservative initial headset volume; actual acoustic level varies by sink. */
 #define BA_VOLUME 32u
 #define HALF_FRAMES 256u

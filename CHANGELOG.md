@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.4-BT-USB-R2.1 — experimental (2026-12-06)
+
+- Limit the FM-1's session-only remembered headphone list to the two most recently selected devices.
+- Preserve pairing keys for those two devices; selecting a third evicts the oldest entry.
+- Scan results and the ESP32 firmware are unchanged.
+
 ## 3.4.4-BT-USB-R2 — experimental (2026-12-06)
 
 - Correctly service Bluetooth detach after OFF, defer scans until the link is released.

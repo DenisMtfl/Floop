@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <stdint.h>
+#define S3_BT_REMEMBERED 2u /* Two most recently selected headsets per powered session. */
 #ifdef HOST
 /* PC twin has no physical radio. */
 static inline void s3_bt_init(void){}

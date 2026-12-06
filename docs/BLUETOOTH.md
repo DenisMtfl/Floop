@@ -1,18 +1,18 @@
-# Bluetooth audio — R2
+# Bluetooth audio — R2.1
 
 **Experimental hardware status: not yet validated on the physical FM-1.** This update targets reliability, not a claim of perfect headphone compatibility. The ESP32 is not required: pairing and audio streaming run on the FM-1.
 
 ## Connect
 
-1. Save and back up your projects. Install the FM-1 R2 installer only after reading [the installation guide](INSTALLATION.md).
+1. Save and back up your projects. Install the FM-1 R2.1 installer only after reading [the installation guide](INSTALLATION.md).
 2. Turn the master volume down and stop playback. Put the headphones into Bluetooth pairing mode, disconnected from competing audio sources.
 3. Press GLO and scroll to **BT AUDIO**. Turn knob 1 right to scan (approximately ten seconds).
 4. Select a device with knob 2. Turn knob 3 right to connect. Wait for **STREAMING** before starting playback.
 5. Turn knob 3 left to disconnect. Turn knob 3 right with a remembered session device selected to reconnect without a new scan.
 
-The adapter remembers up to four devices during the current powered session. The connection and its link key are not saved to flash, so power cycling the FM-1 can require pairing again. There is no transparent ESP32 audio offload.
+The adapter remembers up to two devices during the current powered session (the two most recently selected devices; selecting a third replaces the oldest). The connection and its link key are not saved to flash, so power cycling the FM-1 can require pairing again. There is no transparent ESP32 audio offload.
 
-## What R2 changes
+## What R2 and R2.1 change
 
 - Correct shutdown: the main loop finishes the Classic Bluetooth detach handshake even when the user switches BT off; an inquiry waits for an outstanding disconnect.
 - Clean media sessions: the SBC encoder, partial PCM/packet buffers and RTP counters reset between connections. A different headset cannot inherit a previous negotiated encoder configuration.
