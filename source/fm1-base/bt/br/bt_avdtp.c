@@ -66,6 +66,15 @@ int bv_sbc_choose(const uint8_t cap[4], uint8_t conf[4])
     return 1;
 }
 
+/* The FM-1 source renders 44.1 kHz PCM and the SBC encoder uses loudness.
+ * Only offer a configuration the actual encoder and packet budget can honor. */
+int bv_sbc_source_choose(const uint8_t cap[4], uint8_t conf[4])
+{
+    uint8_t supported[4] = {cap[0] & 0x23u, cap[1] & 0x15u, cap[2],
+                            cap[3] > 46u ? 46u : cap[3]};
+    return bv_sbc_choose(supported, conf);
+}
+
 uint32_t bv_setconf_par(uint8_t *out, uint32_t acp, uint32_t intseid, const uint8_t conf[4])
 {
     uint32_t k = 0, i;

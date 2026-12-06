@@ -19,8 +19,10 @@ enum { BA_CH_SDP, BA_CH_SIG, BA_CH_MEDIA, BA_CH_SDPS, BA_CH_AVC, BA_NCH };   /* 
                                                     * server; AVC: its AVRCP control channel (AVCTP, PSM 0x0017) */
 static const uint16_t ba_cid[BA_NCH] = {0x0040u, 0x0041u, 0x0042u, 0x0043u, 0x0044u};   /* our channel ids */
 #define BL_PSM_AVCTP 0x0017u
+#ifndef BA_VOLUME
 #define BA_VOLUME 90u                              /* the sink's absolute volume we set (0..127): the AirPods play at
                                                     * 0/127 until the source sets it (a Raspberry Pi's capture, 2026-10-21) */
+#endif
 
 struct ba_ch {
     uint16_t psm, dcid;
@@ -51,9 +53,15 @@ static struct {
 enum { BA_IDLE, BA_SDP, BA_SDP_DONE, BA_AV_SIG, BA_AV_DISC, BA_AV_CAPS, BA_AV_CONF, BA_AV_OPEN, BA_AV_MEDIA,
        BA_AV_START, BA_AV_READY, BA_FAILED };
 
+#if FELUCCA_BT_AUDIO
+static void ba_media_reset(void);
+#endif
 static void ba_reset(void)
 {
     uint32_t i;
+#if FELUCCA_BT_AUDIO
+    ba_media_reset();
+#endif
     ba.rxn = ba.rxneed = 0;
     ba.stage = BA_IDLE;
     ba.id = 0;
@@ -242,7 +250,7 @@ static void ba_av_in(const uint8_t *p, uint32_t n)
         ba_av_cmd(BV_GET_CAPS, par, 1);
         ba.stage = BA_AV_CAPS;
     } else if (sig == BV_GET_CAPS) {
-        if (!bv_caps_sbc(p, n, cap) || !bv_sbc_choose(cap, ba.conf)) {
+        if (!bv_caps_sbc(p, n, cap) || !bv_sbc_source_choose(cap, ba.conf)) {
             ba_line("AVDTP GET_CAPABILITIES: no SBC we can use (bytes, 0)", n, 0);
             ba.stage = BA_FAILED;
             return;
@@ -322,6 +330,17 @@ static uint8_t ba_live;                            /* bt_audio_feed streams (the
 #if BA_KEEP
 #include "bt_keep.c"                               /* the frames kept for the app's render jobs (plat_bta_job*) */
 #endif
+static void ba_media_reset(void)
+{
+    ba_pcm_cnt = ba_mlen = ba_mn = 0;
+    ba_sbc_init_done = ba_live = 0;
+    ba_rtp_seq = 0;
+    ba_rtp_ts = 0;
+#if BA_KEEP
+    ba_keep_n = 0;
+    ba_keep_done.v = 0u;
+#endif
+}
 static uint32_t ba_qavg;                           /* the audio packets queued (bt_page.c bp_mq), mean over ~0.7 s, Q8 */
 
 /* how much later than the FM-1's own output the Bluetooth stream leaves us, TIMER4 ticks; -1 not streaming
@@ -384,7 +403,7 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
         bti_st.phase != BTI_INQ_RUN || bp.stopping) {      /* (the run over or being let go: bti_run_stop keeps the mode
                                                     * and the stage, so the FM-1's own output stayed muted after a
                                                     * disconnect, the user 2026-10-20) */
-        ba_pcm_cnt = 0;
+        ba_pcm_cnt = ba_mlen = ba_mn = 0;
         ba_live = 0;
 #if BA_KEEP
         ba_keep_n = 0;                             /* (the frames of a stream that stopped: not sent) */
@@ -398,7 +417,7 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
     ba_qavg += ((int32_t)((bp_mq.w - bp_mq.r) << 8) - (int32_t)ba_qavg) >> 9;
     if (!ba_sbc_init_done) {
         uint8_t bp_max = ba.conf[3] < BA_BITPOOL ? ba.conf[3] : (uint8_t)BA_BITPOOL;   /* (the agreed range) */
-        bt_sbc_init(&ba_sbc, 44100, bp_max < ba.conf[2] ? ba.conf[2] : bp_max, 1);
+        bt_sbc_init(&ba_sbc, 44100, bp_max, (ba.conf[0] & 1u) != 0);
         ba_sbc_init_done = 1;
     }
 #if BA_KEEP

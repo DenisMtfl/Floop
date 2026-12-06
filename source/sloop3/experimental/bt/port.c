@@ -4,6 +4,7 @@
  */
 #include <stdint.h>
 #include "port.h"
+#include "retry.h"
 #include "../../core/gb.h"
 #include "../../hal/fm1/flash.h"
 #include "../../hal/fm1/irq.h"
@@ -17,6 +18,8 @@
 #define FELUCCA_BT_DIAG 0
 #define FELUCCA_DUAL 0
 #define BTI_RING 12u
+/* Conservative initial headset volume; actual acoustic level varies by sink. */
+#define BA_VOLUME 32u
 #define HALF_FRAMES 256u
 #define str_len strlen
 #define IN_POOL
@@ -53,20 +56,43 @@ void s3_bt_init(void)
     bti_attach();
     irq_on();
 }
-static uint32_t retry_at;
-static uint8_t retries;
-void s3_bt_scan(void){
-    fm1_ms=irq_ticks()/4;
-    retries=0;bta_start(BTA_MAN);
-    /* The upstream radio bring-up can interfere with core 1.
-       Pause its polled worker during the first calibration. */
+static s3_bt_retry retry;
+static uint8_t was_streaming, scan_pending;
+static void update_ms(void)
+{
+    /* irq_ticks wraps at 32 bits; accumulate elapsed ticks, not the quotient. */
+    static uint32_t last, remainder;
+    uint32_t now=irq_ticks(), delta=now-last;
+    last=now;
+    fm1_ms+=delta/4u;
+    remainder+=delta%4u;
+    fm1_ms+=remainder/4u; remainder%=4u;
+}
+static void scan_start(void)
+{
+    scan_pending=0;
     int restart=!bti_st.rf_up && cpu1_running();
     if(restart)cpu1_stop();
     bta_scan(1);
     if(restart)(void)cpu1_start();
 }
-void s3_bt_stop(void){retries=0;bta_stop();}
+void s3_bt_scan(void){
+    update_ms();
+    if(scan_pending || bta_state()==BTA_S_SCANNING)return;
+    s3_retry_cancel(&retry); was_streaming=0;
+    if(bp.stopping && bti_busy()){scan_pending=1;return;}
+    bta_start(BTA_MAN);
+    /* Finish the disconnect handshake before beginning a fresh inquiry. */
+    if(bti_busy()){scan_pending=1;return;}
+    scan_start();
+}
+void s3_bt_stop(void){
+    update_ms();s3_retry_cancel(&retry);was_streaming=scan_pending=0;
+    ba.rejoin=0;
+    if(bta.mode!=BTA_OFF)bta_stop();
+}
 const char *s3_bt_status(void){
+    if(scan_pending)return "WAIT SCAN";
     switch(bta_state()){
     case BTA_S_OFF:return "OFF";
     case BTA_S_SCANNING:return "SCANNING";
@@ -76,34 +102,65 @@ const char *s3_bt_status(void){
     case BTA_S_LINKED:return "LINKED";
     case BTA_S_SETUP:return "PAIRING";
     case BTA_S_STREAMING:return "STREAMING";
-    case BTA_S_REFUSED:return "REFUSED";
-    case BTA_S_FAILED:return "FAILED";
+    case BTA_S_REFUSED:return bta_gave_up()?"TIMEOUT":"REFUSED";
+    case BTA_S_FAILED:return retry.active?"RETRY WAIT":"FAILED";
     default:return "READY";
     }
 }
-uint32_t s3_bt_devices(void){return bta.n;}
-const char *s3_bt_name(uint32_t i){return i<bta.n?bta_dev_name(i):"";}
-void s3_bt_pick(uint32_t i){if(i<bta.n){fm1_ms=irq_ticks()/4;retries=0;bta_pick(i);}}
-void s3_bt_poll(void)
+uint32_t s3_bt_devices(void){return bta_rows();}
+const char *s3_bt_name(uint32_t i){
+    int r=bta_row(i);
+    return r>=0?bta.mem[r].name:r>-1-(int)BTA_DEVS?bta_dev_name((uint32_t)(-1-r)):"";
+}
+void s3_bt_pick(uint32_t i){
+    update_ms();
+    if(i>=bta_rows() || scan_pending || (bp.stopping && bti_busy()))return;
+    uint32_t state=bta_state();
+    if(state>=BTA_S_PAGING && state<=BTA_S_STREAMING)return;
+    s3_retry_cancel(&retry);was_streaming=0;
+    if(bta.mode==BTA_OFF)bta_start(BTA_MAN);
+    bta_pick_row(i);
+}
+void s3_bt_poll(int allow_reconnect)
 {
-    fm1_ms=irq_ticks()/4;
-    if(bta.mode==BTA_OFF)return;
+    update_ms();
+    /* Continue polling during the 300 ms LMP detach after OFF. */
+    if(bta.mode==BTA_OFF || scan_pending){
+        if(bti_busy())bti_poll();
+        if(scan_pending && !bti_busy() && allow_reconnect){
+            if(bta.mode==BTA_OFF)bta_start(BTA_MAN);
+            scan_start();
+        }
+        return;
+    }
     bti_poll();
-    if(bta_rejoin()){retries=1;retry_at=fm1_ms;}
-    if(bta_state()==BTA_S_STREAMING) retries=0;
-    if(retries && bta_state()==BTA_S_FAILED && fm1_ms-retry_at>=4000u){
-        if(retries>=5 || !bta.nmem) retries=0;
-        else {++retries;retry_at=fm1_ms;(void)bta_page(bta.mem[0].addr);}
+    uint32_t state=bta_state();
+    if(state==BTA_S_STREAMING){
+        was_streaming=1;s3_retry_cancel(&retry);return;
+    }
+    if(ba.rejoin && !bti_busy()){
+        if(allow_reconnect && bta_rejoin()){
+            s3_retry_begin(&retry,fm1_ms);
+            retry.attempts=1;
+        }
+        return;
+    }
+    if(was_streaming && state==BTA_S_FAILED && !bti_busy()){
+        was_streaming=0;s3_retry_begin(&retry,fm1_ms);
+    }
+    if(state==BTA_S_FAILED && bta.nmem &&
+       s3_retry_due(&retry,fm1_ms,allow_reconnect && !bti_busy())){
+        (void)bta_page(bta.mem[0].addr);
     }
 }
 int s3_bt_feed(const int32_t *pcm,uint32_t n)
 {
-    if(bta.mode==BTA_OFF)return 0;
+    if(bta.mode==BTA_OFF){(void)bt_audio_feed(0,0);return 0;}
     int32_t q[64];
     int on=0;
     while(n){
         uint32_t k=n>32?32:n;
-        for(uint32_t i=0;i<2*k;i++)q[i]=pcm[i]>>8;
+        for(uint32_t i=0;i<2*k;i++)q[i]=(pcm[i]+128)>>8;
         on=bt_audio_feed(q,k);
         if(!on)break;
         pcm+=2*k;n-=k;

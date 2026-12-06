@@ -1,0 +1,108 @@
+fw/main.c:3054:66: warning: misleading indentation; statement is not part of the previous 'if' [-Wmisleading-indentation]
+ 3054 |             case 39: if (v >= 1 && v <= 12) m_bend = (uint8_t)v; break;
+      |                                                                  ^
+fw/main.c:3050:13: note: previous statement is here
+ 3050 |             else switch (id) {
+      |             ^
+fw/main.c:972:48: warning: variable 'late' set but not used [-Wunused-but-set-global]
+  972 | static uint32_t load_avg, load_peak, load_max, late;   /* load_max: the worst since power-on */
+      |                                                ^
+2 warnings generated.
+In file included from experimental/bt/port.c:42:
+../fm1-base/bt/br/bt_inq.c:80:43: warning: missing field 'phase' initializer [-Wmissing-field-initializers]
+   80 | static struct bti_stat bti_st = {BTI_MAGIC};
+      |                                           ^
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:724:
+../fm1-base/bt/br/bt_audio.c:58:13: warning: unused function 'bta_hangup' [-Wunused-function]
+   58 | static void bta_hangup(void)                            /* the link (or the page) ends, the mode stays: SAVE connects again */
+      |             ^~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:724:
+In file included from ../fm1-base/bt/br/bt_audio.c:94:
+../fm1-base/bt/br/bta_mem.c:35:13: warning: unused function 'bta_forget' [-Wunused-function]
+   35 | static void bta_forget(uint32_t i)                      /* remembered device i forgotten, its key with it */
+      |             ^~~~~~~~~~
+../fm1-base/bt/br/bta_mem.c:45:12: warning: unused function 'bta_next' [-Wunused-function]
+   45 | static int bta_next(void)                               /* AUTO, no answer: the next remembered device to page -> 0: no other */
+      |            ^~~~~~~~
+../fm1-base/bt/br/bta_mem.c:52:13: warning: unused function 'bta_settle' [-Wunused-function]
+   52 | static void bta_settle(int up)                          /* a connect over: up, the device it reached goes first */
+      |             ^~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:724:
+../fm1-base/bt/br/bt_audio.c:162:20: warning: unused function 'bta_lost' [-Wunused-function]
+  162 | static const char *bta_lost(void)                       /* the link ended by itself: where it had got to, once; else 0 */
+      |                    ^~~~~~~~
+../fm1-base/bt/br/bt_audio.c:138:12: warning: unused function 'bta_out_bt' [-Wunused-function]
+  138 | static int bta_out_bt(void) { return !ba.paused; }
+      |            ^~~~~~~~~~
+../fm1-base/bt/br/bt_audio.c:149:13: warning: unused function 'bta_output' [-Wunused-function]
+  149 | static void bta_output(int bt)
+      |             ^~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:27:
+In file included from ../fm1-base/bsp/chip/fm1_ble.h:18:
+../fm1-base/bsp/chip/fm1_irq.h:93:13: warning: unused function 'fm1_irq_init' [-Wunused-function]
+   93 | static void fm1_irq_init(void)
+      |             ^~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_irq.h:124:13: warning: unused function 'fm1_irq_enable_all' [-Wunused-function]
+  124 | static void fm1_irq_enable_all(void)
+      |             ^~~~~~~~~~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:27:
+In file included from ../fm1-base/bsp/chip/fm1_ble.h:20:
+../fm1-base/bsp/chip/fm1_ble_rf.h:137:13: warning: unused function 'fm1_ble_crumb_boot' [-Wunused-function]
+  137 | static void fm1_ble_crumb_boot(void)       /* at boot (main.c): what the last run left, then from zero */
+      |             ^~~~~~~~~~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:27:
+../fm1-base/bsp/chip/fm1_ble.h:95:17: warning: unused function 'fm1_ble_clock' [-Wunused-function]
+   95 | static uint32_t fm1_ble_clock(uint32_t link)
+      |                 ^~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:112:17: warning: unused function 'fm1_ble_link_stop' [-Wunused-function]
+  112 | static uint32_t fm1_ble_link_stop(uint32_t link, uint32_t max_us)
+      |                 ^~~~~~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:129:13: warning: unused function 'fm1_ble_link_irqs_on' [-Wunused-function]
+  129 | static void fm1_ble_link_irqs_on(uint32_t link)
+      |             ^~~~~~~~~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:145:13: warning: unused function 'fm1_ble_event_tail' [-Wunused-function]
+  145 | static void fm1_ble_event_tail(uint32_t link)
+      |             ^~~~~~~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:155:13: warning: unused function 'fm1_ble_irq_regs' [-Wunused-function]
+  155 | static void fm1_ble_irq_regs(uint32_t r[5])
+      |             ^~~~~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:303:13: warning: unused function 'fm1_ble_irqs_hold' [-Wunused-function]
+  303 | static void fm1_ble_irqs_hold(int hold)
+      |             ^~~~~~~~~~~~~~~~~
+../fm1-base/bsp/chip/fm1_ble.h:317:13: warning: unused function 'fm1_ble_irq_attach' [-Wunused-function]
+  317 | static void fm1_ble_irq_attach(uint32_t prio)
+      |             ^~~~~~~~~~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:29:
+../fm1-base/bt/br/../ble/rf_share.h:28:13: warning: unused function 'rfs_le_ble' [-Wunused-function]
+   28 | static void rfs_le_ble(uint32_t base, uint32_t size)
+      |             ^~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+../fm1-base/bt/br/bt_inq.c:195:12: warning: unused function 'bti_vm_rd' [-Wunused-function]
+  195 | static int bti_vm_rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* SPI reads, no XIP decryption */
+      |            ^~~~~~~~~
+../fm1-base/bt/br/bt_inq.c:522:12: warning: unused function 'bti_clk_start' [-Wunused-function]
+  522 | static int bti_clk_start(void)
+      |            ^~~~~~~~~~~~~
+In file included from experimental/bt/port.c:42:
+In file included from ../fm1-base/bt/br/bt_inq.c:722:
+In file included from ../fm1-base/bt/br/bt_page.c:609:
+../fm1-base/bt/br/bt_acl.c:350:16: warning: unused function 'bta_lat_t' [-Wunused-function]
+  350 | static int32_t bta_lat_t(void)
+      |                ^~~~~~~~~
+22 warnings generated.
+Factory bank: 191190 -> 142348 bytes; 9 sets, 50 zones retained
+xipcheck: 357 functions may run with the window off; 517 in the window; roots not found: trs_midi_poll
+build/fw/ram.pk: 190240 bytes packed into 154013 (80 %)
+unpack: 190240 bytes back from 154025; 20000 damaged images: 20000 refused, 0 harmless; 0 failed
+build/fw/fw.area: app area 474124 bytes, app.bin 473836 bytes, CRC E40B
+ 357506	    900	 322696	 681102	  a648e	build/fw/ram.elf
+build/fw/installer-fm1.html 834660 bytes
+install_sim: OK (491520 bytes of flash.bin, area 474124)
+editor bank test: 0 failed

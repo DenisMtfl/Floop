@@ -1,5 +1,5 @@
-d994deb7054f1d72a21ec3dda911deebfe4d29092341667fa69a9188069e59b9  firmware/fm1/SLOOP-3.4.4-BT-USB-installer.html
-9238d891dca42a1a96c7b7ec2bb335da495d60373be0b46f5c66f4b75c1d34b6  firmware/fm1/SLOOP-3.4.4-BT-USB.area
+bb16378c8cb4dac5ea038aebb9ed3a6ddbe0366cbd8e3f6726470c98ccbc9715  firmware/fm1/SLOOP-3.4.4-BT-USB-installer.html
+36da41a99db4ed328b096031c1712b0d88eadb9322b6301f70d7b04e0a46155e  firmware/fm1/SLOOP-3.4.4-BT-USB.area
 163dd279456589818f02d5d054f9d4e5aa7e7e14579ff56cbf24b015406692cb  firmware/fm1/SLOOP-editor.html
 99eb4678f90f1ae76d66e1ce5c1e26368f8ef23399e35f8a20c1f48b0e8daaf1  firmware/esp32/ESP32-S3-N16R8-first-install.bin
 266c203d9d414038f1fd51489d983c352d2be1df4cc1ce9a6b8e1c756e06222e  firmware/esp32/app.bin

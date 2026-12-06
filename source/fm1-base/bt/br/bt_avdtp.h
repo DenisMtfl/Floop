@@ -20,6 +20,8 @@ int bv_caps_sbc(const uint8_t *p, uint32_t n, uint8_t sbc[4]);
 /* our SBC configuration from the sink's capabilities: 44.1 kHz else 48, joint stereo else stereo, 16 blocks, 8
  * subbands, loudness, bitpool min..min(max, 53) -> 1 when a choice exists */
 int bv_sbc_choose(const uint8_t cap[4], uint8_t conf[4]);
+/* FM-1 source: 44.1 kHz, loudness, and a bitpool no greater than 46. */
+int bv_sbc_source_choose(const uint8_t cap[4], uint8_t conf[4]);
 /* SET_CONFIGURATION's parameters (ACP SEID, INT SEID, media transport, SBC codec) -> their length */
 uint32_t bv_setconf_par(uint8_t *out, uint32_t acp, uint32_t intseid, const uint8_t conf[4]);
 

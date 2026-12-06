@@ -1,0 +1,12 @@
+app_main       6320 of  7168 bytes  ok  [core 0, main stack]
+    app_main(88) > ui_round(736) > load_project(256) > load_after(380) > proj_measure(248) > project_part(52) > save_body(208) > ev_pack(44) > *audio_yield(4) > audio_half(44) > render_block(156) > snd_mix(2588) > fx_render(24) > reverb_block(1404) > rev_write(88)
+irq_tick        108 of  2048 bytes  ok  [core 0, the tick's interrupt (+28 its entry)]
+    irq_tick(4) > *tick(4) > usb_tick(4) > usb_service(36) > e0_send(4) > e0_chunk(16) > sie_wr(12)
+isr_bti_bt      192 of  1536 bytes  ok  [Bluetooth RX IRQ]
+    isr_bti_bt(28) > bti_bt_irq(96) > blt_fill(68)
+isr_bti_slot     32 of  1536 bytes  ok  [Bluetooth slot IRQ]
+    isr_bti_slot(28) > bti_slot_irq(4)
+job_voices     2708 of  6144 bytes  ok  [core 2]
+    job_voices(0) > snd_render_voices(884) > *sq_off(12) > play_off(20) > snd_note_off(64) > release_voice(8) > *sq_on(20) > play_on(24) > snd_note_on(80) > mono_play(108) > voice_go(56) > *phys_render(1120) > modal_run(312)
+recursion: sq_off, sq_on
+calls through a pointer not followed (their targets unknown): EccPoint_mult, btp_en_start, btp_put, fm1_rfc_txlo_search, r8, sloop_favs, sloop_obj, sloop_read, sloop_theme, store_proj_begin, uECC_generate_random_int, uECC_vli_modMult_fast

@@ -75,7 +75,7 @@
 #include "../hal/fm1/irq.h"
 #include "../experimental/bt/port.h"
 
-#define VERSION "3.4.4-BT-USB"
+#define VERSION "3.4.4-BT-USB-R2"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -4455,7 +4455,10 @@ COLD static void encoders(void)
             else if(kn==1) {
                 int nn=(int)s3_bt_devices(), i=(int)bt_selected+d;
                 bt_selected=(uint32_t)(nn<=0||i<0?0:i>=nn?nn-1:i);
-            } else if(kn==2 && d>0 && bt_selected<s3_bt_devices()) s3_bt_pick(bt_selected);
+            } else if(kn==2 && d>0 && bt_selected<s3_bt_devices()) {
+                if(Q.playing || saving || !flash_xip_on()) say_bad("STOP PLAY / WAIT FOR SAVE");
+                else s3_bt_pick(bt_selected);
+            }
             continue;
         }
         if (pg == PG_MIDI || pg == PG_MIDI2 || pg == PG_SYS) {   /* (4.0, as SLOOP 2.8.5) SYSTEM: OUT SYNC IN CPU; MIDI: IN, OUT, BEND;
@@ -4939,8 +4942,8 @@ static void audio_half(void)
         for (uint32_t i = 0; i < HALF_FRAMES; i++) { int32_t g = (int32_t)(HALF_FRAMES - 1u - i); h[2 * i] = (int32_t)((int64_t)h[2 * i] * g / HALF_FRAMES); h[2 * i + 1] = (int32_t)((int64_t)h[2 * i + 1] * g / HALF_FRAMES); }
         ay_quiet = 2;
     }
-    if (audio_playing_half() != pl) late++;
     if(s3_bt_feed(h, HALF_FRAMES)) memset(h,0,2u*HALF_FRAMES*sizeof(*h));
+    if (audio_playing_half() != pl) late++;
     audio_half_done();
     uint32_t pct = (time_ticks() - t0) * 100u / half_ticks;
     crumb.load = pct > 999u ? 999u : pct; crumb.voices = (uint32_t)snd_voices(&S);   /* (3.4.4: told after a restart) */
@@ -5022,7 +5025,7 @@ int app_main(uint32_t arg)
 #ifdef HOST
         ay_mark();
 #endif
-        if (flash_xip_on()) s3_bt_poll();
+        if (flash_xip_on()) s3_bt_poll(!Q.playing && !saving && !ed_sm.on);
         /* A pulled USB cable must not keep the shared project buffer locked. */
         if(ed_sm.on && !saving && !ed_sm.phase &&
            (uint32_t)(time_ticks()-ed_sm_t)>15000000u*lsb) ed_sm.on=0;
