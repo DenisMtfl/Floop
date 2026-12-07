@@ -452,9 +452,9 @@ static void page_tracks(const ui_view *v)
         ts(34, y + (big ? 1 : 0), b, sel ? WHITE : G4); if (pn) e[0] = 0; }
         { int i2 = 0; const char *kd = v->kind[i] ? v->kind[i] : ""; for (; kd[i2] && i2 < 23; i2++) e[i2] = kd[i2]; e[i2] = 0; }
         if (34 + ws(b) + 6 + ws(e) < 196) ts(34 + ws(b) + 6, y + (big ? 1 : 0), e, sel ? col : G3);
-        if (v->rec[i]) { rect(200, y + 2, 36, 15, TE_RED); ts(206, y + 1, "REC", WHITE); }
-        else if (v->solo[i]) { rect(200, y + 2, 36, 15, WHITE); ts(202, y + 1, "SOLO", RGB(0, 0, 0)); }
-        else if (v->mute[i]) ts(204, y + 1, "MUTE", G3);
+        if (v->rec[i]) { rect(200, y + 2, 36, 15, TE_RED); fit3(&font_s, 200, y + 1, 36, 17, "REC", WHITE, 1); }
+        else if (v->solo[i]) { rect(200, y + 2, 36, 15, WHITE); fit3(&font_s, 200, y + 1, 36, 17, "SOLO", RGB(0, 0, 0), 1); }
+        else if (v->mute[i]) fit3(&font_s, 200, y + 1, 36, 17, "MUTE", G3, 1);
         for (int j = 0; j < 16; j++) {
             uint8_t f = v->cells[i][j];
             int x = 34 + j * 10;
@@ -481,9 +481,9 @@ static void page_drums(const ui_view *v)
         rect(2, 44, 34, 34, dc);
         tsc(19, 53, "KIT", RGB(0, 0, 0));
         { const char *kn = v->sound[v->trk] ? v->sound[v->trk] : "DRUMS"; cut(b, kn, 12, 140); if (wl(b) <= 140) tl(44, 46, b, WHITE); else if (wm(b) <= 140) tm(44, 52, b, WHITE); else ts(44, 54, b, WHITE); }
-        ts(194, 41, "GRID", page == 0 ? WHITE : G3);
-        ts(194, 55, "KIT", page == 1 ? WHITE : G3);
-        ts(194, 69, "SOUND", page == 2 ? WHITE : G3);
+        fit3(&font_s, 194, 41, 42, 14, "GRID", page == 0 ? WHITE : G3, 0);
+        fit3(&font_s, 194, 55, 42, 14, "KIT", page == 1 ? WHITE : G3, 0);
+        fit3(&font_s, 194, 69, 42, 14, "SOUND", page == 2 ? WHITE : G3, 0);
         rect(188, 45 + page * 14, 3, 9, dc);
     }
     if (gfx_visible(0, 84, GFX_W, 100)) {               /* KIT, SOUND: the 16 pads, lit on each hit (the GRID: page_drums3) */
@@ -688,12 +688,10 @@ static void page_menu(const ui_view *v)
         else { ts(4, 1, "MENU", C_HI); char *p = b; const char *q = MS[sec]; while (*q) *p++ = *q++; *p++ = ' '; p = put_u(p, (uint32_t)sec + 1u); *p++ = '/'; *p++ = '5'; *p = 0; tsr(236, 1, b, C_GRAY); }
         rect(0, H_HEAD, 240, 1, C_LINE);
     }
-    int x = 4;
-    for (int i = 0; i < 5; i++) {                        /* the sections as tabs: this one lit */
-        int w = ws(MS[i]);
-        if (i == sec) rect(x - 2, H_HEAD + 3, w + 4, 18, C_LINE);
-        ts(x, H_HEAD + 4, MS[i], i == sec ? WHITE : C_DIM);
-        x += w + 6;
+    for (int i = 0; i < 5; i++) {                        /* equal-width sections stay inside the screen */
+        int x = 48 * i;
+        if (i == sec) rect(x + 1, H_HEAD + 3, 46, 18, C_LINE);
+        fit3(&font_s, x + 2, H_HEAD + 3, 44, 18, MS[i], i == sec ? WHITE : C_DIM, 1);
     }
     for (int r = 0; r < 4; r++) {                        /* KNOB r + 1: its row, the value large */
         const ui_knob *k = &v->knob[r];
@@ -720,6 +718,7 @@ static void page_menu(const ui_view *v)
 #define FOOT_Y 180
 static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align)
 {
+    pend = 0;
     if (!s || !*s || w < 4 || h < 1) return;
     gfx_spacing(0); gfx_condense(100);
     const gfx_font *f = big;
