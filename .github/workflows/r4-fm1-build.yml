@@ -78,8 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r4-candidate
-          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.8-BT-USB-R4.1-exp-installer.html
-          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.8-BT-USB-R4.1-exp.area
+          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.9-BT-USB-R4.1-exp-installer.html
+          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.9-BT-USB-R4.1-exp.area
           cp source/sloop3/build/fw/stack.txt r4-candidate/
           cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" "$RUNNER_TEMP/fm1-text-fit.log" r4-candidate/
           git rev-parse HEAD > r4-candidate/SOURCE-COMMIT.txt
