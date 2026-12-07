@@ -32,7 +32,8 @@ enum {
     UI_SPLASH,                 /* the start: the SLOOP logo drawn in (vis.h) */
     UI_REC,                    /* (4.0) REC armed, its count-in, a free take: as SLOOP 2.8.5's REC screen */
     UI_MENU,                   /* (4.0) HOME held: SLOOP 2.8.5's menu (dpage: the section 0..4, knob i: its row i) */
-    UI_SLICER                  /* (4.0.3) FX > SLICER: its pattern drawn, as SLOOP 2.8.5 */
+    UI_SLICER,                 /* (4.0.3) FX > SLICER: its pattern drawn, as SLOOP 2.8.5 */
+    UI_CONNECT                 /* Bluetooth / USB roles, with explicit controls and read-only status */
 };
 /* a step cell (TRACKS) */
 enum { UC_NOTE = 1, UC_LOCK = 2, UC_COND = 4, UC_RAT = 8, UC_OUT = 16, UC_PLAY = 32 };
