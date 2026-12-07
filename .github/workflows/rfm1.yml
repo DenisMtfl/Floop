@@ -2,7 +2,7 @@ name: Build RemoteFM1 Studio Link
 
 on:
   push:
-    branches: [experimental/r4-usb-bt]
+    branches: [master]
     paths:
       - 'source/sloop3/**'
       - 'scripts/prepare-rfm1.py'
