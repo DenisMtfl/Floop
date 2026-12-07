@@ -93,6 +93,9 @@ void s3_bt_stop(void){
     if(bta.mode!=BTA_OFF)bta_stop();
 }
 int s3_bt_idle(void) { return bta.mode==BTA_OFF && !bti_busy() && !scan_pending; }
+/* R4: active audio can coexist with USB. Defer bus reset/enumeration while
+ * the radio is in inquiry, paging, negotiation or detach. */
+int s3_bt_usb_ready(void) { return !scan_pending && (!bti_busy() || bta_state()==BTA_S_STREAMING); }
 const char *s3_bt_status(void){
     if(scan_pending)return "WAIT SCAN";
     switch(bta_state()){
