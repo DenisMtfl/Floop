@@ -1,0 +1,69 @@
+name: Build RemoteFM1 Studio Link
+
+on:
+  push:
+    branches: [experimental/r4-usb-bt]
+    paths:
+      - 'source/sloop3/**'
+      - 'scripts/prepare-rfm1.py'
+      - '.github/workflows/rfm1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rfm1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rfm1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FM1VST_COMMIT: 11292d59de0137cfadcbe129638bfd57bf216de5
+      EMSDK_VERSION: 6.0.13
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Acquire pinned host adapter and toolchain
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/FM1VST"
+          git -C "$RUNNER_TEMP/FM1VST" fetch --depth 1 https://github.com/Quixotic7/FM1VST.git "$FM1VST_COMMIT"
+          git -C "$RUNNER_TEMP/FM1VST" checkout --detach FETCH_HEAD
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Prepare the Studio Link host core
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/FM1VST"
+          test "$(git hash-object source/sloop3/assets/samples-bt.bin)" = 5929da59baf7ff1dfcd5e00bd02d2657c1afbacb
+          # A symlink lets FM1VST read the actual private source commit for its descriptor.
+          rmdir "$root/cores/sloop3-fm1"
+          ln -s "$GITHUB_WORKSPACE/source/sloop3" "$root/cores/sloop3-fm1"
+          test "$(git -C "$root/cores/sloop3-fm1" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/prepare-rfm1.py "$root" source/sloop3
+      - name: Compile and validate the RemoteFM1 module
+        run: |
+          set -eo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          root="$RUNNER_TEMP/FM1VST"
+          cmake -S "$root" -B "$root/build-rfm1" -DFM1_RFM1_ONLY=ON -DFM1_PUBLIC_BUILD=ON -DFM1_ONLY_CORES=sloop3 -DCR_PYTHON="$(command -v python3)"
+          cmake --build "$root/build-rfm1" --target rfm1_sloop_studio_link -j 4
+          ctest --test-dir "$root/build-rfm1" --output-on-failure -R '^rfm1_sloop_studio_link$'
+          mkdir -p "$GITHUB_WORKSPACE/rfm1-candidate"
+          cart=("$root"/build-rfm1/rfm1/sloop_studio_link-*.rfm1)
+          "$root/build-rfm1/rfm1_run" --press PLAY@4100 --settle 4300 --seconds 2 --keys none --screen "$GITHUB_WORKSPACE/rfm1-candidate/screen.ppm" --wav "$GITHUB_WORKSPACE/rfm1-candidate/demo.wav" "${cart[0]}"
+          cp "${cart[0]}" "$GITHUB_WORKSPACE/rfm1-candidate/"
+          cd "$GITHUB_WORKSPACE/rfm1-candidate"
+          sha256sum *.rfm1 > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: SLOOP-Studio-Link-RemoteFM1
+          path: rfm1-candidate/
+          if-no-files-found: error
+          retention-days: 30
