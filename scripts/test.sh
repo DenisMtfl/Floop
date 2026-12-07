@@ -20,6 +20,8 @@ node tests/ui_test.js "$work"
 "$work/bt_reliability"
 "${CC:-cc}" -std=c11 -O2 tests/bt_remembered_test.c -o "$work/bt_remembered"
 "$work/bt_remembered"
+"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror tests/usb_bt_coexist_test.c -o "$work/usb_bt_coexist"
+"$work/usb_bt_coexist"
 # R3 shares the fm1-base USB host driver. Exercise its real code against
 # the SIE model, including the USB-audio device configuration and restoration.
 bsp="source/fm1-base/bsp"
