@@ -98,10 +98,11 @@ static void splash_shots(void)
     static const uint16_t ms[7] = { 200, 500, 800, 1200, 1700, 2500, 2600 };
     uint32_t previous = 0;
     for (int i = 0; i < 7; i++) {
-        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.6", c); }
+        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.11-BT-USB-R4.1-exp", c); }
         gfx_target(whole, 0, 0, GFX_W, GFX_H);
         gfx_audit_begin("startup"); vis_splash_draw();
         CHECK(gfx_audit_end() == 0, "startup %u: text layout", ms[i]);
+        if (ms[i] == 2500) CHECK(gfx_audit_text_count("FLOOP") == 1, "startup Floop wordmark");
         for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
             gfx_target(tbuf, tx, ty, TW, TH); vis_splash_draw();
             for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -349,7 +350,7 @@ int main(void)
     shoot(&v, "49b-usb-emulator");
     v.page = UI_MENU; v.dpage = 4;
     knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
-    knob(&v, 1, "FIRMWARE VERSION", "3.4.10-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.4.11-BT-USB-R4.1-EXP", -1, 0);
     knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
     knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
     shoot(&v, "50-menu-long");

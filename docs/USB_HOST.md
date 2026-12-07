@@ -14,7 +14,7 @@ R3 adds a USB host mode for a class-compliant, full-speed USB MIDI 1.0 keyboard 
 
 | Mode | USB connection |
 |---|---|
-| Device (default) | Editor, installer, USB audio and MIDI to a computer, or Studio Link via the ESP32 host |
+| Device (default) | Editor, installer, USB audio and MIDI to a computer, or Floop via the ESP32 host |
 | Host | Direct USB MIDI 1.0, one device directly or behind a powered hub |
 
 Host mode filters SysEx and the FM-1's update protocol stays exclusive to device mode. USB storage, USB audio peripherals and Bluetooth audio in host mode require separate support or hardware validation. R3 has passed the USB host driver's SIE model tests. A keyboard connected to a physical FM-1 still needs validation.

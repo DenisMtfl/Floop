@@ -1,8 +1,8 @@
-name: Build RemoteFM1 Studio Link
+name: Build RemoteFM1 Floop
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'source/sloop3/**'
       - 'scripts/prepare-rfm1.py'
@@ -36,7 +36,7 @@ jobs:
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
           "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
-      - name: Prepare the Studio Link host core
+      - name: Prepare the Floop host core
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/FM1VST"
@@ -63,7 +63,7 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: SLOOP-Studio-Link-RemoteFM1
+          name: Floop-RemoteFM1
           path: rfm1-candidate/
           if-no-files-found: error
           retention-days: 30

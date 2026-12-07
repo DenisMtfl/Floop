@@ -2,7 +2,7 @@
 #include <Arduino.h>
 const char PAGE[] PROGMEM = R"FM1UI(
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SLOOP Studio Link</title>
+<title>Floop</title>
 <style>
 :root{color-scheme:dark;--bg:#11151b;--card:#1b222b;--line:#333c46;--text:#e9eff5;--muted:#9faebd;--accent:#adf064;--blue:#69a9fc;font-family:system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:980px;margin:auto;padding:20px}
@@ -16,7 +16,7 @@ progress{width:100%;height:12px;accent-color:var(--accent)}.stats{display:flex;g
 #message{min-height:24px;font-size:13px;color:var(--accent);overflow-wrap:anywhere}footer{font-size:12px;color:var(--muted);text-align:center;padding:14px}
 @media(max-width:650px){.grid{grid-template-columns:1fr}main{padding:14px}.slots{grid-template-columns:repeat(2,1fr)}.file{flex-wrap:wrap}}
 </style><main>
-<header><div class="brand">SLOOP <span>STUDIO LINK</span></div><div id="conn">Connecting ...</div></header>
+<header><div class="brand">FLOOP</div><div id="conn">Connecting ...</div></header>
 <h1>Your sounds.<br>Your FM-1.</h1><p class="hint">External sample library, direct USB transfer and Bluetooth status. No computer needed.</p>
 <div class="card"><div class="stats"><span>Flash <b id="flash">--</b></span><span>PSRAM <b id="ram">--</b></span><span>Library free <b id="free">--</b></span><span>Bluetooth <b id="bt">--</b></span></div></div>
 <div class="grid">

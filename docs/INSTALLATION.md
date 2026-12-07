@@ -5,7 +5,7 @@
 **Experimental, independently modified firmware. Not endorsed by M-VAVE or SLOOP.**
 Both target firmwares have been compiled and tested in software. Physical FM-1, ESP32-S3 and Bluetooth headphone tests are still pending. Always make complete backups before installing.
 
-SLOOP Studio Link combines a modified FM-1 firmware with an ESP32-S3 USB host, a wireless sample library and an English mobile web interface. A computer is needed for initial installation, but not for normal sample transfers.
+Floop combines a modified FM-1 firmware with an ESP32-S3 USB host, a wireless sample library and an English mobile web interface. A computer is needed for initial installation, but not for normal sample transfers.
 
 Run all shell commands from the repository root unless a different working directory is explicitly stated. Before flashing, run `python3 scripts/check_firmware.py`.
 

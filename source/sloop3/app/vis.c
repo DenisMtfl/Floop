@@ -325,7 +325,7 @@ static void sloop(void)
     for (int x = 40; x < 200; x += 4) { int y = 196 + (isin(x * 7 + (int)(t * 30.0f)) * (2 + (int)(a * 4.0f)) >> 15); gfx_fill(x, y, 4, 3, gfx_mix(BG, I.col[0], 14)); }
     logo(&T, 1.0f, (float)M->mix * (1.0f / 255.0f), gfx_mix(BG, LW, 6), 1.0f, reach, bc, 1.0f, 1.0f, sh, dy);
 }
-/* Studio Link startup: two linked signal paths, traced in sequence, followed
+/* Floop startup: two linked signal paths, traced in sequence, followed
  * by the wordmark and a short progress indicator. All drawing is tile-clipped. */
 static uint32_t SPL_MS;
 static const char *SPL_VER;
@@ -381,9 +381,9 @@ void vis_splash_draw(void)
 
     gfx_condense(100);
     gfx_spacing(3);
-    gfx_text_c(&font_l, 120, 148, "SLOOP", gfx_mix(bg, white, intro_alpha(850u, 360u)));
+    gfx_text_c(&font_l, 120, 148, "FLOOP", gfx_mix(bg, white, intro_alpha(850u, 360u)));
     gfx_spacing(2);
-    gfx_text_c(&font_s, 120, 177, "STUDIO LINK", gfx_mix(bg, cyan, intro_alpha(1150u, 360u)));
+    gfx_text_c(&font_s, 120, 177, "FM-1", gfx_mix(bg, cyan, intro_alpha(1150u, 360u)));
     gfx_spacing(0);
     if (SPL_VER && SPL_MS > 1550u)
         gfx_text_c(&font_s, 120, 205, SPL_VER, gfx_mix(bg, dim, intro_alpha(1550u, 350u)));

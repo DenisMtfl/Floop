@@ -1,8 +1,8 @@
-name: Build experimental FM-1 R4
+name: Build Floop FM-1
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'source/sloop3/**'
       - 'source/fm1-base/**'
@@ -78,8 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r4-candidate
-          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.10-BT-USB-R4.1-exp-installer.html
-          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.10-BT-USB-R4.1-exp.area
+          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/Floop-3.4.11-BT-USB-R4.1-exp-installer.html
+          cp source/sloop3/build/fw/fw.area r4-candidate/Floop-3.4.11-BT-USB-R4.1-exp.area
           cp source/sloop3/build/fw/stack.txt r4-candidate/
           cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" "$RUNNER_TEMP/fm1-text-fit.log" r4-candidate/
           python3 - <<'PY'
@@ -110,7 +110,7 @@ jobs:
           (cd r4-candidate && sha256sum *.html *.area > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: fm1-r41-experimental
+          name: Floop-FM1-R4.1
           path: r4-candidate/
           if-no-files-found: error
           retention-days: 30

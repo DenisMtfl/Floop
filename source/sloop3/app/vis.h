@@ -25,6 +25,6 @@ typedef struct {
 #define VIS_MEM 11800u                      /* the working memory it needs */
 void vis_frame(uint8_t *mem, const vis_in *in);   /* a new picture: worked out once (then drawn a tile at a time) */
 void vis_draw(void);                              /* into the tile (gfx.h) */
-void vis_splash(uint32_t ms, const char *ver, const uint16_t *col);   /* the Studio Link startup animation at ms (col retained for callers) */
+void vis_splash(uint32_t ms, const char *ver, const uint16_t *col);   /* the Floop startup animation at ms (col retained for callers) */
 void vis_splash_draw(void);
 #define VIS_SPLASH_MS 2600u
