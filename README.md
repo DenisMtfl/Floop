@@ -1,6 +1,6 @@
 # SLOOP Studio Link
 
-> **Experimental R4.1 branch:** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The checked-in firmware downloads below are still R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
+> **Experimental R4.1 (master, 3.4.10):** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The checked-in firmware downloads below are still R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
 
 **An experimental two-device music workflow for the M-VAVE FM-1 and ESP32-S3 N16R8.**
 
@@ -17,7 +17,7 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 
 | Feature | Implementation | Status |
 |---|---|---|
-| SLOOP 3 groovebox | FM-1 firmware based on SLOOP 3.4.4-beta | Compiled |
+| SLOOP 3 groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Studio Link 3.4.10 | Compiled |
 | Sample library | ESP32-S3 LittleFS; approximately 13.875 MiB reserved | Compiled |
 | Mobile control | English web UI over the ESP32's local Wi-Fi access point | Software tested |
 | Sample import | WAV to FSMP/IMA-ADPCM, including drumkits | Software tested |
