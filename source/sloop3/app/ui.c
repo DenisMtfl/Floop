@@ -269,17 +269,36 @@ static void control_row(const ui_view *v, int i, int y, int h, int action, int m
     int x = 12;
     if (action) {
         char key[3] = { 'K', (char)('1' + i), 0 };
-        gfx_rfill(10, y + (h - 21) / 2, 24, 21, 4, gfx_mix(panel, accent, 9));
-        fit3(&font_s, 11, y + (h - 21) / 2, 22, 21, key, accent, 1);
+        gfx_rfill(10, y + 2, 24, 14, 3, gfx_mix(panel, accent, 9));
+        fit3(&font_s, 11, y + 2, 22, 14, key, accent, 1);
         x = 42;
     }
     fit3(&font_s, x, y + 2, 228 - x, 14, k->label, accent, 0);
     const char *value = k->value[0] ? k->value : menu ? "TURN RIGHT" : "";
-    fit3(&font_m, x, y + 17, 228 - x, 19, value, active ? WHITE : C_HI, 0);
-    if (k->bar >= 0) {
-        int w = 228 - x;
-        rect(x, y + h - 3, w, 1, C_LINE);
-        rect(x, y + h - 3, w * k->bar / 100, 2, accent);
+    uint16_t color = active ? WHITE : C_HI;
+    int wrap = gfx_text_w(&font_s, value) > 214;
+    if (!wrap) fit3(&font_m, 12, y + 17, 216, 19, value, color, 0);
+    else {
+        char line[sizeof k->value];
+        int len = 0, split = -1;
+        while (value[len]) len++;
+        for (int k = 1; k < len; k++) if (value[k] == ' ' &&
+            (split < 0 || (k > len / 2 ? k - len / 2 : len / 2 - k) <
+             (split > len / 2 ? split - len / 2 : len / 2 - split))) split = k;
+        if (split < 0) {
+            split = len / 2;
+            while (split > 0 && ((uint8_t)value[split] & 0xC0) == 0x80) split--;
+        }
+        for (int k = 0; k < split; k++) line[k] = value[k];
+        line[split] = 0;
+        const char *rest = value + split;
+        while (*rest == ' ') rest++;
+        fit3(&font_s, 12, y + 16, 216, 12, line, color, 0);
+        fit3(&font_s, 12, y + 28, 216, 12, rest, color, 0);
+    }
+    if (k->bar >= 0 && !wrap) {
+        rect(12, y + h - 3, 216, 1, C_LINE);
+        rect(12, y + h - 3, 216 * k->bar / 100, 2, accent);
     }
 }
 /* the envelope as SLOOP 2.8.5 draws it: attack straight, decay and release falling as the voice does */
