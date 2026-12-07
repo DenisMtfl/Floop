@@ -109,7 +109,8 @@ static uint8_t ep1_in[PKT] __attribute__((aligned(4)));
 static uint8_t ep1_out[PKT + 4] __attribute__((aligned(4)));
 static uint8_t name_desc[2 + 2 * (sizeof NAME - 1)];
 static const uint8_t *e0_p; static uint32_t e0_left;
-static uint8_t addr, conf, open_, addr_pending, e0_sending, e0_zlp, rx_pend, ticking;
+static uint8_t addr, conf, addr_pending, e0_sending, e0_zlp, rx_pend, ticking;
+static volatile uint8_t open_;
 /* ---- the audio input: a ring of 16-bit frames (L | R << 16) we fill a block at a time, drained a packet a
  * millisecond */
 #define UA_N 512u
@@ -302,6 +303,7 @@ static void ep1_receive(void)
         if (!(ep1_out[i] & 15u)) continue;                         /* code index 0: reserved, nothing */
         uint8_t *q = rxq[rx_w % RXN];
         q[0] = ep1_out[i]; q[1] = ep1_out[i + 1]; q[2] = ep1_out[i + 2]; q[3] = ep1_out[i + 3];
+        CSYNC();
         rx_w++;
     }
     csr = (csr & ~0x164u) | 0x10u;                                 /* the packet taken: the endpoint free again */
@@ -316,7 +318,7 @@ static void ep1_send(void)
     if (csr & 1u) return;                                          /* the last one not yet taken by the host */
     if (csr & 0x80u) sie_wr(S_TX_CSR1, csr & ~0x80u);
     uint32_t n = 0;
-    while (tx_r != tx_w && n < PKT) { const uint8_t *q = txq[tx_r % TXN]; for (int i = 0; i < 4; i++) ep1_in[n + (uint32_t)i] = q[i]; n += 4; tx_r++; }
+    while (tx_r != tx_w && n < PKT) { const uint8_t *q = txq[tx_r % TXN]; for (int i = 0; i < 4; i++) ep1_in[n + (uint32_t)i] = q[i]; n += 4; CSYNC(); tx_r++; }
     CSYNC();
     U_EP1_TADR = (uint32_t)(uintptr_t)ep1_in;
     U_EP_CNT(1) = n;
@@ -461,16 +463,25 @@ void usb_midi_open(void)
     sie_wr(S_INT_USBE, 0x07); sie_wr(S_INT_TX1E, 0x01); sie_wr(S_INT_TX2E, 0);
     sie_wr(S_INT_RX1E, 0); sie_wr(S_INT_RX2E, 0);
     U_CON0 &= ~(0x1Fu << 19);
-    conf = 0; open_ = 1;
+    conf = addr_pending = e0_sending = e0_zlp = rx_pend = ua.e0_rx = 0;
+    suspended = 1;
+    CSYNC();
+    open_ = 1;
 }
 int usb_midi_ready(void) { return open_ && conf; }
 int usb_host_live(void) { return open_ && conf && !suspended; }
 void usb_midi_close(void) { U_IO_CON0 &= ~0xF0u; open_ = 0; conf = 0; }   /* off the bus (D+ let go) */
 int usb_midi_take(uint8_t pk[4])
 {
+#if defined(S3_USB_HOST) && !defined(USB_UPDATER)
+    /* An ISR fault can precede main-loop recovery (e.g. pairing in progress).
+     * Never deliver stale events from a disconnected controller. */
+    if (uh.on && !uh.run) return 0;
+#endif
     if (rx_r == rx_w) return 0;
     const uint8_t *q = rxq[rx_r % RXN];
     pk[0] = q[0]; pk[1] = q[1]; pk[2] = q[2]; pk[3] = q[3];
+    CSYNC();
     rx_r++;
     return 1;
 }
@@ -488,6 +499,7 @@ int usb_midi_put(const uint8_t pk[4])
     if (tx_w - tx_r >= TXN) { lost++; return 0; }
     uint8_t *q = txq[tx_w % TXN];
     q[0] = pk[0]; q[1] = pk[1]; q[2] = pk[2]; q[3] = pk[3];
+    CSYNC();
     tx_w++;
     return 1;
 }
