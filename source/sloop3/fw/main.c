@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.4.6-BT-USB-R4.1-exp"
+#define VERSION "3.4.7-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -976,6 +976,11 @@ COLD static void knob(ui_view *v, int i, const char *label, const char *val, int
     ui_knob *k = &v->knob[i];
     k->label = label; k->hot = (uint8_t)hot; k->dial = 1; k->bar = (int8_t)(bar < -1 ? -1 : bar > 100 ? 100 : bar);
     int j = 0; for (; val[j] && j < (int)sizeof k->value - 1; j++) k->value[j] = val[j];
+    if (val[j] && j >= 2) {
+        j -= 2;
+        while (j > 0 && ((uint8_t)val[j] & 0xC0) == 0x80) j--;
+        k->value[j++] = '.'; k->value[j++] = '.';
+    }
     k->value[j] = 0;
 }
 COLD static void knob_n(ui_view *v, int i, const char *label, int val, int bar) { char b[12]; *put_u(b, (uint32_t)(val < 0 ? 0 : val)) = 0; knob(v, i, label, b, bar, 0); }
