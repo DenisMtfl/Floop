@@ -569,14 +569,15 @@ static void layer_title(const ui_view *v)
     uint16_t col = v->title_col ? v->title_col : tcol(v);
     const char *sub = v->toast ? v->toast : v->info ? v->info : v->sub;
     uint16_t sc = v->toast ? (v->toast_kind ? TE_RED : WHITE) : v->info ? WHITE : G3;
-    int right = v->locked || v->head_r[0] ? 154 : 232;
-    fit3(&font_l, 4, 2, right, 23, v->title, col, 0);
+    int lw = v->locked ? ws("LOCK") + 8 : 0;
+    int end = 236 - lw;
+    int title_width = v->head_r[0] ? 104 : end - 8;
+    fit3(&font_l, 4, 2, title_width, 23, v->title, col, 0);
     if (v->locked) {
-        int lw = ws("LOCK") + 8;
-        rect(236 - lw, 2, lw, 15, WHITE);
-        fit3(&font_s, 236 - lw, 2, lw, 15, "LOCK", RGB(0, 0, 0), 1);
+        rect(end, 2, lw, 15, WHITE);
+        fit3(&font_s, end, 2, lw, 15, "LOCK", RGB(0, 0, 0), 1);
     }
-    if (v->head_r[0]) fit3(&font_s, 160, 2, v->locked ? 38 : 76, 15, v->head_r, G3, 2);
+    if (v->head_r[0]) fit3(&font_s, 112, 2, end - 116, 15, v->head_r, G3, 2);
     fit3(&font_s, 4, 25, 232, 13, sub, sc, 0);
     rect(0, 38, 240, 1, G1);
 }
