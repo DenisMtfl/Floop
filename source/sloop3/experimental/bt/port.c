@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "port.h"
 #include "retry.h"
+#include "coexist.h"
 #include "../../core/gb.h"
 #include "../../hal/fm1/flash.h"
 #include "../../hal/fm1/irq.h"
@@ -95,7 +96,7 @@ void s3_bt_stop(void){
 int s3_bt_idle(void) { return bta.mode==BTA_OFF && !bti_busy() && !scan_pending; }
 /* R4: active audio can coexist with USB. Defer bus reset/enumeration while
  * the radio is in inquiry, paging, negotiation or detach. */
-int s3_bt_usb_ready(void) { return !scan_pending && (!bti_busy() || bta_state()==BTA_S_STREAMING); }
+int s3_bt_usb_ready(void) { return s3_coexist_usb_allowed(scan_pending, bti_busy(), bta_state()==BTA_S_STREAMING, bp.stopping); }
 const char *s3_bt_status(void){
     if(scan_pending)return "WAIT SCAN";
     switch(bta_state()){
