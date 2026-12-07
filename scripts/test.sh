@@ -20,4 +20,22 @@ node tests/ui_test.js "$work"
 "$work/bt_reliability"
 "${CC:-cc}" -std=c11 -O2 tests/bt_remembered_test.c -o "$work/bt_remembered"
 "$work/bt_remembered"
-echo "PASS: all firmware integrity and host-side smoke tests"
+# R3 shares the fm1-base USB host driver. Exercise its real code against
+# the SIE model, including the USB-audio device configuration and restoration.
+bsp="source/fm1-base/bsp"
+for mode in host host-audio host-name device loader; do
+  flags=()
+  case "$mode" in
+    host-audio) flags=(-DTEST_UAC=1) ;;
+    host-name) flags=(-DFELUCCA_USB_HOST_NAME=1) ;;
+    device) flags=(-DTEST_HOST=0) ;;
+    loader) flags=(-DFELUCCA_LOADER=1) ;;
+  esac
+  echo "USB SIE model: $mode"
+  "${CC:-cc}" -std=c11 -O1 -Wall -Wextra -Werror \
+    -Wno-unused-function -Wno-unused-variable -Wno-missing-field-initializers \
+    -I"$bsp/chip" -I"$bsp/tests/stub" "${flags[@]}" \
+    "$bsp/tests/usb_host_test.c" -o "$work/usb-$mode"
+  "$work/usb-$mode"
+done
+echo "PASS: all firmware integrity and host-side smoke tests (including USB SIE model)"
