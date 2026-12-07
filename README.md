@@ -74,14 +74,18 @@ The ESP32-S3 is a sample-library companion, **not** a transparent RAM expansion 
 4. For the optional bridge, connect the ESP32's native USB/OTG port to the FM-1 in USB device mode, join the ESP32's Wi-Fi network and open `http://192.168.4.1`.
 5. Follow the [hardware validation plan](docs/HARDWARE_TEST_PLAN.md) before using important samples or projects.
 
-### Current firmware builds
+### Current firmware releases
+
+Each version is published once, as a paired [GitHub Release](https://github.com/DenisMtfl/Floop/releases), after both firmware builds pass their tests from the same commit.
 
 | Target | Download |
 |---|---|
-| FM-1 hardware (experimental R4.1) | [Floop FM-1 build artifacts](https://github.com/DenisMtfl/Floop/actions/workflows/r4-fm1-build.yml) — browser installer, application area, test logs and display previews |
-| RemoteFM1 (iPhone/iPad) | [Floop RemoteFM1 build artifacts](https://github.com/DenisMtfl/Floop/actions/workflows/rfm1.yml) — extract the `.rfm1` file and import it using **Add firmware file...** |
+| FM-1 hardware | Browser installer HTML or the FM1 ZIP (installer, application area, test logs and display previews) |
+| RemoteFM1 (iPhone/iPad) | Direct .rfm1 file or the RemoteFM1 ZIP |
 
-Open the latest successful workflow run on `main` and download its artifact ZIP. The [RemoteFM1 guide](docs/REMOTE_FM1.md) explains installation and host limitations.
+Open [Releases](https://github.com/DenisMtfl/Floop/releases) and select the newest version. Use **Add firmware file...** for the RemoteFM1 module. The [RemoteFM1 guide](docs/REMOTE_FM1.md) explains installation and host limitations.
+
+The [release workflow](https://github.com/DenisMtfl/Floop/actions/workflows/release.yml) validates both packages and their checksums. Build-only workflows can also be run manually. Increase the firmware VERSION in `source/sloop3/fw/main.c` for the next release. Published versions are retained, and build artifacts remain available in Actions.
 
 The FM-1 can use its USB port in either device mode (editor or ESP32 bridge) or host mode (direct USB-MIDI controller). Bluetooth headphone output is designed to coexist with USB-MIDI host mode. Physical validation of the experimental firmware is pending.
 
@@ -139,3 +143,4 @@ The host tests require Python 3, Node.js and C/C++ compilers; they do not requir
 ## Licensing and attribution
 
 The companion bridge is GPL-3.0-only. Vendored upstream source, assets and board support retain their existing licenses and notices; this repository does not replace them. See [SLOOP 3 license](source/sloop3/LICENSE), [fm1-base licensing](source/fm1-base/LICENSING.md), [fm1-base notices](source/fm1-base/NOTICE) and the [ESP32 companion license](source/ESP32_FM1/LICENSE). This is an independent experimental adaptation.
+

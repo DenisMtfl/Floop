@@ -1,18 +1,11 @@
 name: Build Floop FM-1
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'source/sloop3/**'
-      - 'source/fm1-base/**'
-      - 'tests/**'
-      - 'scripts/test.sh'
-      - '.github/workflows/r4-fm1-build.yml'
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: fm1-r4-${{ github.ref }}
+  group: fm1-r4-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -78,8 +71,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r4-candidate
-          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/Floop-3.4.11-BT-USB-R4.1-exp-installer.html
-          cp source/sloop3/build/fw/fw.area r4-candidate/Floop-3.4.11-BT-USB-R4.1-exp.area
+          version=$(sed -n 's/^#define VERSION "\([^"]*\)"$/\1/p' source/sloop3/fw/main.c)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[-A-Za-z0-9.]*$ ]]
+          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/"Floop-$version-installer.html"
+          cp source/sloop3/build/fw/fw.area r4-candidate/"Floop-$version.area"
           cp source/sloop3/build/fw/stack.txt r4-candidate/
           cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" "$RUNNER_TEMP/fm1-text-fit.log" r4-candidate/
           python3 - <<'PY'
@@ -114,3 +109,4 @@ jobs:
           path: r4-candidate/
           if-no-files-found: error
           retention-days: 30
+

@@ -2,9 +2,9 @@
 
 The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.4.11-BT-USB-R4.1-exp` and display name **Floop**.
 
-1. Download the ZIP from the [RemoteFM1 workflow](https://github.com/DenisMtfl/Floop/actions/workflows/rfm1.yml).
-2. Extract `sloop_studio_link-3.4.11-BT-USB-R4.1-exp.rfm1` in the iOS Files app.
-3. In RemoteFM1, open the firmware picker, select **Add firmware file...** and choose the extracted file.
+1. Open [Floop Releases](https://github.com/DenisMtfl/Floop/releases) and select the newest version.
+2. Download the `sloop_studio_link-<version>.rfm1` file directly, or extract it from the RemoteFM1 ZIP in the iOS Files app.
+3. In RemoteFM1, open the firmware picker, select **Add firmware file...** and choose the downloaded file.
 
 The module runs the same synthesis engines, reduced factory sample bank, sequencer and firmware UI in WebAssembly. MIDI and audio are handled by the host app. Physical USB host enumeration, the FM-1 Bluetooth radio and the ESP32 bridge require hardware testing. The host build uses 16 MiB of WebAssembly memory and a 1 MiB simulated flash image.
 
@@ -21,3 +21,4 @@ The workflow checks the sample bank Git hash, uses FM1VST commit `11292d59de0137
 The [first verified R4.1 host build](https://github.com/DenisMtfl/Floop/actions/runs/47792427180) produced an 888,440-byte module. Format checks, keyboard audio and demo playback passed. iOS device validation remains pending.
 
 Graph pages also use two columns of wide controls with explicit knob IDs, a full-width graph title and a wider sound-name footer. Hardware candidate archives include PNG previews rendered by the UI tests.
+

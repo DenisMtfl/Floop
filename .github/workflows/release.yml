@@ -1,0 +1,122 @@
+name: Release Floop for FM-1 and RemoteFM1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'source/sloop3/**'
+      - 'source/fm1-base/**'
+      - 'tests/**'
+      - 'scripts/test.sh'
+      - 'scripts/prepare-rfm1.py'
+      - 'scripts/package_release.py'
+      - '.github/workflows/r4-fm1-build.yml'
+      - '.github/workflows/rfm1.yml'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: floop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fm1:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/r4-fm1-build.yml
+
+  rfm1:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/rfm1.yml
+
+  publish:
+    needs: [fm1, rfm1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Floop-FM1-R4.1
+          path: release-input/fm1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Floop-RemoteFM1
+          path: release-input/rfm1
+      - name: Verify commit and checksums, then package both targets
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^#define VERSION "\([^"]*\)"$/\1/p' source/sloop3/fw/main.c)
+          python3 scripts/package_release.py "$version" "$GITHUB_SHA"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          (cd release-dist && sha256sum -c SHA256SUMS.txt)
+      - name: Publish the paired firmware release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          assets=(release-dist/*)
+          # List releases before publishing, including any draft left by a retry.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\")")
+          if [[ -n "$existing" ]] && [[ "$(jq -r .draft <<<"$existing")" == false ]]; then
+            for file in "${assets[@]}"; do
+              name=$(basename "$file")
+              jq -e --arg name "$name" '.assets | any(.name == $name and .size > 0 and .state == "uploaded")' <<<"$existing" >/dev/null
+            done
+            echo "Version $VERSION already published with both firmware targets. Increment VERSION for another release."
+            exit 0
+          fi
+
+          # An existing tag must identify the exact commit being packaged.
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object")
+          if [[ -n "$ref" ]] && [[ "$(jq -r .sha <<<"$ref")" != "$GITHUB_SHA" ]]; then
+            echo "Existing tag $tag points to a different commit." >&2
+            exit 1
+          fi
+
+          cat > release-notes.md <<EOF
+          ## Floop $VERSION
+
+          Both firmware variants were built and tested from source commit $GITHUB_SHA.
+          This is an experimental prerelease. Physical FM-1 and iOS device validation are pending.
+
+          ### FM-1 hardware
+          - Download the browser installer HTML and open it in a supported desktop browser.
+          - The FM1 ZIP includes the installer, application area, checksums, test logs and display previews.
+          - Read the [hardware installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/INSTALLATION.md) before flashing.
+
+          ### RemoteFM1 for iPhone and iPad
+          - Download the .rfm1 file directly, then choose Add firmware file in RemoteFM1.
+          - The RemoteFM1 ZIP also includes the demo audio and screen capture.
+          - See the [RemoteFM1 guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/REMOTE_FM1.md).
+
+          SHA256SUMS.txt verifies the downloadable assets. SOURCE-COMMIT.txt identifies the shared source.
+          EOF
+          if [[ -z "$existing" ]]; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Floop $VERSION" --draft --prerelease --notes-file release-notes.md
+          else
+            # Only resume a draft created from this very same commit.
+            jq -e --arg sha "$GITHUB_SHA" '.draft and .target_commitish == $sha and (.body | contains("source commit " + $sha))' <<<"$existing" >/dev/null
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
+          release=$(gh release view "$tag" --json assets,isDraft)
+          jq -e '.isDraft' <<<"$release" >/dev/null
+          for file in "${assets[@]}"; do
+            name=$(basename "$file")
+            size=$(stat -c %s "$file")
+            jq -e --arg name "$name" --argjson size "$size" '.assets | any(.name == $name and .size == $size)' <<<"$release" >/dev/null
+          done
+          gh release edit "$tag" --draft=false --prerelease
+          gh release view "$tag" --json url,isDraft,isPrerelease,assets
+

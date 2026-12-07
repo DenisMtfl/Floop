@@ -1,19 +1,14 @@
 name: Build RemoteFM1 Floop
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'source/sloop3/**'
-      - 'scripts/prepare-rfm1.py'
-      - '.github/workflows/rfm1.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rfm1-${{ github.ref }}
+  group: rfm1-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -67,3 +62,4 @@ jobs:
           path: rfm1-candidate/
           if-no-files-found: error
           retention-days: 30
+
