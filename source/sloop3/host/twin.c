@@ -779,6 +779,45 @@ static uint32_t out_count(uint8_t status_hi, int drain)
     for (uint32_t i = 0; i < n; i++) if ((pk[i][1] & 0xF0) == status_hi && pk[i][3]) c++;
     (void)drain; return c;
 }
+static void trs_send(uint8_t a, uint8_t b, uint8_t c)
+{
+    uint8_t bytes[3] = {a, b, c};
+    int n = midi_msg_len(a);
+    for (int i = 0; i < n; ++i) EXPECT(tw_trs_put_in(bytes[i]), "TRS test queue full");
+}
+static int mh_held(int owner, int raw)
+{
+    for (int i = 0; i < MH; ++i) if (mh[i].on && mh[i].ch == owner && mh[i].raw == raw) return 1;
+    return 0;
+}
+static void sc_usb_loss(void)
+{
+    boot_wait();
+    MC.in = MIDI_IN_SEL; trk = 0; arpc[0].mode = AM_OFF;
+    midi_send(0x90, 60, 100); trs_send(0x90, 60, 100); wait_ms(80);
+    EXPECT(mh_held(0, 60) && mh_held(16, 60), "equal notes on USB/TRS must be independent");
+    midi_send(0xB0, 64, 127); trs_send(0xB0, 64, 127);
+    midi_send(0x80, 60, 0); trs_send(0x80, 60, 0); wait_ms(80);
+    EXPECT(mh_held(0, 60) && mh_held(16, 60) && (sus_on & 0x10001u) == 0x10001u,
+           "pedals must sustain independently");
+    tw_usb_disconnect(); wait_ms(80);
+    EXPECT(!mh_held(0, 60) && mh_held(16, 60) && (sus_on & 0x10001u) == 0x10000u,
+           "USB loss must release only USB notes and pedal");
+    midi_send(0x90, 62, 100); wait_ms(80);
+    EXPECT(mh_held(0, 62), "new USB session must play");
+    trk = 3; wait_ms(80); midi_send(0x80, 62, 0); wait_ms(80);
+    EXPECT(!mh_held(0, 62), "note-off after selecting drum track must release original raw note");
+    trs_send(0xB0, 64, 0); wait_ms(80);
+    EXPECT(!mh_held(16, 60), "TRS pedal release after USB loss must work");
+    trk = 0; arpc[0].mode = AM_UP;
+    midi_send(0x90, 64, 100); trs_send(0x90, 64, 100); wait_ms(80);
+    EXPECT(A.n == 1 && A.keys == 2, "arp duplicate pitch should have two owners");
+    tw_usb_disconnect(); wait_ms(80);
+    EXPECT(A.n == 1 && A.keys == 1, "USB disconnect must not remove TRS arp pitch");
+    trs_send(0x80, 64, 0); wait_ms(80);
+    EXPECT(A.n == 0 && !A.keys, "last arp owner must release pitch");
+    arpc[0].mode = AM_OFF;
+}
 static void sc_midi(void)
 {
     boot_wait();
@@ -2971,7 +3010,7 @@ static const struct { const char *name; void (*fn)(void); } SC[] = {
     { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
     { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
-    { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };
+    { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };
 static void (*tw_sc)(void);
 static void *tw_script(void *arg)
 {
