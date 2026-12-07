@@ -19,6 +19,13 @@ unsigned gfx_audit_end(void)
     audit_screen = NULL; audit_text = NULL;
     return audit_errors;
 }
+unsigned gfx_audit_text_count(const char *s)
+{
+    unsigned count = 0;
+    for (unsigned i = 1; i <= audit_id && i < 256; i++)
+        if (!strcmp(s, audit_names[i])) count++;
+    return count;
+}
 static void audit_issue(const char *why, int x, int y, unsigned other)
 {
     if (audit_reported) return;
