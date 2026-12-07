@@ -55,6 +55,10 @@ FAM = {"irq_tick": ["tick"], "cpu1_main": ["job_voices"],
        "seq_advance_by": ["sq_switched"]}                       # (3.4.2: a pattern changed, its sound before its notes)
 # (3.4.3) the project's writer and reader serve the sound from inside (app/project.c project_yield)
 for f in ("ev_pack", "save_body", "pwhole"): FAM[f] = ["audio_yield"]
+# USB control waits invoke the cooperative coexistence callback, potentially
+# through an inlined watchdog feed. Count the renderer and radio poll stack.
+for f in ("fm1_wdt_feed", "uh_wait", "uh_csr0", "uh_ctl", "usb_midi_open"):
+    FAM[f] = ["usb_coexist_yield"]
 for f in ("ev_unpack", "load_body"): FAM[f] = ["audio_quiet"]   # (a load: the halves given silence, fw/main.c quiet_begin)
 for f in ("snd_render_voices", "release_voice", "snd_note_off", "voice_go", "mono_play", "start_note", "lofi_start",
           "tracks_tick"): FAM[f] = ENG
