@@ -96,7 +96,12 @@ void s3_bt_stop(void){
 int s3_bt_idle(void) { return bta.mode==BTA_OFF && !bti_busy() && !scan_pending; }
 /* R4: active audio can coexist with USB. Defer bus reset/enumeration while
  * the radio is in inquiry, paging, negotiation or detach. */
-int s3_bt_usb_ready(void) { return s3_coexist_usb_allowed(scan_pending, bti_busy(), bta_state()==BTA_S_STREAMING, bp.stopping); }
+int s3_bt_usb_ready(void)
+{
+    /* bp.stopping is retained after a completed detach until the next page. */
+    int busy = bti_busy();
+    return s3_coexist_usb_allowed(scan_pending, busy, bta_state()==BTA_S_STREAMING, busy && bp.stopping);
+}
 const char *s3_bt_status(void){
     if(scan_pending)return "WAIT SCAN";
     switch(bta_state()){
