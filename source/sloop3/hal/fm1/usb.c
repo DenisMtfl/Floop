@@ -129,7 +129,8 @@ static struct {
 #define RXN 64u
 #define TXN 64u
 static uint8_t rxq[RXN][4] __attribute__((section(".lowbss"))), txq[TXN][4] __attribute__((section(".lowbss")));   /* (written before read) */
-static uint32_t rx_w, rx_r, tx_w, tx_r, lost;
+static volatile uint32_t rx_w, rx_r, tx_w, tx_r;
+static uint32_t lost;
 
 static void pause_(void) { for (int i = 0; i < 40; i++) __asm__ volatile("nop" ::: "memory"); }
 static void sie_wr(uint32_t r, uint32_t v)
@@ -399,6 +400,10 @@ static void frame_watch(uint32_t bus)
     if (f != frame_n) { frame_n = f; t_moved = now; suspended = 0; }
     else if (now - t_moved > 100000u * mhz) suspended = 1;
 }
+#if defined(S3_USB_HOST) && !defined(USB_UPDATER)
+#include "usb_host_port.inc"
+#endif
+
 static void usb_service(void)
 {
     if (!open_) return;
@@ -419,7 +424,13 @@ static void usb_service(void)
     ep4_service();
 }
 void usb_midi_poll(void) { if (!ticking) usb_service(); }   /* (once the tick serves the port: nothing here) */
-void usb_tick(void) { usb_service(); }
+void usb_tick(void)
+{
+#if defined(S3_USB_HOST) && !defined(USB_UPDATER)
+    if (s3_usb_host_tick()) return;
+#endif
+    usb_service();
+}
 void usb_by_tick(void) { ticking = 1; }   /* (before the tick starts: the main loop never serves the port again) */
 
 void usb_midi_open(void)
@@ -459,7 +470,15 @@ int usb_midi_take(uint8_t pk[4])
 }
 int usb_midi_put(const uint8_t pk[4])
 {
-    if (!conf) return 0;
+    if (!conf) {
+#if defined(S3_USB_HOST) && !defined(USB_UPDATER)
+        if (!uh.run || !uh.out_mps || !uh_midi_ok((uint32_t)pk[0] | (uint32_t)pk[1] << 8 |
+                                                (uint32_t)pk[2] << 16 | (uint32_t)pk[3] << 24))
+            return 0;
+#else
+        return 0;
+#endif
+    }
     if (tx_w - tx_r >= TXN) { lost++; return 0; }
     uint8_t *q = txq[tx_w % TXN];
     q[0] = pk[0]; q[1] = pk[1]; q[2] = pk[2]; q[3] = pk[3];

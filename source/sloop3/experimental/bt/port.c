@@ -92,6 +92,7 @@ void s3_bt_stop(void){
     ba.rejoin=0;
     if(bta.mode!=BTA_OFF)bta_stop();
 }
+int s3_bt_idle(void) { return bta.mode==BTA_OFF && !bti_busy() && !scan_pending; }
 const char *s3_bt_status(void){
     if(scan_pending)return "WAIT SCAN";
     switch(bta_state()){

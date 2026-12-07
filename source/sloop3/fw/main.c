@@ -75,7 +75,7 @@
 #include "../hal/fm1/irq.h"
 #include "../experimental/bt/port.h"
 
-#define VERSION "3.4.4-BT-USB-R2.1"
+#define VERSION "3.4.4-BT-USB-R3"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -205,7 +205,7 @@ enum { PG_TRACKS, PG_STEPS, PG_OSC, PG_FILTER, PG_VOICE, PG_ENV, PG_ENVDEST, PG_
        PG_LFO, PG_SEL, PG_ARP, PG_LFODEST, PG_MASTER, PG_PLAY, PG_ARP2, PG_FX2, PG_DSOUND, PG_SEL2, PG_MIDI, PG_MIDI2, PG_NOTES,
        PG_LFO3, PG_INS, PG_INSMIX, PG_SLC, PG_USER, PG_TEX1, PG_TEX2, PG_SONG2, PG_SND, PG_FX3, PG_GREC,
        /* (4.0, as SLOOP 2.8.5) */
-       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_NPG };
+       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_NPG };
 /* (4.0) each button's pages, in SLOOP 2.8.5's order: tapped again, the next; SELECT, the previous / next (it stops at
  * the ends). PG_PLAY (3.x's PLUS) is gone: its values went where SLOOP 2.8.5 has them (GLMOD to VOICE, TYPE to
  * FILTER, DST to FX, TRIM to VOICE 2). (PG_PLAY PG_SONG PG_SND: kept, no button opens them) */
@@ -213,14 +213,14 @@ static const uint8_t GRP_EDIT[6] = { PG_OSC, PG_FILTER, PG_AFLT, PG_VOICE, PG_VO
                      GRP_FX[7] = { PG_FX, PG_TFLT, PG_SLC, PG_INS, PG_INSMIX, PG_FX2, PG_FX3 },
                      GRP_LFO[3] = { PG_LFO, PG_LFO3, PG_LFODEST }, GRP_ENV[2] = { PG_ENV, PG_ENVDEST },
                      GRP_SEL[2] = { PG_SEL, PG_SEL2 }, GRP_ARP[2] = { PG_ARP, PG_ARP2 },
-                     GRP_GLO[10] = { PG_GLOBAL, PG_MASTER, PG_SYS, PG_GDRUM, PG_TEX1, PG_TEX2, PG_MIDI, PG_MIDI2, PG_GREC, PG_BT },
+                     GRP_GLO[11] = { PG_GLOBAL, PG_MASTER, PG_SYS, PG_GDRUM, PG_TEX1, PG_TEX2, PG_MIDI, PG_MIDI2, PG_GREC, PG_BT, PG_USB_HOST },
                      GRP_SAVE[4] = { PG_PRESETS, PG_USER, PG_SAVEPAT, PG_TOOLS },   /* (as SLOOP 2.8.5; 4.0.7: PROJECT only after SONG) */
                      GRP_SEQ[3] = { PG_NOTES, PG_PAT, PG_SONG2 },                    /* a synth track (SONG: a screen of its own) */
                      GRP_DSEQ[5] = { PG_STEPS, PG_KIT, PG_DSOUND, PG_PAT, PG_SONG2 };   /* the drums: GRID, KIT, SOUND, then PATTERN, SONG */
 static const char *const PG_NAME[PG_NPG] = { "TRACKS", "GRID", "", "", "VOICE", "ENV", "ENV DEST", "FX", "KIT", "GLOBAL", "SONG",
     "LFO", "SEL", "ARP", "LFO DEST", "MASTER", "PLUS", "ARP 2", "DLY", "SOUND", "SEL 2", "MIDI", "MIDI 2", "NOTES",
     "LFO 2", "INSERT", "INSERT 2", "SLICER", "USER", "TEXTURE", "TEXTURE 2", "SONG", "SOUNDS", "REV/CHO", "REC",
-    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "BT AUDIO" };
+    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "BT AUDIO", "USB HOST" };
 /* the sound's pages (SLOOP's model, engine.h SP_*): EDIT 1/4 and 2/4 the engine's eight (its own names, engdesc.c),
  * 3/4 how it plays, 4/4 the rest; ENV, ENV DEST; LFO, its depths, its trigger */
 static const int8_t P_OSC[4] = { SP_E0, SP_E1, SP_E2, SP_E3 }, P_FLT[4] = { SP_E4, SP_E5, SP_E6, SP_E7 },
@@ -849,7 +849,7 @@ static int grp_of(int b, const uint8_t **l)  /* (4.0) a button's pages */
     case BTN_ENV: *l = GRP_ENV; return 2;
     case BTN_SEL: *l = GRP_SEL; return 2;
     case BTN_ARP: *l = GRP_ARP; return 2;
-    case BTN_GLO: *l = GRP_GLO; return 10;
+    case BTN_GLO: *l = GRP_GLO; return sizeof GRP_GLO;
     case BTN_SAVE: *l = GRP_SAVE; return 4;
     case BTN_SEQ: if (is_drum(trk)) { *l = GRP_DSEQ; return 5; } *l = GRP_SEQ; return 3;
     default: *l = 0; return 0;
@@ -1733,6 +1733,11 @@ COLD static void fill_view(ui_view *v)
                 knob(v, 2, "DUCK", S.tx[6] ? "ON" : "OFF", S.tx[6] * 100, 0);
                 v->knob[3].label = 0;
             }
+        } else if (pg == PG_USB_HOST) {
+            v->page = UI_GENERIC;
+            knob(v,0,"USB ROLE",s3_usb_host_enabled()?"HOST":"DEVICE",-1,0);
+            knob(v,2,"STATUS",s3_usb_host_status(),-1,0);
+            knob(v,3,"HOST","+ ON / - OFF",-1,0);
         } else if (pg == PG_BT) {
             v->page = UI_GENERIC;
             uint32_t n=s3_bt_devices();
@@ -2665,8 +2670,19 @@ COLD static void midi_in(const midi_msg *m, uint32_t now)
 static void midi_poll(void)
 {
     usb_midi_poll();
+    if (!flash_xip_on()) { if (ed_tx_n) ed_pump(); return; }                    /* (a save under way: the messages wait in their queues) */
+    if (s3_usb_host_lost()) {
+        midi_all_off(-1);
+        midi_fx(mfx_key + 53, 0);
+        rm_rel |= rm_held;
+        rm_held = rm_pr = 0;
+        ext_start = 0;
+        ed_tx_n = ed_pending = 0;
+        memset(&mp_usb, 0, sizeof mp_usb);
+        mp_usb.sxe = ed_rx;
+        mp_usb.sxe_cap = sizeof ed_rx;
+    }
     if (ed_tx_n) ed_pump();
-    if (!flash_xip_on()) return;                    /* (a save under way: the messages wait in their queues) */
     uint32_t now = time_ticks();
     uint8_t pk[4]; midi_msg m;
     for (int k = 0; k < 32 && usb_midi_take(pk); k++) {
@@ -4447,7 +4463,18 @@ COLD static void encoders(void)
             if (e == ENC_PRESETS) choose_preset(d);
             continue;
         }
+        if (pg == PG_USB_HOST) {
+            if (kn == 3 && d) {
+                if (saving || sbuf_held() || !flash_xip_on()) say_bad("WAIT FOR TRANSFER");
+                else if (Q.playing) say_bad("STOP PLAYBACK");
+                else if (d > 0 && !s3_bt_idle()) say_bad("TURN BT AUDIO OFF");
+                else if (d > 0 && usb_host_live()) say_bad("UNPLUG USB HOST FIRST");
+                else s3_usb_host_request(d > 0);
+            }
+            continue;
+        }
         if (pg == PG_BT) {
+            if (s3_usb_host_enabled()) { if (d > 0) say_bad("TURN USB HOST OFF"); continue; }
             if(kn==0 && d>0) {
                 if(Q.playing || saving || !flash_xip_on()) say_bad("STOP PLAY / WAIT FOR SAVE");
                 else { bt_selected=0; s3_bt_scan(); }
@@ -5025,7 +5052,10 @@ int app_main(uint32_t arg)
 #ifdef HOST
         ay_mark();
 #endif
-        if (flash_xip_on()) s3_bt_poll(!Q.playing && !saving && !ed_sm.on);
+        if (flash_xip_on()) {
+            s3_bt_poll(!Q.playing && !saving && !ed_sm.on);
+            if (!saving && !sbuf_held()) s3_usb_host_task(audio_yield);
+        }
         /* A pulled USB cable must not keep the shared project buffer locked. */
         if(ed_sm.on && !saving && !ed_sm.phase &&
            (uint32_t)(time_ticks()-ed_sm_t)>15000000u*lsb) ed_sm.on=0;

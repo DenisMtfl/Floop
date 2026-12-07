@@ -17,3 +17,19 @@ void usb_tick(void);                       /* (the 2 kHz interrupt) */
 void usb_by_tick(void);                    /* (then usb_midi_poll does nothing: call before the tick starts) */
 void usb_audio_put(const int32_t *lr24, uint32_t frames);   /* a block of the output (24 bits in 32, L R ...) */
 void usb_audio_rate(int mode);             /* HOME's USB RATE: 0 the host's choice, 1 44.1 kHz, 2 48 kHz */
+
+
+/* Native USB-MIDI host. USB role is reset to device mode on power-up. */
+#ifdef HOST
+static inline int s3_usb_host_enabled(void) { return 0; }
+static inline void s3_usb_host_request(int on) { (void)on; }
+static inline void s3_usb_host_task(void (*yield_audio)(void)) { (void)yield_audio; }
+static inline int s3_usb_host_lost(void) { return 0; }
+static inline const char *s3_usb_host_status(void) { return "NO HARDWARE"; }
+#else
+int s3_usb_host_enabled(void);
+void s3_usb_host_request(int on);
+void s3_usb_host_task(void (*yield_audio)(void));
+int s3_usb_host_lost(void);
+const char *s3_usb_host_status(void);
+#endif

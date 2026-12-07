@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.4-BT-USB-R3 — experimental (2026-12-07)
+
+- Add native FM-1 USB-MIDI host mode for class-compliant USB MIDI 1.0 devices via the fm1-base host driver.
+- Switch the USB port on the GLO page and restore device mode at power-on.
+- Accept MIDI channel messages and clock/transport. Release held MIDI notes when the USB session ends.
+- USB host and Bluetooth audio are mutually exclusive in this release pending a physical coexistence test.
+
 ## 3.4.4-BT-USB-R2.1 — experimental (2026-12-06)
 
 - Limit the FM-1's session-only remembered headphone list to the two most recently selected devices.

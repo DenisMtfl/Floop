@@ -20,6 +20,8 @@ SECTIONS {
     */ui.o(.text* .rodata*) */gfx.o(.text* .rodata*) */fonts.o(.text* .rodata*) */presets.o(.text* .rodata*)
     */preset_data.o(.text* .rodata*) */engdesc.o(.text* .rodata*) */project.o(.text* .rodata*) */harmony.o(.text* .rodata*)
     */project.o(.text* .rodata*) */main.o(.rodata*) */sloopimport.o(.text* .rodata*) */sloop_kinds.o(.text* .rodata*) */usersnd.o(.text* .rodata*) */xbank.o(.text* .rodata*) */vis.o(.text* .rodata*) */slice_scan.o(.text* .rodata*) */demo_song.o(.text* .rodata*) */drumkits.o(.text* .rodata*)
+    */usb.o(.text.uh_ctl .text.uh_csr0 .text.uh_wait .text.uh_probe .text.uh_hub* .text.uh_connect .text.uh_host_up .text.usb_host_task)
+    */port.o(.text.bta_page .text.bti_prepare .text.scan_start)
     *(.xtext*)
     . = ALIGN(4);
   } > xip

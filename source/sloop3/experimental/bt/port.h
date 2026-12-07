@@ -7,6 +7,7 @@
 static inline void s3_bt_init(void){}
 static inline void s3_bt_scan(void){}
 static inline void s3_bt_stop(void){}
+static inline int s3_bt_idle(void){return 1;}
 static inline uint32_t s3_bt_devices(void){return 0;}
 static inline const char *s3_bt_name(uint32_t i){(void)i;return "";}
 static inline const char *s3_bt_status(void){return "NO RADIO";}
@@ -17,6 +18,7 @@ static inline int s3_bt_feed(const int32_t *p,uint32_t n){(void)p;(void)n;return
 void s3_bt_init(void);
 void s3_bt_scan(void);
 void s3_bt_stop(void);
+int s3_bt_idle(void);
 uint32_t s3_bt_devices(void);
 const char *s3_bt_name(uint32_t i);
 const char *s3_bt_status(void);

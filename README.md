@@ -20,7 +20,8 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 | Mobile control | English web UI over the ESP32's local Wi-Fi access point | Software tested |
 | Sample import | WAV to FSMP/IMA-ADPCM, including drumkits | Software tested |
 | Sample transfer | Acknowledged USB-MIDI SysEx chunks to four FM-1 user slots | Protocol tested |
-| Bluetooth headphones | FM-1 A2DP source R2.1; two session-remembered headsets | Compiled; hardware pending |
+| Bluetooth headphones | FM-1 A2DP source; two session-remembered headsets | Compiled; hardware pending |
+| Direct USB-MIDI controller | FM-1 USB host for a class-compliant keyboard or controller | Software model tested; hardware pending |
 | Direct sample streaming / real-time synchronization | Not implemented | Future research |
 
 ## Architecture
@@ -48,7 +49,7 @@ The ESP32-S3 is a sample-library companion, **not** a transparent RAM expansion 
 
 | Artifact | Purpose |
 |---|---|
-| [FM-1 browser installer](firmware/fm1/SLOOP-3.4.4-BT-USB-installer.html) | Modified SLOOP 3 R2.1 installation via m-bootloader |
+| [FM-1 browser installer](firmware/fm1/SLOOP-3.4.4-BT-USB-installer.html) | Modified SLOOP 3 R3 installation via m-bootloader |
 | [FM-1 application area](firmware/fm1/SLOOP-3.4.4-BT-USB.area) | Developer artifact, not a universal flash image |
 | [SLOOP web editor](firmware/fm1/SLOOP-editor.html) | Standard wired editor |
 | [ESP32-S3 full first-install image](firmware/esp32/ESP32-S3-N16R8-first-install.bin) | 16 MiB image, offset `0x0`; overwrites existing flash |
@@ -82,6 +83,8 @@ The host tests require Python 3, Node.js and C/C++ compilers; they do not requir
 | [docs](docs) | Installation, architecture, development, validation and roadmap |
 
 ## Project status
+
+- [Native USB-MIDI host](docs/USB_HOST.md) for a directly connected controller
 
 - [Bluetooth audio R2.1](docs/BLUETOOTH.md) — connection, reliability changes and headset validation
 

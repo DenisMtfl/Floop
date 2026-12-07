@@ -533,6 +533,9 @@ static void uh_fail(void)
 
 /* Retain ring slots and the DMA buffer until ACK. A NAK or transient error retries the same data toggle;
  * a stall, repeated errors or 500 ms without completion hands recovery to the main loop. Never wait here. */
+#ifndef UH_MIDI_OUT_PACKET
+#define UH_MIDI_OUT_PACKET(i) midi_out_q[(i)]
+#endif
 static void uh_tx_poll(void)
 {
     uint32_t csr = sie_rd(S_TXCSR1), n = 0;
@@ -555,7 +558,7 @@ static void uh_tx_poll(void)
         uh.tx_count = uh.tx_errors = 0;
     }
     while (mo_r + n / 4u != mo_w && n + 4u <= uh.out_mps) {
-        uint32_t p = midi_out_q[(mo_r + n / 4u) % MQ];
+        uint32_t p = UH_MIDI_OUT_PACKET((mo_r + n / 4u) % MQ);
         ep1tx[n] = (uint8_t)p;
         ep1tx[n + 1] = (uint8_t)(p >> 8);
         ep1tx[n + 2] = (uint8_t)(p >> 16);

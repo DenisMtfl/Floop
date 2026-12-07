@@ -63,6 +63,10 @@ Run all shell commands from the repository root unless a different working direc
 5. Select target slot USR1–4 and choose **Load to FM-1**. Explicitly confirm the overwrite; the old slot will be replaced. Stop playback on the FM-1. The source sample remains on the ESP32. Once the transfer is confirmed, select the corresponding user slot under SAMPLE/SLICE or YOUR KITS on the FM-1.
 6. Bluetooth: press GLO and use SELECT to reach the final **BT AUDIO** page. Put headphones into pairing mode and stop playback. Turn KNOB 1 right to scan, KNOB 2 to select a device, KNOB 3 right to connect or left to disconnect. R2.1 remembers the two most recently selected headphones during the current powered session; link keys are not persisted to flash. After a lost stream reconnect attempts wait until playback and storage work are idle; OFF cancels retries. See [Bluetooth audio R2.1](BLUETOOTH.md). Bluetooth audio introduces audible latency; use wired headphones for live performance. The ESP32-S3 does not provide A2DP audio.
 
+## Native USB-MIDI host
+
+A class-compliant USB MIDI 1.0 keyboard or controller can connect directly to the FM-1 in R3. See [USB host setup](USB_HOST.md) for port roles, power and the hardware validation steps.
+
 ## Features and limitations
 
 - Retains SLOOP's five tracks, thirteen engines, presets, sequencer, 27 punch-ins and USB audio/MIDI on the FM-1.
