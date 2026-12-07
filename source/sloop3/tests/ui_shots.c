@@ -20,7 +20,9 @@ static int checks, fails;
 
 static void shoot(const ui_view *v, const char *name)
 {
-    gfx_target(whole, 0, 0, GFX_W, GFX_H); ui_draw(v);
+    gfx_target(whole, 0, 0, GFX_W, GFX_H);
+    gfx_audit_begin(name); ui_draw(v);
+    CHECK(gfx_audit_end() == 0, "%s: text layout", name);
     for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
         gfx_target(tbuf, tx, ty, TW, TH); ui_draw(v);
         for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -85,7 +87,9 @@ static void splash_shots(void)
     uint32_t previous = 0;
     for (int i = 0; i < 7; i++) {
         { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.6", c); }
-        gfx_target(whole, 0, 0, GFX_W, GFX_H); vis_splash_draw();
+        gfx_target(whole, 0, 0, GFX_W, GFX_H);
+        gfx_audit_begin("startup"); vis_splash_draw();
+        CHECK(gfx_audit_end() == 0, "startup %u: text layout", ms[i]);
         for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
             gfx_target(tbuf, tx, ty, TW, TH); vis_splash_draw();
             for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -295,6 +299,29 @@ int main(void)
     knob(&v, 0, "LINE", "3/5", 50, 0); knob(&v, 1, "PAT", "P2", 14, 0); knob(&v, 2, "BARS", "2", 3, 0); knob(&v, 3, "LINES", "5", 5, 0);
     shoot(&v, "46-song");
     v.sg_n = 0; knob(&v, 3, "LINES", "0", 0, 0); v.knob[0].label = v.knob[1].label = v.knob[2].label = 0; shoot(&v, "47-song-vide");
+    /* Long status/command strings, external names and extreme counters. */
+    memset(&v, 0, sizeof v);
+    v.page = UI_GENERIC; v.ntrk = 5; v.kind[0] = "ANALOG"; v.sound[0] = "WIDE STEREO SYNTH"; v.bpm = 300;
+    snprintf(v.page_name, sizeof v.page_name, "BT AUDIO 10/11");
+    knob(&v, 0, "SCAN", "+ START / - OFF", -1, 0);
+    knob(&v, 1, "DEVICE", "AIRPODS PRO (DENIS) USB AUDIO", -1, 0);
+    knob(&v, 2, "CONNECT", "+ YES / - OFF", -1, 0);
+    knob(&v, 3, "STATE", "WAIT FOR BT SETUP", -1, 0);
+    shoot(&v, "48-bluetooth-long");
+    snprintf(v.page_name, sizeof v.page_name, "USB HOST 11/11");
+    knob(&v, 0, "USB ROLE", "DEVICE", -1, 0);
+    knob(&v, 1, "LATE", "99999", -1, 0);
+    knob(&v, 2, "STATUS", "UNPLUG USB HOST FIRST", -1, 0);
+    knob(&v, 3, "HOST", "+ ON / - OFF", -1, 0);
+    shoot(&v, "49-usb-long");
+    v.page = UI_MENU; v.dpage = 4;
+    knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.4.7-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
+    knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
+    shoot(&v, "50-menu-long");
+    v.page = UI_TRACKS; v.playing = 1; v.bar = 65535; v.beat = 4;
+    shoot(&v, "51-max-bar");
     gb_tables_init(); vis_shots(); splash_shots();
     printf("ui: %d checks, %d failed\n", checks, fails);
     return fails != 0;
