@@ -2,7 +2,7 @@ name: Build experimental FM-1 R4
 
 on:
   push:
-    branches: [experimental/r4-usb-bt]
+    branches: [master]
     paths:
       - 'source/sloop3/**'
       - 'source/fm1-base/**'
