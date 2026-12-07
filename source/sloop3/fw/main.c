@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.4.8-BT-USB-R4.1-exp"
+#define VERSION "3.4.9-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -1742,9 +1742,9 @@ COLD static void fill_view(ui_view *v)
         } else if (pg == PG_USB_HOST) {
             v->page = UI_CONNECT;
             knob(v,0,"USB ROLE",s3_usb_host_enabled()?"HOST":"DEVICE",-1,0);
-            *put_u(b, late > 99999u ? 99999u : late) = 0; knob(v,1,"LATE",b,-1,0);
+            *put_u(b, late > 99999u ? 99999u : late) = 0; knob(v,1,"LATE AUDIO BLOCKS",b,-1,0);
             knob(v,2,"STATUS",s3_usb_host_status(),-1,0);
-            knob(v,3,"HOST","+ ON / - OFF",-1,0);
+            knob(v,3,"HOST SWITCH","RIGHT ON / LEFT OFF",-1,0);
             v->knob[0].dial = v->knob[1].dial = v->knob[2].dial = 0;
         } else if (pg == PG_BT) {
             v->page = UI_CONNECT;
