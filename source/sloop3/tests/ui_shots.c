@@ -81,9 +81,10 @@ static void vis_shots(void)
 }
 static void splash_shots(void)
 {
-    static const uint16_t ms[6] = { 200, 500, 800, 1200, 1700, 2500 };
-    for (int i = 0; i < 6; i++) {
-        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], "3.1.6", c); }
+    static const uint16_t ms[7] = { 200, 500, 800, 1200, 1700, 2500, 2600 };
+    uint32_t previous = 0;
+    for (int i = 0; i < 7; i++) {
+        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.6", c); }
         gfx_target(whole, 0, 0, GFX_W, GFX_H); vis_splash_draw();
         for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
             gfx_target(tbuf, tx, ty, TW, TH); vis_splash_draw();
@@ -91,6 +92,10 @@ static void splash_shots(void)
         }
         int bad = -1; for (int k = 0; k < GFX_W * GFX_H; k++) if (whole[k] != tiled[k]) { bad = k; break; }
         CHECK(bad < 0, "splash %d: the tiles differ at %d,%d", ms[i], bad % GFX_W, bad / GFX_W);
+        uint32_t hash = 2166136261u;
+        for (int k = 0; k < GFX_W * GFX_H; k++) hash = (hash ^ whole[k]) * 16777619u;
+        CHECK(!i || hash != previous, "splash %d: frame did not change", ms[i]);
+        previous = hash;
         char fn[64]; snprintf(fn, sizeof fn, "build/shots/splash-%04u.ppm", ms[i]);
         FILE *f = fopen(fn, "wb"); fprintf(f, "P6 %d %d 255\n", GFX_W, GFX_H);
         for (int k = 0; k < GFX_W * GFX_H; k++) { uint16_t c = whole[k]; unsigned char rgb[3] = { (unsigned char)((c >> 11) * 255 / 31), (unsigned char)(((c >> 5) & 63) * 255 / 63), (unsigned char)((c & 31) * 255 / 31) }; fwrite(rgb, 1, 3, f); }

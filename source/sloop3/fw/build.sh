@@ -29,7 +29,13 @@ RT=$(dirname "$TC")/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 mkdir -p "$O/btinc"
 cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -I"$B/bt/br" -I"$B/bt/ble" -I"$B/bsp/chip" -I"$O/btinc" -c experimental/bt/port.c -o "$O/o/port.o"
-python3 tools/bt_bank.py assets/samples.bin assets/samples-bt.bin
+# R4 coexistence does not modify the bank. CI can reuse the checked-in
+# reduced bank after validating its Git object ID, without installing NumPy.
+if [ "${REUSE_BT_BANK:-0}" = 1 ]; then
+  test -s assets/samples-bt.bin
+else
+  python3 tools/bt_bank.py assets/samples.bin assets/samples-bt.bin
+fi
 # the firmware itself, linked for RAM as the RAM apps
 "$TC/ld.lld" -T fw/ram.ld --gc-sections -o $O/ram.elf $O/o/*.o "$RT"
 "$TC/llvm-objcopy" -O binary --only-section=.entry --only-section=.text --only-section=.data $O/ram.elf $O/ram.bin
@@ -58,17 +64,17 @@ import struct; b=open('$O/ram.bin','rb').read(); b+=bytes(-len(b)%4); print(hex(
 # begin at 0x7A000 (app/store.h): the area, from 0x4000, must end before
 python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-bt.bin
 test $(wc -c < $O/fw.area) -le $((0x78000 - 0x4000)) || { echo "the area would run into your FM6 bank and SYN kits (0x78000, app/xbank.h)"; exit 1; }
-"$TC/llvm-size" $O/ram.elf | tail -1
+"$TC/llvm-size" $O/ram.elf
 # the installer page: through m-bootloader's MIDI MODE only (3.3.1: the way straight from SLOOP 2.8 is gone)
 VER=$(sed -n 's/^#define VERSION "\([^"]*\)".*/\1/p' fw/main.c)   # (3.4.2: the page says the firmware's own number)
 python3 tools/mkpage.py $O/fw.area "$VER" $O/installer-fm1.html
 python3 tools/mkeditor.py web/editor.html > /dev/null
 cp web/editor.html $O/editor-sloop3.html
 # the page against a simulated m-bootloader: the package it serves, decrypted, is fw.area (tests/install_sim.js)
-node tests/install_sim.js $O/installer-fm1.html $O/fw.area | tail -1
+node tests/install_sim.js $O/installer-fm1.html $O/fw.area
 # the web editor's FM6 bank and SYN kits (tests/editor_test.js)
-node tests/editor_test.js web/editor.html | tail -1
+node tests/editor_test.js web/editor.html
 # the whole editor in Chromium against the PC twin (tests/editor_e2e.js; EDITOR_E2E=0 to skip)
-if [ "${EDITOR_E2E:-1}" = 1 ] && [ -x build/twin ]; then node tests/editor_e2e.js web/editor.html build/e2e | tail -1; fi
+if [ "${EDITOR_E2E:-1}" = 1 ] && [ -x build/twin ]; then node tests/editor_e2e.js web/editor.html build/e2e; fi
 # the installer page in Chromium, as a user goes through it, in English and in French (tests/installer_e2e.js; INSTALLER_E2E=0 to skip)
-if [ "${INSTALLER_E2E:-1}" = 1 ]; then node tests/installer_e2e.js $O/installer-fm1.html build/inst-e2e | tail -1; fi
+if [ "${INSTALLER_E2E:-1}" = 1 ]; then node tests/installer_e2e.js $O/installer-fm1.html build/inst-e2e; fi

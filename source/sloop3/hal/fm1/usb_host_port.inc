@@ -10,7 +10,14 @@ static uint8_t host_half_ms;
 static void (*host_yield_audio)(void);
 static void fm1_wdt_feed(void)
 {
-    sys_wdt_feed();
+    static uint32_t last_feed;
+    uint32_t now = host_ms;
+    /* P33 serial operations are expensive. Feed only on clock progress;
+     * a stopped TIMER5 must not keep the watchdog alive forever. */
+    if ((uint32_t)(now - last_feed) >= 100u) {
+        last_feed = now;
+        sys_wdt_feed();
+    }
     if (host_yield_audio) host_yield_audio();
 }
 
@@ -20,7 +27,7 @@ static struct {
     uint32_t timeouts;
 } usb;
 static uint32_t midi_links, usb_retry_ms;
-static uint8_t midi_usb_lost;
+static volatile uint8_t midi_usb_lost;
 
 static void midi_enqueue(uint32_t packet, unsigned source)
 {
@@ -63,6 +70,8 @@ static uint32_t host_out_packet(uint32_t index)
 #define mo_r tx_r
 #define mo_w tx_w
 #define UH_MIDI_OUT_PACKET(index) host_out_packet(index)
+#define UH_SESSION_END_RX() (rx_r = rx_w)
+#define UH_ON_FAIL() (midi_usb_lost = 1)
 #include "usb_host.c"
 
 static int s3_usb_host_tick(void)
@@ -89,9 +98,8 @@ __attribute__((section(".xtext.usbhost"))) void s3_usb_host_task(void (*yield_au
     }
     host_yield_audio = yield_audio;
     usb_host_task(host_ms);
-    host_yield_audio = 0;
-    if (midi_usb_lost) rx_r = rx_w;
     if (!uh.on) usb_midi_open();
+    host_yield_audio = 0;
 }
 
 int s3_usb_host_lost(void)

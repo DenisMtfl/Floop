@@ -28,13 +28,13 @@ static float unbip(uint32_t v) { return v > 200u ? 0.0f : ((float)v - 100.0f) * 
 typedef struct { uint8_t *p; uint32_t n, lo, hi; int bad, strict, crc_on; uint32_t crc; } wr;
 typedef struct { const uint8_t *p; uint32_t n, len, base; int bad; project_fetch fetch; uint8_t *cache; uint32_t *cat; } rd;
 void (*project_yield)(void);
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
 #define PY() do { tw_since_py = 0; if (project_yield) project_yield(); } while (0)
 #else
 #define PY() do { if (project_yield) project_yield(); } while (0)
 #endif
 static const uint32_t *crc_t;                             /* (3.4.3: the CRC a byte at a time, kept inverted while written) */
-#ifdef HOST                                                /* (3.4.3) the twin: the FM-1's time for these bytes */
+#if defined(HOST) && !defined(S3_RFM1)                                                /* (3.4.3) the twin: the FM-1's time for these bytes */
 #include <stdlib.h>
 void tw_charge(uint32_t ns);
 static uint32_t tw_bytes; static int tw_bns = -1;

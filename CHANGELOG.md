@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.4.4-BT-USB-R4.1 — experimental (2026-12-07)
+
+- Report USB endpoint faults immediately, even while Bluetooth pairing defers bus recovery. Discard stale RX and TX packets before returning to a new session.
+- Track notes, sustain, bank select and remote buttons separately for USB and TRS. USB unplug does not release other inputs. Note-off uses the original incoming note even after selecting a different track or drum map; duplicate arpeggiator pitches are reference-counted.
+- Throttle expensive P33 watchdog writes during USB waits to 100 ms; audio service checks are limited to each 250 µs tick, with existing Bluetooth polling limited to 1 ms. A stalled tick no longer keeps feeding the watchdog.
+- Reinitialize USB device EP0 state on role restoration; publish MIDI ring entries with memory barriers.
+- Show the late-audio-half counter on GLO → USB HOST and CPU load in host mode.
+- Add a SLOOP-specific USB session model, sanitized firmware twin disconnect scenario, and full SLOOP regression build gate. Node installer/editor test failures now propagate to the build.
+- No ESP32 firmware, sample bank, bootloader or flash layout changes. Hardware qualification remains pending.
+
+## 3.4.4-BT-USB-R4 — experimental (2026-12-07)
+
+- Permit simultaneous USB-MIDI host and Bluetooth A2DP audio with cooperative service during USB enumeration.
+- Defer USB enumeration during radio setup; use stable streaming or idle radio for role changes.
+- Build separate experimental candidates in GitHub Actions; keep R3 as fallback on main.
+
 ## 3.4.4-BT-USB-R3 — experimental (2026-12-07)
 
 - Add native FM-1 USB-MIDI host mode for class-compliant USB MIDI 1.0 devices via the fm1-base host driver.

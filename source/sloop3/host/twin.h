@@ -25,6 +25,8 @@ void tw_flash_cut(void);
 int tw_flash_busy_now(void);
 int tw_usb_put_in(const uint8_t pk[4]);
 int tw_usb_in_empty(void);
+void tw_usb_disconnect(void);
+int tw_trs_put_in(uint8_t byte);
 uint32_t tw_usb_take_out(uint8_t (*out)[4], uint32_t cap);
 /* the twin's side (twin.c) */
 void twin_tick(void);                       /* time moved on */

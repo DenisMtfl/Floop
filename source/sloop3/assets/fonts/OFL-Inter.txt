@@ -1,6 +1,6 @@
 Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
-The screen fonts of SLOOP 3 (app/fonts.c, made by tools/mkfont.py) are rendered from Inter Bold.
+The screen fonts of SLOOP 3 (app/fonts.c, made by tools/mkfont.py) are rendered from Inter Medium.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

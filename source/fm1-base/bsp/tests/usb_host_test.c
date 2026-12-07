@@ -375,6 +375,10 @@ static uint32_t sx_seen_n;
 const char *test_serial_fn(void) { return "0123456789ABCDEF"; }   /* FELUCCA_USB_SERIAL_FN: this device's serial number */
 #define FELUCCA_USB_SERIAL_FN test_serial_fn
 #endif
+#ifdef S3_TEST_SESSION
+#define UH_SESSION_END_RX() (mi_r = mi_w)
+#define UH_ON_FAIL() (midi_usb_lost = 1)
+#endif
 #include "../chip/usb.c"
 
 /* ------------------------------------------- the device's descriptors --- */
@@ -778,16 +782,31 @@ static void test_keyboard(int via_hub)
     assert(mi_w == mi_r + 1u);
     mi_r = mi_w;
 
+#ifdef S3_TEST_SESSION
+    /* Simulate a queued Note On at disconnect; the audio loop may consume
+     * the early fault notification before the main loop performs recovery. */
+    push_packet(0x643D9009u); poll_n(2);
+    assert(mi_w == mi_r + 1u);
+    midi_usb_lost = 0;
+#endif
     /* the cable goes: errors, then a fault the main loop recovers from */
     bus_dead = 1;
     line_state = 0;
     rx_toggle_clears = 0;
     poll_n(40);
     assert(!uh.run && uh.fault);
+#ifdef S3_TEST_SESSION
+    assert(midi_usb_lost);
+    midi_usb_lost = 0;                                 /* audio consumed the early event */
+#endif
     assert(rx_toggle_clears == 0);                      /* errors never reset the data toggle */
     fm1_ms += 20;
     usb_host_task(fm1_ms);
     assert(!uh.fault && !uh.run && uh.msg == UH_MSG_LOST);
+#ifdef S3_TEST_SESSION
+    assert(mi_r == mi_w && midi_usb_lost);              /* flush before any new session */
+    puts("SLOOP session: immediate notification and stale RX discarded: OK");
+#endif
     uh.msg = 0;
     for (int k = 0; k < 100; k++) {                     /* nothing attached: nothing happens */
         fm1_ms += 20;

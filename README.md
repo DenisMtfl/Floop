@@ -1,5 +1,7 @@
 # SLOOP Studio Link
 
+> **Experimental R4.1 branch:** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The checked-in firmware downloads below are still R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
+
 **An experimental two-device music workflow for the M-VAVE FM-1 and ESP32-S3 N16R8.**
 
 Bring your own samples to the FM-1 from a phone or tablet, keep a larger library on a compact companion board, and explore Bluetooth headphone output on the FM-1 — without a computer during everyday use.

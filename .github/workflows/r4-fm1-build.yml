@@ -1,0 +1,86 @@
+name: Build experimental FM-1 R4
+
+on:
+  push:
+    branches: [experimental/r4-usb-bt]
+    paths:
+      - 'source/sloop3/**'
+      - 'source/fm1-base/**'
+      - 'tests/**'
+      - 'scripts/test.sh'
+      - '.github/workflows/r4-fm1-build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fm1-r4-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-fm1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Acquire verified PI32V2 compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.5-2/pi32v2-llvm-23.1.5-2-linux-x64.tar.xz
+          archive="$RUNNER_TEMP/pi32v2.tar.xz"
+          curl --fail --location --retry 3 --max-time 240 -o "$archive" "$url"
+          echo "cb896562418a2be93edb9bac26af4bc81a106a32974002a78e6b9fc203c93990  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2" --strip-components=1
+          test -x "$RUNNER_TEMP/pi32v2/bin/clang"
+          "$RUNNER_TEMP/pi32v2/bin/clang" --version
+      - name: Verify unchanged factory sample bank
+        run: test "$(git hash-object source/sloop3/assets/samples-bt.bin)" = 5929da59baf7ff1dfcd5e00bd02d2657c1afbacb
+      - name: Compile, check memory and simulate installer
+        working-directory: source/sloop3
+        shell: bash
+        run: |
+          set -euo pipefail
+          REUSE_BT_BANK=1 FM1_BASE=../fm1-base EDITOR_E2E=0 INSTALLER_E2E=0 sh fw/build.sh "$RUNNER_TEMP/pi32v2/bin" 2>&1 | tee "$RUNNER_TEMP/fm1-r4-build.log"
+          cat build/fw/stack.txt
+      - name: Run complete SLOOP regression tests
+        working-directory: source/sloop3
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -j2 test 2>&1 | tee "$RUNNER_TEMP/fm1-r41-regression.log"
+      - name: Exercise MIDI disconnect in sanitized firmware twin
+        working-directory: source/sloop3
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -j2 build/twin
+          mkdir -p build/tw/usb_loss
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin usb_loss build/tw/usb_loss - 2>&1 | tee "$RUNNER_TEMP/fm1-r41-usb-loss.log"
+      - name: Require bridge, Bluetooth and USB model tests before packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/test.sh 2>&1 | tee "$RUNNER_TEMP/fm1-r41-host-tests.log"
+      - name: Package candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r4-candidate
+          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.6-BT-USB-R4.1-exp-installer.html
+          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.6-BT-USB-R4.1-exp.area
+          cp source/sloop3/build/fw/stack.txt r4-candidate/
+          cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" r4-candidate/
+          git rev-parse HEAD > r4-candidate/SOURCE-COMMIT.txt
+          printf '%s\n' 'EXPERIMENTAL: no physical FM-1 validation; back up before flashing. See docs/USB_BT_COEXISTENCE.md.' > r4-candidate/WARNING.txt
+          (cd r4-candidate && sha256sum *.html *.area > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fm1-r41-experimental
+          path: r4-candidate/
+          if-no-files-found: error
+          retention-days: 30

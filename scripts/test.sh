@@ -20,14 +20,17 @@ node tests/ui_test.js "$work"
 "$work/bt_reliability"
 "${CC:-cc}" -std=c11 -O2 tests/bt_remembered_test.c -o "$work/bt_remembered"
 "$work/bt_remembered"
+"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror tests/usb_bt_coexist_test.c -o "$work/usb_bt_coexist"
+"$work/usb_bt_coexist"
 # R3 shares the fm1-base USB host driver. Exercise its real code against
 # the SIE model, including the USB-audio device configuration and restoration.
 bsp="source/fm1-base/bsp"
-for mode in host host-audio host-name device loader; do
+for mode in host host-audio host-name host-s3-session device loader; do
   flags=()
   case "$mode" in
     host-audio) flags=(-DTEST_UAC=1) ;;
     host-name) flags=(-DFELUCCA_USB_HOST_NAME=1) ;;
+    host-s3-session) flags=(-DS3_TEST_SESSION=1) ;;
     device) flags=(-DTEST_HOST=0) ;;
     loader) flags=(-DFELUCCA_LOADER=1) ;;
   esac

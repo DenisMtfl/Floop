@@ -1,0 +1,17 @@
+# RemoteFM1 (iPhone and iPad)
+
+The experimental R4.1 branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module has its own ID, `sloop_studio_link`, version `3.4.6-BT-USB-R4.1-exp` and display name **SLOOP Studio Link**.
+
+1. Download the ZIP from the [RemoteFM1 workflow](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/workflows/rfm1.yml).
+2. Extract `sloop_studio_link-3.4.6-BT-USB-R4.1-exp.rfm1` in the iOS Files app.
+3. In RemoteFM1, open the firmware picker, select **Add firmware file...** and choose the extracted file.
+
+The module runs the same synthesis engines, reduced factory sample bank, sequencer and firmware UI in WebAssembly. MIDI and audio are handled by the host app. Physical USB host enumeration, the FM-1 Bluetooth radio and the ESP32 bridge require hardware testing. The host build uses 16 MiB of WebAssembly memory and a 1 MiB simulated flash image.
+
+The 3.4.6 UI uses compact Inter Medium glyphs (15, 20 and 28 px source sizes) and a new animated Studio Link wordmark with two cyan and violet signal paths. The startup animation can be skipped with a panel input.
+
+## Build and validation
+
+The workflow checks the sample bank Git hash, uses FM1VST commit `11292d59de0137cfadcbe129638bfd57bf216de5` with Emscripten 6.0.13 and applies `scripts/prepare-rfm1.py`. The standard RFM1 checker and wasm3 interpreter must pass, followed by playback of the built-in demo. The artifact also contains a generated screen capture, audio recording, SHA-256 checksum and source commit.
+
+The [first verified R4.1 host build](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/runs/47792427180) produced an 888,440-byte module. Format checks, keyboard audio and demo playback passed. iOS device validation remains pending.

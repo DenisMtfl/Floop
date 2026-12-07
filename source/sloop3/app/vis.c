@@ -316,20 +316,6 @@ static void logo(const xf *T, float dial, float lit, uint16_t dim, float mast, c
 #undef SX
 #undef SY
 }
-/* "sloop" (the long logo's strokes, its units); reveal 0..1 letter by letter */
-static void word(float ox, float oy, float s, float reveal, uint16_t col)
-{
-#define P(v) (ox + (v) * s)
-#define Q(v) (oy + (v) * s)
-    float w = 12.0f * s, r = reveal * 5.0f;
-    if (r > 0.0f) { int k = r >= 1.0f ? 245 * 1024 / 360 : (int)(r * 245.0f * 1024.0f / 360.0f);
-        arc(P(290.88f), Q(115.0f), 15.0f * s, w, 256, k, col); arc(P(290.88f), Q(145.0f), 15.0f * s, w, 768, k, col); }
-    if (r > 1.0f) capsule(P(337.76f), Q(160.0f), P(337.76f), Q(160.0f - 92.0f * (r - 1.0f > 1.0f ? 1.0f : r - 1.0f)), w, col);
-    for (int i = 0; i < 3; i++) { float q = r - 2.0f - (float)i; if (q > 0.0f) arc(P(399.76f + 90.0f * (float)i), Q(130.0f), 30.0f * s, w, 768, (int)(1024.0f * (q > 1.0f ? 1.0f : q)), col); }
-    if (r > 4.0f) capsule(P(549.76f), Q(130.0f), P(549.76f), Q(130.0f + 66.0f * (r - 4.0f > 1.0f ? 1.0f : r - 4.0f)), w, col);
-#undef P
-#undef Q
-}
 static void sloop(void)
 {
     float t = (float)M->t, a = (float)amp() * (1.0f / 255.0f), sh = (float)isin((int)(t * 9.0f)) * (1.0f / 32767.0f) * (0.03f + 0.05f * a);
@@ -339,21 +325,73 @@ static void sloop(void)
     for (int x = 40; x < 200; x += 4) { int y = 196 + (isin(x * 7 + (int)(t * 30.0f)) * (2 + (int)(a * 4.0f)) >> 15); gfx_fill(x, y, 4, 3, gfx_mix(BG, I.col[0], 14)); }
     logo(&T, 1.0f, (float)M->mix * (1.0f / 255.0f), gfx_mix(BG, LW, 6), 1.0f, reach, bc, 1.0f, 1.0f, sh, dy);
 }
-/* the start: the logo drawn in, the word "sloop" written, the version (vis_splash_draw for ms since the start) */
-static uint32_t SPL_MS; static const char *SPL_VER; static uint16_t SPL_COL[5];
-void vis_splash(uint32_t ms, const char *ver, const uint16_t *col) { SPL_MS = ms; SPL_VER = ver; for (int k = 0; k < 5; k++) SPL_COL[k] = col[k]; }
-static float ease(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x); }
-static float back(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; float c = 1.7f; return 1.0f + (c + 1.0f) * (x - 1.0f) * (x - 1.0f) * (x - 1.0f) + c * (x - 1.0f) * (x - 1.0f); }
+/* Studio Link startup: two linked signal paths, traced in sequence, followed
+ * by the wordmark and a short progress indicator. All drawing is tile-clipped. */
+static uint32_t SPL_MS;
+static const char *SPL_VER;
+void vis_splash(uint32_t ms, const char *ver, const uint16_t *col)
+{
+    SPL_MS = ms;
+    SPL_VER = ver;
+    (void)col;
+}
+static unsigned intro_alpha(uint32_t start, uint32_t duration)
+{
+    if (SPL_MS <= start) return 0;
+    if (SPL_MS - start >= duration) return 32;
+    return (unsigned)((SPL_MS - start) * 32u / duration);
+}
+static void intro_path(const int16_t points[8][2], uint32_t ms, uint16_t color, float width)
+{
+    for (int k = 0; k < 7 && ms; k++) {
+        float ax = (float)points[k][0], ay = (float)points[k][1];
+        float progress = ms >= 100u ? 1.0f : (float)ms * 0.01f;
+        float bx = ax + ((float)points[k + 1][0] - ax) * progress;
+        float by = ay + ((float)points[k + 1][1] - ay) * progress;
+        capsule(ax, ay, bx, by, width, color);
+        if (ms <= 100u) break;
+        ms -= 100u;
+    }
+}
 void vis_splash_draw(void)
 {
-    gfx_fill(0, 0, GFX_W, GFX_H, 0);
-    float t = (float)SPL_MS * 0.001f, reach[5]; uint16_t bc[5];
-    for (int k = 0; k < 5; k++) { reach[k] = back((t - 0.55f - 0.1f * (float)k) / 0.35f); bc[k] = SPL_COL[k];
-        float g = t - 1.6f - 0.07f * (float)k; if (g > 0.0f && g < 0.25f) bc[k] = gfx_mix(SPL_COL[k], LW, (unsigned)(20.0f * (1.0f - g * 4.0f))); }   /* (a glint across) */
-    xf T = { 120.0f - 120.0f * 0.62f, 12.0f, 0.62f };
-    logo(&T, ease(t / 0.7f), 1.0f, gfx_mix(0, LW, 6), ease((t - 0.25f) / 0.4f), reach, bc, ease((t - 1.05f) / 0.4f), ease((t - 0.15f) / 0.35f), 0.0f, 0.0f);
-    word(120.0f - 443.0f * 0.36f, 132.0f, 0.36f, (t - 1.0f) / 0.7f, LW);
-    if (SPL_VER && t > 1.6f) gfx_text_c(&font_s, 120, 222, SPL_VER, gfx_mix(0, RGB(150, 150, 160), (unsigned)(t > 2.0f ? 32.0f : (t - 1.6f) * 80.0f)));
+    static const int16_t left[8][2] = {
+        {120, 88}, {92, 60}, {72, 60}, {53, 79},
+        {53, 98}, {72, 117}, {92, 117}, {120, 88}
+    };
+    static const int16_t right[8][2] = {
+        {120, 88}, {148, 60}, {168, 60}, {187, 79},
+        {187, 98}, {168, 117}, {148, 117}, {120, 88}
+    };
+    const uint16_t bg = RGB(8, 12, 20), cyan = RGB(57, 237, 214), violet = RGB(155, 124, 255);
+    const uint16_t white = RGB(236, 243, 250), dim = RGB(140, 164, 184);
+    gfx_fill(0, 0, GFX_W, GFX_H, bg);
+
+    /* Dark signal paths remain visible while the bright strokes are traced. */
+    intro_path(left, 700u, gfx_mix(bg, cyan, 5), 9.0f);
+    intro_path(right, 700u, gfx_mix(bg, violet, 5), 9.0f);
+    uint32_t lt = SPL_MS > 100u ? SPL_MS - 100u : 0u;
+    uint32_t rt = SPL_MS > 390u ? SPL_MS - 390u : 0u;
+    intro_path(left, lt, cyan, 7.0f);
+    intro_path(right, rt, violet, 7.0f);
+
+    /* The crossing becomes a small illuminated junction once both paths meet. */
+    unsigned a = intro_alpha(1070u, 240u);
+    if (a) gfx_disc(120, 88, 3, gfx_mix(bg, white, a));
+
+    gfx_condense(100);
+    gfx_spacing(3);
+    gfx_text_c(&font_l, 120, 148, "SLOOP", gfx_mix(bg, white, intro_alpha(850u, 360u)));
+    gfx_spacing(2);
+    gfx_text_c(&font_s, 120, 177, "STUDIO LINK", gfx_mix(bg, cyan, intro_alpha(1150u, 360u)));
+    gfx_spacing(0);
+    if (SPL_VER && SPL_MS > 1550u)
+        gfx_text_c(&font_s, 120, 205, SPL_VER, gfx_mix(bg, dim, intro_alpha(1550u, 350u)));
+
+    uint32_t ms = SPL_MS > VIS_SPLASH_MS ? VIS_SPLASH_MS : SPL_MS;
+    int w = (int)(96u * ms / VIS_SPLASH_MS);
+    gfx_fill(72, 230, 96, 2, gfx_mix(bg, dim, 7));
+    if (w) gfx_fill(72, 230, w, 2, cyan);
 }
 void vis_draw(void)
 {
