@@ -3006,9 +3006,63 @@ static void sc_freetake(void)
         tap(B_SEQ); wait_ms(200);
     }
 }
+static void sc_text_fit(void)
+{
+    static uint16_t screen[GFX_W * GFX_H];
+    boot_wait();
+    wait_ms(3000);
+    unsigned n = 0, errors = 0;
+    /* The actual fill_view() output, for every page and every factory engine,
+       including the end points of normalized synth parameter values. */
+    int seen[ENG_N] = {0};
+    for (int p = 0; p < gb_npresets; p++) {
+        int e = gb_presets[p].engine;
+        if (e >= ENG_N || seen[e]) continue;
+        seen[e] = 1;
+        trk = e == ENG_DRUM ? 3 : 0;
+        apply_preset(trk, p);
+        for (int range = 0; range < 3; range++) {
+            if (range) for (int k = 0; k < GB_NPARAM; k++) base[trk][k] = range == 1 ? 0.0f : 1.0f;
+            for (int pg = 0; pg < PG_NPG; pg++) {
+                if (!PG_NAME[pg][0] && pg != PG_OSC && pg != PG_FILTER) continue;
+                if (!pg_shown(pg)) continue;
+                if (range && pg != PG_OSC && pg != PG_FILTER && pg != PG_AFLT &&
+                    pg != PG_VOICE && pg != PG_VOICE2 && pg != PG_ENV &&
+                    pg != PG_ENVDEST && pg != PG_LFO && pg != PG_LFO3 && pg != PG_LFODEST) continue;
+                sticky = pg;
+                wait_ms(120);
+                char name[80];
+                snprintf(name, sizeof name, "engine %d page %d range %d", e, pg, range);
+                gfx_target(screen, 0, 0, GFX_W, GFX_H);
+                gfx_audit_begin(name);
+                ui_draw(&V);
+                errors += gfx_audit_end(); n++;
+            }
+        }
+    }
+    /* Held layers and every system menu section on a normally booted view. */
+    trk = 0; sticky = PG_TRACKS;
+    static const int buttons[] = { BTN_SEQ, BTN_GLO, BTN_SAVE, BTN_EDIT, BTN_SEL, BTN_ARP, BTN_FX };
+    for (unsigned i = 0; i < sizeof buttons / sizeof buttons[0]; i++) {
+        locked = 1u << buttons[i]; wait_ms(150);
+        char name[32]; snprintf(name, sizeof name, "layer %d", buttons[i]);
+        gfx_target(screen, 0, 0, GFX_W, GFX_H); gfx_audit_begin(name); ui_draw(&V);
+        errors += gfx_audit_end(); n++;
+    }
+    locked = 0;
+    for (int sec = 0; sec < 5; sec++) {
+        menu_on = 1; home_sec = sec; wait_ms(150);
+        char name[32]; snprintf(name, sizeof name, "menu %d", sec);
+        gfx_target(screen, 0, 0, GFX_W, GFX_H); gfx_audit_begin(name); ui_draw(&V);
+        errors += gfx_audit_end(); n++;
+    }
+    menu_on = 0;
+    printf("TEXT FIT: %u actual firmware views, %u violations\n", n, errors);
+    EXPECT(!errors, "text fit: %u violations in %u views", errors, n);
+}
 static const struct { const char *name; void (*fn)(void); } SC[] = {
     { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
-    { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
+    { "text_fit", sc_text_fit }, { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
     { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };
 static void (*tw_sc)(void);
