@@ -43,4 +43,5 @@ uint32_t gfx_finish(uint16_t *px, int n);                    /* bytes swapped fo
 /* Host-only: full-screen glyph coverage and text overlap checks. */
 void gfx_audit_begin(const char *name);
 unsigned gfx_audit_end(void);
+unsigned gfx_audit_text_count(const char *s);
 #endif
