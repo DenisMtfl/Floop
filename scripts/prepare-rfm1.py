@@ -42,6 +42,7 @@ replace_once(cmake, 'DEFINES HOST)', 'DEFINES HOST S3_RFM1)')
 replace_once(cmake, 'OBJECT_DEPENDS ${_s3}/assets/samples.bin',
              'OBJECT_DEPENDS ${_s3}/assets/samples-bt.bin')
 replace_once(cmake, '3.4.0 a public beta.', 'Studio Link R4.1 modifications by DenisMtfl.')
+replace_once(cmake, 'The screen fonts: Inter Bold', 'The screen fonts: Inter Medium')
 replace_once(cmake, 'AUTHORS "isod89"', 'AUTHORS "isod89" "DenisMtfl"')
 replace_once(desc, '.name = "SLOOP 3"', '.name = "SLOOP Studio Link"')
 replace_once(desc, 'FM1CORE_SOURCE_URL("https://github.com/isod89/sloop3-fm1")',
