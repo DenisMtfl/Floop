@@ -1,6 +1,6 @@
 # RemoteFM1 (iPhone and iPad)
 
-The experimental R4.1 branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module has its own ID, `sloop_studio_link`, version `3.4.10-BT-USB-R4.1-exp` and display name **SLOOP Studio Link**.
+The `master` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module has its own ID, `sloop_studio_link`, version `3.4.10-BT-USB-R4.1-exp` and display name **SLOOP Studio Link**.
 
 1. Download the ZIP from the [RemoteFM1 workflow](https://github.com/DenisMtfl/SLOOP-Studio-Link/actions/workflows/rfm1.yml).
 2. Extract `sloop_studio_link-3.4.10-BT-USB-R4.1-exp.rfm1` in the iOS Files app.
