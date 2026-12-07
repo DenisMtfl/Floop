@@ -75,7 +75,7 @@
 #include "../hal/fm1/irq.h"
 #include "../experimental/bt/port.h"
 
-#define VERSION "3.4.4-BT-USB-R3"
+#define VERSION "3.4.4-BT-USB-R4-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -4467,14 +4467,13 @@ COLD static void encoders(void)
             if (kn == 3 && d) {
                 if (saving || sbuf_held() || !flash_xip_on()) say_bad("WAIT FOR TRANSFER");
                 else if (Q.playing) say_bad("STOP PLAYBACK");
-                else if (d > 0 && !s3_bt_idle()) say_bad("TURN BT AUDIO OFF");
+                else if (!s3_bt_usb_ready()) say_bad("WAIT FOR BT SETUP");
                 else if (d > 0 && usb_host_live()) say_bad("UNPLUG USB HOST FIRST");
                 else s3_usb_host_request(d > 0);
             }
             continue;
         }
         if (pg == PG_BT) {
-            if (s3_usb_host_enabled()) { if (d > 0) say_bad("TURN USB HOST OFF"); continue; }
             if(kn==0 && d>0) {
                 if(Q.playing || saving || !flash_xip_on()) say_bad("STOP PLAY / WAIT FOR SAVE");
                 else { bt_selected=0; s3_bt_scan(); }
@@ -5003,6 +5002,20 @@ static void audio_yield(void)
 #endif
     if (!ay_busy && audio_half_free()) audio_half();
 }
+/* USB EP0 enumeration/recovery is synchronous and can wait for seconds.
+ * Keep the audio halves and an existing Bluetooth link serviced during
+ * those waits. Do not initiate new scans/reconnects from inside the USB task.
+ * One BT poll per millisecond caps the spin-loop overhead; IRQs stay enabled. */
+static void usb_coexist_yield(void)
+{
+    static uint32_t last_bt;
+    audio_yield();
+    uint32_t now = irq_ticks();
+    if ((uint32_t)(now - last_bt) >= 4u) {
+        last_bt = now;
+        if (flash_xip_on()) s3_bt_poll(0);
+    }
+}
 /* while a job replaces the sound: the half due given silence, nothing rendered (a shallow stack: called from deep in
  * the project's reader) */
 static void audio_quiet(void)
@@ -5054,7 +5067,7 @@ int app_main(uint32_t arg)
 #endif
         if (flash_xip_on()) {
             s3_bt_poll(!Q.playing && !saving && !ed_sm.on);
-            if (!saving && !sbuf_held()) s3_usb_host_task(audio_yield);
+            if (!saving && !sbuf_held() && s3_bt_usb_ready()) s3_usb_host_task(usb_coexist_yield);
         }
         /* A pulled USB cable must not keep the shared project buffer locked. */
         if(ed_sm.on && !saving && !ed_sm.phase &&
