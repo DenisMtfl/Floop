@@ -409,12 +409,12 @@ static void uh_connect(void)
      * after 30 ms of reset and 30 ms of recovery. One that answered and failed later is not reset again. (Melodee's
      * 6e615760 does the same for hubs slow to start.) */
     for (t = 0; t < UH_ROOT_TRIES; t++) {
-        if (!fm1_usb_line()) break;                     /* removed during a previous reset */
+        if (!fm1_usb_line()) return;                    /* re-debounce after an interrupted reset */
         sie_wr(S_POWER, 0x08u);                         /* bus reset */
         uh_wait(50);
         sie_wr(S_POWER, 0);
         uh_wait(100u << t);
-        if (!fm1_usb_line()) break;
+        if (!fm1_usb_line()) return;                    /* no sticky NO MIDI on a momentary SE0 */
         uh.next_addr = UH_FIRST_ADDR;
         uh.answered = 0;
         if ((ok = uh_probe(0, &m)) || uh.answered)
