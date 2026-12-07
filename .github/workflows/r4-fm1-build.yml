@@ -78,10 +78,33 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r4-candidate
-          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.9-BT-USB-R4.1-exp-installer.html
-          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.9-BT-USB-R4.1-exp.area
+          cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.10-BT-USB-R4.1-exp-installer.html
+          cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.10-BT-USB-R4.1-exp.area
           cp source/sloop3/build/fw/stack.txt r4-candidate/
           cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" "$RUNNER_TEMP/fm1-text-fit.log" r4-candidate/
+          python3 - <<'PY'
+          import pathlib
+          import struct
+          import zlib
+
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+          output = pathlib.Path("r4-candidate/display-previews")
+          output.mkdir()
+          sources = sorted(pathlib.Path("source/sloop3/build/shots").glob("*.ppm"))
+          assert sources, "Missing rendered UI previews"
+          for source in sources:
+              header, pixels = source.read_bytes().split(b"\n", 1)
+              magic, width, height, maximum = header.split()
+              width, height = int(width), int(height)
+              assert magic == b"P6" and maximum == b"255" and len(pixels) == width * height * 3
+              stride = width * 3
+              rows = b"".join(b"\0" + pixels[y * stride:(y + 1) * stride] for y in range(height))
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+              png += chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+              (output / source.with_suffix(".png").name).write_bytes(png)
+          PY
           git rev-parse HEAD > r4-candidate/SOURCE-COMMIT.txt
           printf '%s\n' 'EXPERIMENTAL: no physical FM-1 validation; back up before flashing. See docs/USB_BT_COEXISTENCE.md.' > r4-candidate/WARNING.txt
           (cd r4-candidate && sha256sum *.html *.area > SHA256SUMS.txt)
