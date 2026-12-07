@@ -11,7 +11,7 @@ python3 scripts/check_firmware.py
 bash scripts/test.sh
 ```
 
-Requirements: Python 3, Node.js, a C compiler and a C++ compiler. Use `CC` and `CXX` to select alternative compilers. The runner works in a temporary directory and does not flash either device. It checks the seven firmware hashes, the first-install image layout, 483 SysEx payload lengths, USB MIDI packet equivalence, the FSMP CRC and limits, browser WAV/drumkit conversion, supported SBC configurations, reconnect retry timing, cancellation and timer wraparound.
+Requirements: Python 3, Node.js, a C compiler and a C++ compiler. Use `CC` and `CXX` to select alternative compilers. The runner works in a temporary directory and does not flash either device. It checks the seven firmware hashes, the first-install image layout, 483 SysEx payload lengths, USB MIDI packet equivalence, the FSMP CRC and limits, browser WAV/drumkit conversion, supported SBC configurations, reconnect retry timing, cancellation and timer wraparound. Since R3, it also compiles and executes the vendored USB SIE model in five configurations (host, host with audio, host with device names, device-only and loader). The model verifies descriptor parsing, MIDI RX/TX, enumeration, hub and hot-plug behavior, faults and role restoration. These are tests of the shared driver, not of the SLOOP-specific adapter or physical USB controller.
 
 The historical logs in `tests/` describe earlier, more extensive FM-1 builds/simulator tests; the fast runner does not claim to rerun the full FM-1 suite.
 
