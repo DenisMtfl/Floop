@@ -22,8 +22,15 @@ unsigned gfx_audit_end(void)
 unsigned gfx_audit_text_count(const char *s)
 {
     unsigned count = 0;
-    for (unsigned i = 1; i <= audit_id && i < 256; i++)
-        if (!strcmp(s, audit_names[i])) count++;
+    for (unsigned i = 1; i <= audit_id && i < 256; i++) {
+        if (!strcmp(s, audit_names[i])) { count++; continue; }
+        if (i == audit_id || i + 1 >= 256) continue;
+        size_t n = strlen(audit_names[i]);
+        if (!n || strncmp(s, audit_names[i], n)) continue;
+        const char *rest = s + n;
+        while (*rest == ' ') rest++;
+        if (*rest && !strcmp(rest, audit_names[i + 1])) count++;
+    }
     return count;
 }
 static void audit_issue(const char *why, int x, int y, unsigned other)
