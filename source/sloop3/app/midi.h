@@ -27,6 +27,8 @@ void midi_cfg_check(midi_cfg *c);              /* (from a file: every field brou
 /* ---- messages. st: the status (channel in its low 4 bits); realtime and the system ones carry no data */
 typedef struct { uint8_t st, d1, d2, src; } midi_msg;
 enum { MIDI_FROM_USB = 1, MIDI_FROM_TRS = 2 };
+/* Separate ownership for equal channel/note numbers on both physical ports. */
+static inline int midi_input_owner(int ch, int src) { return ch + (src == MIDI_FROM_TRS ? 16 : 0); }
 #define MIDI_SX_MAX 8
 typedef struct {
     uint8_t st, need, got, d1;                 /* running status, the data bytes it takes, those come */
