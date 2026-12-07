@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.4.4-BT-USB-R4-exp"
+#define VERSION "3.4.4-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -405,7 +405,7 @@ COLD static int sb_where(int f, int *cat)
     *cat = gb_presets[f].kind + 1; return n;
 }
 /* the arpeggiator's run: the notes held (as pressed), what sounds, the grid */
-static struct { uint8_t n, note[16], vel[16], keys, latched; int trk; uint32_t grid, at, off_at; uint8_t snd[4], nsnd; uint32_t step, rnd; int walk; } A = { .trk = -1, .rnd = 0x9E3779B9u };
+static struct { uint8_t n, note[16], vel[16], refs[16], keys, latched; int trk; uint32_t grid, at, off_at; uint8_t snd[4], nsnd; uint32_t step, rnd; int walk; } A = { .trk = -1, .rnd = 0x9E3779B9u };
 static int arp_on(int t) { return t >= 0 && t < NTRK && !is_drum(t) && arpc[t].mode != AM_OFF; }
 
 /* ---------------------------------------------------------------- MIDI out (app/midi.c; the wires: hal/fm1/usb.c,
@@ -1737,6 +1737,7 @@ COLD static void fill_view(ui_view *v)
         } else if (pg == PG_USB_HOST) {
             v->page = UI_GENERIC;
             knob(v,0,"USB ROLE",s3_usb_host_enabled()?"HOST":"DEVICE",-1,0);
+            *put_u(b, late > 99999u ? 99999u : late) = 0; knob(v,1,"LATE",b,-1,0);
             knob(v,2,"STATUS",s3_usb_host_status(),-1,0);
             knob(v,3,"HOST","+ ON / - OFF",-1,0);
         } else if (pg == PG_BT) {
@@ -1752,7 +1753,7 @@ COLD static void fill_view(ui_view *v)
                 knob(v, 0, "OUT", midi_out_name[MC.out], MC.out * 50, 0);
                 knob(v, 1, "SYNC", midi_sync_name[MC.sync], MC.sync * 100, 0);
                 knob(v, 2, "IN", midi_in_name[MC.in], MC.in * 50, 0);
-                if (usb_midi_ready()) { *put_s(put_u(b, load_avg), "%") = 0; knob(v, 3, "CPU", b, (int)load_avg, 0); }
+                if (usb_midi_ready() || s3_usb_host_enabled()) { *put_s(put_u(b, load_avg), "%") = 0; knob(v, 3, "CPU", b, (int)load_avg, 0); }
                 else knob(v, 3, "USB", "WAIT", -1, 0);
             } else if (pg == PG_MIDI) {
                 knob(v, 0, "IN", midi_in_name[MC.in], MC.in * 50, 0);
@@ -2244,20 +2245,25 @@ static void arp_add(int t, int note, int vel)
     if (A.trk != t) { arp_release(); A.n = 0; A.keys = 0; A.latched = 0; A.trk = t; }
     if (A.latched && !A.keys) { A.n = 0; A.latched = 0; }    /* HOLD: a new chord replaces the one kept */
     A.keys++;                                                 /* (counted even for a note already there) */
-    for (int i = 0; i < A.n; i++) if (A.note[i] == note) return;
+    for (int i = 0; i < A.n; i++) if (A.note[i] == note) { if (A.refs[i] < 255) A.refs[i]++; return; }
     if (A.n == 16) return;
     if (!A.n) {                                               /* the first note: now if stopped, on the grid if playing */
         uint32_t iv = ARP_TICKS[arpc[t].rate], now = Q.playing ? Q.tick : roll_clock;
         A.grid = Q.playing ? (now + iv - 1u) / iv * iv : now; A.at = A.grid; A.step = 0; A.walk = 0;
     }
-    A.note[A.n] = (uint8_t)note; A.vel[A.n] = (uint8_t)vel; A.n++;
+    A.note[A.n] = (uint8_t)note; A.vel[A.n] = (uint8_t)vel; A.refs[A.n] = 1; A.n++;
 }
 static void arp_remove(int t, int note)
 {
     if (t != A.trk) return;
     if (A.keys) A.keys--;
-    if (arpc[t].hold) { if (!A.keys) A.latched = 1; return; }
-    for (int i = 0; i < A.n; i++) if (A.note[i] == note) { for (int j = i; j + 1 < A.n; j++) { A.note[j] = A.note[j + 1]; A.vel[j] = A.vel[j + 1]; } A.n--; break; }
+    for (int i = 0; i < A.n; i++) if (A.note[i] == note) {
+        if (A.refs[i]) A.refs[i]--;
+        if (arpc[t].hold || A.refs[i]) break;
+        for (int j = i; j + 1 < A.n; j++) { A.note[j] = A.note[j + 1]; A.vel[j] = A.vel[j + 1]; A.refs[j] = A.refs[j + 1]; }
+        A.n--; break;
+    }
+    if (arpc[t].hold && !A.keys) A.latched = 1;
 }
 static void arp_step(void)                                  /* in the audio block, on the sequencer's ticks */
 {
@@ -2398,9 +2404,9 @@ static void record_now(int t)                       /* REC armed: the loop from 
     seq_play(&Q, 1); seq_record(&Q, 1, t); recording_armed = 0; mclk_start(&MK);
 }
 #define MH 32
-static struct { uint8_t on, ch, note, trk, sus, arp; } mh[MH];
-static uint16_t sus_on;                             /* the channels whose sustain pedal is down */
-static uint8_t ext_start;                           /* START came: the sequencer starts on the next pulse */
+static struct { uint8_t on, ch, note, raw, trk, sus, arp; } mh[MH];
+static uint32_t sus_on;                             /* 16 channels per physical input */
+static uint8_t ext_start;                           /* source of START: wait for a pulse from that source */
 static midi_parser mp_usb, mp_trs;
 /* ---------------------------------------------------------------- the web editor (app/edproto.h) */
 static uint8_t ed_rx[600];                                  /* a SysEx from USB, whole */
@@ -2467,28 +2473,32 @@ COLD static void mh_end(int i, uint32_t lat)
     if (ft_on) for (int j = ft_n - 1; j >= 0; j--) if (ft_ev[j].open && ft_ev[j].trk == t && ft_ev[j].note == n) { ft_ev[j].open = 0; ft_ev[j].off = ft_us(); break; }
     if (Q.recording && t == Q.rec_trk) seq_key(&Q, n, 0, 0, lat);
 }
-COLD static void midi_all_off(int ch)                     /* ch < 0: every channel */
+COLD static void midi_off_range(int first, int end)
 {
-    for (int i = 0; i < MH; i++) if (mh[i].on && (ch < 0 || mh[i].ch == ch)) mh_end(i, 0);
-    for (int c = 0; c < 16; c++) if (ch < 0 || c == ch) snd_owner_off(&S, GB_OWNER(OWN_MIDI, c));
-    if (ch < 0) sus_on = 0; else sus_on &= (uint16_t)~(1u << ch);
+    for (int i = 0; i < MH; i++) if (mh[i].on && mh[i].ch >= first && mh[i].ch < end) mh_end(i, 0);
+    for (int c = first; c < end; c++) { snd_owner_off(&S, GB_OWNER(OWN_MIDI, c)); sus_on &= ~(1u << c); }
+}
+COLD static void midi_all_off(int ch)                     /* ch < 0: both input ports */
+{
+    midi_off_range(ch < 0 ? 0 : ch, ch < 0 ? 32 : ch + 1);
 }
 COLD static void midi_note(int ch, int t, int n, int vel)
 {
-    if (is_drum(t)) { n = midi_drum_in(n, MC.dmap); if (n < 0) return; }
+    int raw = n;
     uint32_t lat = latency_frames();
-    for (int i = 0; i < MH; i++) if (mh[i].on && mh[i].ch == ch && mh[i].note == n) {
+    for (int i = 0; i < MH; i++) if (mh[i].on && mh[i].ch == ch && mh[i].raw == raw) {
         if (!vel) { if ((sus_on >> ch) & 1u) mh[i].sus = 1; else mh_end(i, lat); return; }   /* (the pedal down: on) */
         mh_end(i, lat);                                                  /* struck again: the old one ends */
     }
     if (!vel) return;
+    if (is_drum(t)) { n = midi_drum_in(n, MC.dmap); if (n < 0) return; }
     int slot = -1; for (int i = 0; i < MH; i++) if (!mh[i].on) { slot = i; break; }
     if (slot < 0) return;
     if (recording_armed && !Q.playing && !countin) {  /* armed: the first note starts it, as a key does */
         if (project_empty() && !rec_mode) { if (!ft_on) { ft_on = 1; ft_n = 0; ft_t0 = time_ticks(); ft_said = 0; } }
         else if (!rec_count) { record_now(t); lat = 0; }
     }
-    mh[slot].on = 1; mh[slot].ch = (uint8_t)ch; mh[slot].note = (uint8_t)n; mh[slot].trk = (uint8_t)t; mh[slot].sus = 0;
+    mh[slot].on = 1; mh[slot].ch = (uint8_t)ch; mh[slot].note = (uint8_t)n; mh[slot].raw = (uint8_t)raw; mh[slot].trk = (uint8_t)t; mh[slot].sus = 0;
     mh[slot].arp = (uint8_t)arp_on(t);
     /* what a step written now takes (STEPS: play a note or a chord, then the step's key), as the keys do */
     int held = 0; for (int i = 0; i < MH; i++) if (i != slot && mh[i].on && !mh[i].sus && mh[i].trk == t) held++;
@@ -2551,26 +2561,29 @@ COLD static int ml_cc(int cc, int val)                  /* a CC: learned now, or
 }
 /* REMOTE: CC 102..115 on its channel are the buttons by their labels (FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC
  * OCT- OCT+), 64 and up held, below let go, as if pressed on the panel */
-static uint32_t rm_held, rm_pr, rm_rel;
+static uint32_t rm_held, rm_pr, rm_rel, rm_usb, rm_trs;
 /* the web editor's panel (ED_LIVE): its buttons, keys and knobs, as the FM-1's own (3.1.5) */
 static uint32_t eb_held, eb_pr, eb_rel, ek_held, ek_pr, ek_rel; static int8_t ee[7]; static uint8_t ed_thr; static int ed_mst = -1, ed_mst_pot;
-COLD static void remote_cc(int k, int val)
+COLD static void remote_cc(int k, int val, int src)
 {
     static const uint8_t ID[14] = { BTN_FX, BTN_SEL, BTN_ENV, BTN_LFO, BTN_EDIT, BTN_GLO, BTN_HOME, BTN_SAVE, BTN_ARP, BTN_SEQ, BTN_PLAY, BTN_REC, BTN_OCT_DOWN, BTN_OCT_UP };
     uint32_t b = 1u << ID[k];
-    if (val >= 64) { if (!(rm_held & b)) rm_pr |= b; rm_held |= b; }
-    else if (rm_held & b) { rm_held &= ~b; rm_rel |= b; }
+    uint32_t before = rm_held, *held = src == MIDI_FROM_TRS ? &rm_trs : &rm_usb;
+    if (val >= 64) *held |= b; else *held &= ~b;
+    rm_held = rm_usb | rm_trs;
+    rm_pr |= rm_held & ~before; rm_rel |= before & ~rm_held;
 }
 /* the FX channel: its notes F3 .. G5 are the 27 keys with FX held, a note on holds its punch-in, its note off lets go */
 static int mfx_key = -1;
-COLD static void midi_fx(int note, int on)
+static uint8_t mfx_src;
+COLD static void midi_fx(int note, int on, int src)
 {
     if (note < 53 || note > 79) return;
     int k = note - 53;
-    if (on) { mfx_key = k; snd_punch(&S, punch_of_key(k)); }
-    else if (mfx_key == k) { mfx_key = -1; if (punch_key < 0) snd_punch(&S, -1); }
+    if (on) { mfx_key = k; mfx_src = (uint8_t)src; snd_punch(&S, punch_of_key(k)); }
+    else if (mfx_key == k && mfx_src == src) { mfx_key = -1; if (punch_key < 0) snd_punch(&S, -1); }
 }
-static uint8_t ch_bank[16];                              /* Bank Select (CC 0) latched for the next Program Change */
+static uint8_t ch_bank[32];                              /* Bank Select (CC 0) latched for the next Program Change */
 COLD static void midi_control(int ch, int t, int cc, int val)
 {
     float x = (float)val * (1.0f / 127.0f);
@@ -2591,13 +2604,13 @@ COLD static void midi_control(int ch, int t, int cc, int val)
     case CC_SEND_REV: sm_set(&k->send_rev, x); break;
     case CC_SEND_CHO: sm_set(&k->send_cho, x); break;
     case CC_SUSTAIN:
-        if (val >= 64) { sus_on |= (uint16_t)(1u << ch); break; }
-        sus_on &= (uint16_t)~(1u << ch);
+        if (val >= 64) { sus_on |= 1u << ch; break; }
+        sus_on &= ~(1u << ch);
         for (int i = 0; i < MH; i++) if (mh[i].on && mh[i].sus && mh[i].ch == ch) mh_end(i, latency_frames());
         break;
     case CC_ALL_OFF: midi_all_off(ch); break;
     case CC_RESET:
-        k->bend = 0.0f; sus_on &= (uint16_t)~(1u << ch);
+        k->bend = 0.0f; sus_on &= ~(1u << ch);
         for (int i = 0; i < MH; i++) if (mh[i].on && mh[i].sus && mh[i].ch == ch) mh_end(i, 0);
         break;
     default: break;
@@ -2640,30 +2653,31 @@ COLD static void midi_in(const midi_msg *m, uint32_t now)
     if (m->st >= 0xF8) {                             /* the clock and the transport: with SYNC EXT */
         if (MC.sync != MIDI_SYNC_EXT) return;
         if (m->st == 0xF8) {
-            if (ext_start) { ext_start = 0; transport(1); }   /* (then this pulse: the downbeat) */
+            if (ext_start == m->src) { ext_start = 0; transport(1); }   /* (then this pulse: the downbeat) */
             mclk_pulse(&MK, now, m->src);
             if (MK.bpm >= 30.0f && (MK.bpm - Q.bpm > 0.05f || Q.bpm - MK.bpm > 0.05f)) seq_set_bpm(&Q, MK.bpm);
         } else if (m->st == 0xFA || m->st == 0xFB) {      /* START: from the top; CONTINUE: on (or from the top) */
             if (m->st == 0xFA && Q.playing) transport(0);
-            if (Q.playing) mclk_start(&MK); else ext_start = 1;
+            if (Q.playing) mclk_start(&MK); else ext_start = m->src;
         } else if (m->st == 0xFC) { ext_start = 0; transport(0); }
         return;
     }
     if (m->st >= 0xF0) return;
     int ch = m->st & 15, ty = m->st & 0xF0;
-    if (m_rmch && ch == m_rmch - 1 && ty == 0xB0 && m->d1 >= 102 && m->d1 < 116) { remote_cc(m->d1 - 102, m->d2); return; }
-    if (m_fxch && ch == m_fxch - 1 && (ty == 0x90 || ty == 0x80)) { midi_fx(m->d1, ty == 0x90 && m->d2); return; }
-    if (ty == 0xB0 && m->d1 == 0) { ch_bank[ch] = m->d2; return; }
+    int owner = midi_input_owner(ch, m->src);
+    if (m_rmch && ch == m_rmch - 1 && ty == 0xB0 && m->d1 >= 102 && m->d1 < 116) { remote_cc(m->d1 - 102, m->d2, m->src); return; }
+    if (m_fxch && ch == m_fxch - 1 && (ty == 0x90 || ty == 0x80)) { midi_fx(m->d1, ty == 0x90 && m->d2, m->src); return; }
+    if (ty == 0xB0 && m->d1 == 0) { ch_bank[owner] = m->d2; return; }
     if (ty == 0xB0 && MC.in != MIDI_IN_OFF && ml_cc(m->d1, m->d2)) return;   /* (a learned CC: the player's, any channel) */
     int t = midi_track_of(&MC, ch, trk, NTRK);
     if (t < 0) return;
     switch (m->st & 0xF0) {
-    case 0x90: midi_note(ch, t, m->d1, m->d2); break;
-    case 0x80: midi_note(ch, t, m->d1, 0); break;
-    case 0xB0: midi_control(ch, t, m->d1, m->d2); break;
+    case 0x90: midi_note(owner, t, m->d1, m->d2); break;
+    case 0x80: midi_note(owner, t, m->d1, 0); break;
+    case 0xB0: midi_control(owner, t, m->d1, m->d2); break;
     case 0xE0: S.trk[t].bend = (float)((int)(m->d2 << 7 | m->d1) - 8192) * ((float)m_bend / 8192.0f); break;
-    case 0xC0: midi_program(t, m->d1, ch_bank[ch]); break;
-    case 0xD0: if (!ml_on && !ml_cc(1, m->d1)) midi_control(ch, t, 1, m->d1); break;   /* (3.4.2, #12) the keys' pressure: as the mod wheel */
+    case 0xC0: midi_program(t, m->d1, ch_bank[owner]); break;
+    case 0xD0: if (!ml_on && !ml_cc(1, m->d1)) midi_control(owner, t, 1, m->d1); break;   /* (3.4.2, #12) the keys' pressure: as the mod wheel */
     default: break;
     }
 }
@@ -2673,12 +2687,14 @@ static void midi_poll(void)
     usb_midi_poll();
     if (!flash_xip_on()) { if (ed_tx_n) ed_pump(); return; }                    /* (a save under way: the messages wait in their queues) */
     if (s3_usb_host_lost()) {
-        midi_all_off(-1);
-        midi_fx(mfx_key + 53, 0);
-        rm_rel |= rm_held;
-        rm_held = rm_pr = 0;
-        ext_start = 0;
-        ed_tx_n = ed_pending = 0;
+        midi_off_range(0, 16);                       /* USB only, leave TRS notes and sustain alone */
+        memset(ch_bank, 0, 16);
+        midi_fx(mfx_key + 53, 0, MIDI_FROM_USB);
+        rm_rel |= rm_usb & ~rm_trs;
+        rm_pr &= ~(rm_usb & ~rm_trs);
+        rm_usb = 0; rm_held = rm_trs;
+        if (ext_start == MIDI_FROM_USB) ext_start = 0;
+        ed_tx_n = ed_tx_at = ed_pending = 0;
         memset(&mp_usb, 0, sizeof mp_usb);
         mp_usb.sxe = ed_rx;
         mp_usb.sxe_cap = sizeof ed_rx;
@@ -3120,7 +3136,7 @@ COLD static void ed_request(void)
             } break;
         case 5: if (a < 2) transport(a); else transport(!Q.playing); break;                              /* PLAY */
         case 6: if (b < SEQ_NPAT) seq_queue(&Q, a < NTRK ? a : -1, b); break;                            /* a pattern, next */
-        case 7: if (a < 27) { mfx_key = a; snd_punch(&S, punch_of_key(a)); } else { mfx_key = -1; if (punch_key < 0) snd_punch(&S, -1); } break;
+        case 7: if (a < 27) { mfx_key = a; mfx_src = MIDI_FROM_USB; snd_punch(&S, punch_of_key(a)); } else { mfx_key = -1; if (punch_key < 0) snd_punch(&S, -1); } break;
         case 8: ed_mst = a < 127 ? a : -1; break;                                                         /* the master */
         case 9: if (a < NTRK && a != trk) select_track(a); break;
         case 10: if (a < NTRK) { int k = b | c << 8; if (k >= UK_BASE) apply_ukit(a, k - UK_BASE); else if (k >= FB_BASE) apply_bank(a, k - FB_BASE); else if (k >= US_BASE) { if (!is_drum(a)) apply_user(a, k - US_BASE); } else if (k < gb_npresets && (gb_presets[k].kind == K_KIT) == is_drum(a)) apply_preset(a, k); } break;
@@ -3680,7 +3696,7 @@ COLD static void buttons(void)
 {
     uint32_t rel, pr = panel_button_edges(&rel);
     pr |= rm_pr | eb_pr; rel |= rm_rel | eb_rel; rm_pr = rm_rel = eb_pr = eb_rel = 0;   /* (REMOTE: the buttons over MIDI; the editor's) */
-    if (!m_rmch) rm_held = 0;
+    if (!m_rmch) rm_held = rm_usb = rm_trs = 0;
     if (pr | rel) t_input = time_ticks();
     held_btn = panel_buttons() | rm_held | eb_held;
     if (t_octup) {                                                   /* NOTES: OCT+ held, the sheet; let go soon, an octave */
@@ -5009,9 +5025,9 @@ static void audio_yield(void)
  * One BT poll per millisecond caps the spin-loop overhead; IRQs stay enabled. */
 static void usb_coexist_yield(void)
 {
-    static uint32_t last_bt;
-    audio_yield();
+    static uint32_t last_bt, last_audio;
     uint32_t now = irq_ticks();
+    if (s3_tick_due(now, &last_audio, 1u)) audio_yield();
     if (s3_coexist_poll_due(now, &last_bt) && flash_xip_on()) s3_bt_poll(0);
 }
 /* while a job replaces the sound: the half due given silence, nothing rendered (a shallow stack: called from deep in
@@ -5065,7 +5081,7 @@ int app_main(uint32_t arg)
 #endif
         if (flash_xip_on()) {
             s3_bt_poll(!Q.playing && !saving && !ed_sm.on);
-            if (!saving && !sbuf_held() && s3_bt_usb_ready()) s3_usb_host_task(usb_coexist_yield);
+            if (s3_usb_host_enabled() && !saving && !sbuf_held() && s3_bt_usb_ready()) s3_usb_host_task(usb_coexist_yield);
         }
         /* A pulled USB cable must not keep the shared project buffer locked. */
         if(ed_sm.on && !saving && !ed_sm.phase &&
