@@ -23,6 +23,10 @@ static void shoot(const ui_view *v, const char *name)
     gfx_target(whole, 0, 0, GFX_W, GFX_H);
     gfx_audit_begin(name); ui_draw(v);
     CHECK(gfx_audit_end() == 0, "%s: text layout", name);
+    if (v->page == UI_CONNECT) for (int k = 0; k < 4; k++) {
+        CHECK(gfx_audit_text_count(v->knob[k].label) == 1, "%s: label %s must appear once", name, v->knob[k].label);
+        CHECK(gfx_audit_text_count(v->knob[k].value) == 1, "%s: value %s must appear in full", name, v->knob[k].value);
+    }
     for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
         gfx_target(tbuf, tx, ty, TW, TH); ui_draw(v);
         for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -301,22 +305,27 @@ int main(void)
     v.sg_n = 0; knob(&v, 3, "LINES", "0", 0, 0); v.knob[0].label = v.knob[1].label = v.knob[2].label = 0; shoot(&v, "47-song-vide");
     /* Long status/command strings, external names and extreme counters. */
     memset(&v, 0, sizeof v);
-    v.page = UI_GENERIC; v.ntrk = 5; v.kind[0] = "ANALOG"; v.sound[0] = "WIDE STEREO SYNTH"; v.bpm = 300;
+    v.page = UI_CONNECT; v.ntrk = 5; v.kind[0] = "ANALOG"; v.sound[0] = "WIDE STEREO SYNTH"; v.bpm = 300;
     snprintf(v.page_name, sizeof v.page_name, "BT AUDIO 10/11");
     knob(&v, 0, "SCAN", "+ START / - OFF", -1, 0);
     knob(&v, 1, "DEVICE", "AIRPODS PRO (DENIS) USB AUDIO", -1, 0);
     knob(&v, 2, "CONNECT", "+ YES / - OFF", -1, 0);
     knob(&v, 3, "STATE", "WAIT FOR BT SETUP", -1, 0);
+    v.knob[3].dial = 0;
     shoot(&v, "48-bluetooth-long");
+    knob(&v, 1, "DEVICE", "NONE", -1, 0); knob(&v, 3, "STATE", "NO RADIO", -1, 0);
+    v.knob[3].dial = 0; v.bpm = 82;
+    shoot(&v, "48b-bluetooth-idle");
     snprintf(v.page_name, sizeof v.page_name, "USB HOST 11/11");
     knob(&v, 0, "USB ROLE", "DEVICE", -1, 0);
     knob(&v, 1, "LATE", "99999", -1, 0);
     knob(&v, 2, "STATUS", "UNPLUG USB HOST FIRST", -1, 0);
     knob(&v, 3, "HOST", "+ ON / - OFF", -1, 0);
+    v.knob[0].dial = v.knob[1].dial = v.knob[2].dial = 0;
     shoot(&v, "49-usb-long");
     v.page = UI_MENU; v.dpage = 4;
     knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
-    knob(&v, 1, "FIRMWARE VERSION", "3.4.7-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.4.8-BT-USB-R4.1-EXP", -1, 0);
     knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
     knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
     shoot(&v, "50-menu-long");
