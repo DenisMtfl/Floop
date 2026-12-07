@@ -95,6 +95,7 @@ static void frame1(int x, int y, int w, int h, uint16_t c)
 {
     rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y, 1, h, c); rect(x + w - 1, y, 1, h, c);
 }
+static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align);
 static char *put_u(char *p, uint32_t v) { char t[12]; int n = 0; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) *p++ = t[--n]; return p; }
 
 /* ---------------------------------------------------------------- maths for the pictures */
@@ -136,7 +137,7 @@ static void dials(const ui_view *v, int y0, const char *msg, int bad)
     if (msg && msg[0]) {
         char b[32];
         rect(0, y0 + 10, 240, 32, bad ? TE_RED : WHITE);
-        tsc(120, y0 + 18, cut(b, msg, 29, 232), bad ? WHITE : RGB(0, 0, 0));
+        fit3(&font_s, 4, y0 + 12, 232, 28, msg, bad ? WHITE : RGB(0, 0, 0), 1);
         return;
     }
     for (int k = 0; k < 4; k++) {
@@ -146,8 +147,8 @@ static void dials(const ui_view *v, int y0, const char *msg, int bad)
         if (!kn->label || !kn->label[0]) continue;
         if (kn->dial && kn->bar >= 0) dial3(cx, y0 + 12, 11, 4, kn->bar, ui_knob_col[k], hot(v, k) ? RGB(255, 210, 60) : WHITE);   /* (4.0.1: SLOOP 3's dials) */
         else gfx_rframe(cx - 11, y0 + 1, 22, 22, 11, 2, gfx_mix(BG, ui_knob_col[k], 12));
-        tsc(cx, y0 + 24, cut(b, kn->label, 7, 58), G3);
-        tsc(cx, y0 + 40, cut(b, kn->value, 7, 58), hot(v, k) ? WHITE : G4);
+        fit3(&font_s, cx - 28, y0 + 24, 56, 14, kn->label, G3, 1);
+        fit3(&font_s, cx - 28, y0 + 40, 56, 14, kn->value, hot(v, k) ? WHITE : G4, 1);
     }
 }
 static void play_icon(int x, int y, int playing)
@@ -165,7 +166,7 @@ static void te_header(const ui_view *v, const char *title, uint16_t tc)
     tl(4, 4, b, G4);
     ts(4 + wl(b) + 4, 20, "BPM", G3);
     play_icon(104, 6, v->playing);
-    if (v->playing) { char *p = put_u(b, v->bar); *p++ = '.'; *put_u(p, v->beat) = 0; ts(122, 5, b, WHITE); }
+    if (v->playing) { char *p = put_u(b, v->bar); *p++ = '.'; *put_u(p, v->beat) = 0; fit3(&font_s, 122, 3, 50, 16, b, WHITE, 0); }
     else ts(122, 5, v->status[0] == 'S' && v->status[1] == ' ' ? "SONG" : "LOOP", G3);
     for (int k = 0; k < 4; k++) rect(104 + k * 9, 26, 7, 7, v->playing && v->beat == k + 1 ? (k ? WHITE : TE_RED) : G2);
     if (v->recording || v->armed) {
@@ -215,7 +216,7 @@ static void draw_head(const ui_view *v, const char *msg, int bad)
     if (!gfx_visible(0, 0, GFX_W, H_HEAD + 1)) return;
     char b[24];
     rect(0, H_HEAD, 240, 1, C_LINE);
-    if (msg && msg[0]) { ts(4, 1, cut(b, msg, 29, 232), bad ? TE_RED : C_HI); return; }
+    if (msg && msg[0]) { fit3(&font_s, 4, 1, 232, 18, msg, bad ? TE_RED : C_HI, 0); return; }
     if (v->playing) for (int i = 0; i < 5; i++) rect(4 + i * 2, 4 + i, 2, 10 - 2 * i, WHITE);
     else rect(4, 5, 8, 8, C_HI);
     if (v->recording || v->armed) disc(21, 9, 4, v->recording || v->blink ? TE_RED : C_GRAY);
@@ -237,13 +238,11 @@ static void column(const ui_view *v, int c)
 {
     const ui_knob *k = &v->knob[c];
     int x0 = c * 60 + 4;
-    char b[24];
     if (!k->label || !k->label[0] || !gfx_visible(x0, Y_LABEL, 56, Y_SEP_END - Y_LABEL)) return;
     uint16_t vc = hot(v, c) ? WHITE : ui_knob_col[c];
     if (k->value[0] == '-' && k->value[1] == '-') vc = C_DIM;
-    ts(x0, Y_LABEL, cut(b, k->label, 6, 54), C_GRAY);
-    if (wm(k->value) <= 55) tm(x0, Y_VALUE - 1, k->value, vc);   /* (4.0.1: the value larger where it fits) */
-    else ts(x0, Y_VALUE, cut(b, k->value, 9, 55), vc);
+    fit3(&font_s, x0, Y_LABEL, 54, 15, k->label, C_GRAY, 0);
+    fit3(&font_m, x0, Y_VALUE - 1, 54, 17, k->value, vc, 0);
     if (k->bar >= 0) {
         int gy = Y_GAUGE, fx = k->bar * 52 / 100;
         rect(x0, gy + 1, 52, 1, C_LINE);
@@ -265,20 +264,33 @@ static void graph_big(const ui_view *v)
     if (n > 1) { rect(119, Y_GRAPH + 6, 1, 112, C_LINE); rect(6, Y_GRAPH + 62, 228, 1, C_LINE); }
     for (int c = 0; c < 4; c++) {
         const ui_knob *k = &v->knob[c];
-        char b[24];
         if (!k->label || !k->label[0]) continue;
-        int x0 = c & 1 ? 126 : 6, y0 = Y_GRAPH + (c & 2 ? 64 : 2);
-        cut(b, k->value, 12, 112);
-        if (wl(b) > 112) {                               /* (too long for the big type: the small one, twice as high) */
-            if (n == 1) { x0 = (240 - ws(b)) / 2; y0 = Y_GRAPH + 30; }
-            ts(x0, y0 + 2, k->label, ui_knob_col[c]);
-            ts(x0, y0 + 28, b, hot(v, c) ? WHITE : C_HI);
-            continue;
+        int x = n == 1 ? 6 : c & 1 ? 126 : 6;
+        int y = Y_GRAPH + (n == 1 ? 30 : c & 2 ? 64 : 2);
+        int w = n == 1 ? 228 : 108;
+        uint16_t color = k->value[0] == '-' && k->value[1] == '-' ? C_DIM : hot(v, c) ? WHITE : C_HI;
+        fit3(&font_s, x, y + 2, w, 14, k->label, ui_knob_col[c], n == 1);
+        if (gfx_text_w(&font_s, k->value) <= w) {
+            fit3(&font_l, x, y + 20, w, 32, k->value, color, n == 1);
+        } else {
+            /* Long commands and device names get two lines in the full-size value. */
+            char line[sizeof k->value];
+            int len = 0, split = -1;
+            while (k->value[len]) len++;
+            for (int i = 1; i < len; i++) if (k->value[i] == ' ' &&
+                (split < 0 || (i > len / 2 ? i - len / 2 : len / 2 - i) <
+                 (split > len / 2 ? split - len / 2 : len / 2 - split))) split = i;
+            if (split < 0) {
+                split = len / 2;
+                while (split > 0 && ((uint8_t)k->value[split] & 0xC0) == 0x80) split--;
+            }
+            for (int i = 0; i < split; i++) line[i] = k->value[i];
+            line[split] = 0;
+            const char *rest = k->value + split;
+            while (*rest == ' ') rest++;
+            fit3(&font_m, x, y + 20, w, 16, line, color, n == 1);
+            fit3(&font_m, x, y + 38, w, 16, rest, color, n == 1);
         }
-        if (n == 1) { x0 = (240 - wl(b)) / 2; y0 = Y_GRAPH + 30; }
-        ts(x0, y0 + 2, cut(b, k->label, 8, 112), ui_knob_col[c]);
-        cut(b, k->value, 12, 112);
-        tl(x0, y0 + 20, b, k->value[0] == '-' && k->value[1] == '-' ? C_DIM : hot(v, c) ? WHITE : C_HI);
     }
 }
 /* the envelope as SLOOP 2.8.5 draws it: attack straight, decay and release falling as the voice does */
@@ -360,12 +372,10 @@ static void draw_foot(const ui_view *v)
         else rect(sx, Y_FOOT + 10, 1, 1, C_DIM);
         if (f & UC_PLAY) rect(sx - 1, Y_FOOT + 13, 3, 3, WHITE);
     }
-    const char *en = v->kind[v->trk] ? v->kind[v->trk] : "";
-    int x = ts(4, Y_FOOT + 20, cut(b, en, 8, 72), C_HI);
-    char ti[24]; cut(ti, v->page_name, 16, 120);
-    int room = 236 - ws(ti) - 10 - (x + 10);
-    ts(x + 10, Y_FOOT + 20, cut(b, v->sound[v->trk], 12, room), C_AMB);
-    tsr(236, Y_FOOT + 20, ti, C_GRAY);
+    const char *en = v->kind[v->trk];
+    fit3(&font_s, 4, Y_FOOT + 20, 62, 15, en, C_HI, 0);
+    fit3(&font_s, 70, Y_FOOT + 20, 78, 15, v->sound[v->trk], C_AMB, 0);
+    fit3(&font_s, 152, Y_FOOT + 20, 84, 15, v->page_name, C_GRAY, 2);
 }
 static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align);
 /* (3.4.4) a line too long for the title (HOME > SYSTEM: the last stop, "RESTART IN MIX/FX · ECHO · 3 MIN · CPU 97% ·
@@ -556,22 +566,18 @@ static void page_rec(const ui_view *v)
 static void layer_title(const ui_view *v)
 {
     if (!gfx_visible(0, 0, GFX_W, 40)) return;
-    char b[40];
     uint16_t col = v->title_col ? v->title_col : tcol(v);
-    int x = tl(4, 2, v->title, col);
     const char *sub = v->toast ? v->toast : v->info ? v->info : v->sub;
     uint16_t sc = v->toast ? (v->toast_kind ? TE_RED : WHITE) : v->info ? WHITE : G3;
-    int lw = ws("LOCK") + 8;                             /* (4.0.2, Sam: PUNCH's FADE beside the title, seen locked too;
-                                                            the LOCK on the top line only, the line under it whole) */
-    int room = 236 - (x + 10) - (v->locked && !v->head_r[0] ? 46 : 0);
-    if (ws(sub) > room && !v->locked) room = 236 - (x + 10);
-    if (ws(sub) <= room) ts(x + 10, 18, sub, sc);
-    else {                                               /* (long: under the title, from the left) */
-        cut(b, sub, 29, room > 0 ? room : 0);
-        ts(x + 10, 18, b, sc);
+    int right = v->locked || v->head_r[0] ? 154 : 232;
+    fit3(&font_l, 4, 2, right, 23, v->title, col, 0);
+    if (v->locked) {
+        int lw = ws("LOCK") + 8;
+        rect(236 - lw, 2, lw, 15, WHITE);
+        fit3(&font_s, 236 - lw, 2, lw, 15, "LOCK", RGB(0, 0, 0), 1);
     }
-    if (v->locked) { rect(236 - lw, 2, lw, 15, WHITE); ts(240 - lw, 2, "LOCK", RGB(0, 0, 0)); }
-    if (v->head_r[0]) ts(x + 10, 2, cut(b, v->head_r, 9, 236 - lw - 6 - (x + 10)), G3);
+    if (v->head_r[0]) fit3(&font_s, 160, 2, v->locked ? 38 : 76, 15, v->head_r, G3, 2);
+    fit3(&font_s, 4, 25, 232, 13, sub, sc, 0);
     rect(0, 38, 240, 1, G1);
 }
 static void tile_mark_cond(int x, int flags, uint16_t fg, int y)
@@ -697,9 +703,8 @@ static void page_menu(const ui_view *v)
         rect(4, y + 2, 4, 42, cur ? WHITE : ui_knob_col[r]);
         char kk[3] = { 'K', (char)('1' + r), 0 };
         int xv = ts(14, y, kk, ui_knob_col[r]);
-        ts(xv + 6, y, cut(b, k->label, 22, 236 - xv - 6), cur ? WHITE : C_GRAY);
-        if (k->value[0] && wl(k->value) <= 222) tl(14, y + 16, k->value, cur ? WHITE : C_HI);
-        else if (k->value[0]) ts(14, y + 24, k->value, cur ? WHITE : C_HI);
+        fit3(&font_s, xv + 6, y, 236 - xv - 6, 15, k->label, cur ? WHITE : C_GRAY, 0);
+        if (k->value[0]) fit3(&font_l, 14, y + 16, 222, 26, k->value, cur ? WHITE : C_HI, 0);
         else ts(14, y + 24, "TURN RIGHT", cur ? WHITE : C_DIM);
     }
 }
@@ -715,25 +720,35 @@ static void page_menu(const ui_view *v)
 #define FOOT_Y 180
 static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align)
 {
+    if (!s || !*s || w < 4 || h < 1) return;
+    gfx_spacing(0); gfx_condense(100);
     const gfx_font *f = big;
-    int sp = 0;
-    if (f == &font_l && gfx_text_w(f, s) > w) f = &font_m;
-    if (f == &font_m && gfx_text_w(f, s) > w) f = &font_s;
-    if (f == &font_s) while (sp > -2 && (gfx_spacing(sp), gfx_text_w(f, s)) > w) sp--;
-    gfx_spacing(sp);
-    if (f == &font_s && gfx_text_w(f, s) > w) {           /* (still too wide: the letters condensed, down to 75 %) */
+    if (f == &font_l && (gfx_text_w(f, s) > w || f->cap > h)) f = &font_m;
+    if (f == &font_m && (gfx_text_w(f, s) > w || f->cap > h)) f = &font_s;
+    if (f == &font_s && gfx_text_w(f, s) > w) {
         gfx_spacing(-1);
-        for (int c = 92; c >= 62 && (gfx_condense(c), gfx_text_w(f, s)) > w; c -= 4) { }
+        for (int pct = 92; pct >= 64; pct -= 4) {
+            gfx_condense(pct);
+            if (gfx_text_w(f, s) <= w) break;
+        }
     }
-    char cut[48];
-    if (gfx_text_w(f, s) > w) {                           /* (still too wide: cut at its end, never over its neighbours) */
-        int n = 0; while (s[n] && n < 47) { cut[n] = s[n]; n++; }
-        cut[n] = 0;
-        while (n > 1 && gfx_text_w(f, cut) > w) { do n--; while (n > 1 && ((unsigned char)cut[n] & 0xC0) == 0x80); cut[n] = 0; }
-        s = cut;
+    char short_text[48];
+    if (gfx_text_w(f, s) > w - 2) {
+        int n = 0;
+        while (s[n] && n < 44) { short_text[n] = s[n]; n++; }
+        while (n > 0 && ((uint8_t)s[n] & 0xC0) == 0x80) n--;
+        for (;;) {
+            short_text[n] = '.'; short_text[n + 1] = '.'; short_text[n + 2] = 0;
+            if (!n || gfx_text_w(f, short_text) <= w - 2) break;
+            do n--; while (n > 0 && ((uint8_t)short_text[n] & 0xC0) == 0x80);
+        }
+        s = short_text;
     }
-    int tw = gfx_text_w(f, s), tx = align == 0 ? x : align == 1 ? x + (w - tw) / 2 : x + w - tw;
-    gfx_text(f, tx, y + (h - f->cap) / 2, s, c);
+    int tw = gfx_text_w(f, s);
+    if (tw <= w) {
+        int tx = align == 0 ? x : align == 1 ? x + (w - tw) / 2 : x + w - tw;
+        gfx_text(f, tx, y + (h - f->cap) / 2, s, c);
+    }
     gfx_spacing(0); gfx_condense(100);
 }
 static float sqrt_(float x)                              /* a guess from the exponent, three Newton steps */
@@ -874,8 +889,8 @@ static void page_drums3(const ui_view *v)
 {
     /* every sound of the kit, its 16 steps: the sound the keys write on in its colour, the others dim */
     if (gfx_visible(0, 0, GFX_W, 46)) {
-        gfx_text(&font_l, 4, 8, v->drum_sheet ? v->page_name : "DRUMS", v->col[v->trk]);
-        if (v->pad_names) gfx_text_r(&font_m, 236, 8 + font_l.cap - font_m.cap, v->pad_names[v->drum_sel & 15], TXT);
+        fit3(&font_l, 4, 8, 134, font_l.cap, v->drum_sheet ? v->page_name : "DRUMS", v->col[v->trk], 0);
+        if (v->pad_names) fit3(&font_m, 142, 8, 94, font_l.cap, v->pad_names[v->drum_sel & 15], TXT, 2);
         gfx_fill(4, 41, 232, 1, LINE);
     }
     for (int r = 0; r < 16; r++) {
