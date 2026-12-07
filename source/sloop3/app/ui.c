@@ -200,10 +200,6 @@ static void te_header(const ui_view *v, const char *title, uint16_t tc)
 
 /* ---------------------------------------------------------------- the sound's pages */
 #define H_HEAD 20
-#define Y_LABEL 26
-#define Y_VALUE 44
-#define Y_GAUGE 64
-#define Y_SEP_END 70
 #define Y_GRAPH 74
 #define H_GRAPH 124
 #define G_OY 24
@@ -232,26 +228,25 @@ static void draw_head(const ui_view *v, const char *msg, int bad)
     battery(v, 236, 0);
 }
 /* one column: LABEL / value / gauge, KNOB c's colour (white while turned, dim when it does nothing) */
-static void column(const ui_view *v, int c)
+/* Wider two-column controls leave the lower half for the live graph. */
+static void graph_controls(const ui_view *v)
 {
-    const ui_knob *k = &v->knob[c];
-    int x0 = c * 60 + 4;
-    if (!k->label || !k->label[0] || !gfx_visible(x0, Y_LABEL, 56, Y_SEP_END - Y_LABEL)) return;
-    uint16_t vc = hot(v, c) ? WHITE : ui_knob_col[c];
-    if (k->value[0] == '-' && k->value[1] == '-') vc = C_DIM;
-    fit3(&font_s, x0, Y_LABEL, 54, 15, k->label, C_GRAY, 0);
-    fit3(&font_m, x0, Y_VALUE - 1, 54, 17, k->value, vc, 0);
-    if (k->bar >= 0) {
-        int gy = Y_GAUGE, fx = k->bar * 52 / 100;
-        rect(x0, gy + 1, 52, 1, C_LINE);
-        rect(x0, gy, fx, 3, vc == C_DIM ? C_DIM : dimc(ui_knob_col[c]));
-        rect(x0 + fx, gy - 1, 1, 5, vc == C_DIM ? C_HI : vc);
+    for (int i = 0; i < 4; i++) {
+        const ui_knob *k = &v->knob[i];
+        int x = 4 + (i % 2) * 118, y = 22 + (i / 2) * 26;
+        if (!k->label || !k->label[0] || !gfx_visible(x, y, 114, 25)) continue;
+        uint16_t accent = ui_knob_col[i];
+        gfx_rfill(x, y, 114, 25, 3, gfx_mix(BG, C_HI, hot(v, i) ? 5 : 3));
+        char key[3] = { 'K', (char)('1' + i), 0 };
+        fit3(&font_s, x + 3, y, 19, 11, key, accent, 0);
+        fit3(&font_s, x + 25, y, 85, 11, k->label, C_AMB, 0);
+        fit3(&font_m, x + 5, y + 11, 103, 14, k->value, C_HI, 0);
+        if (k->bar >= 0) {
+            int h = k->bar * 21 / 100;
+            rect(x + 111, y + 2, 2, 21, C_LINE);
+            rect(x + 111, y + 23 - h, 2, h, accent);
+        }
     }
-}
-static void columns(const ui_view *v)
-{
-    for (int i = 1; i < 4; i++) rect(i * 60 - 1, H_HEAD + 4, 1, Y_SEP_END - H_HEAD - 4, C_LINE);
-    for (int c = 0; c < 4; c++) column(v, c);
 }
 /* One setting per row, aligned to the physical knob. Long labels and values
  * share the full display width instead of repeating in narrow columns. */
@@ -343,7 +338,7 @@ static void graph_lfo(const ui_view *v, uint16_t c)
     }
 }
 /* four bars, as the knobs (FX's sends) */
-static void graph_bars(const ui_view *v, uint16_t c)
+static void graph_bars(const ui_view *v)
 {
     int oy = Y_GRAPH + G_OY;
     if (!gfx_visible(0, oy, GFX_W, 100)) return;
@@ -351,8 +346,8 @@ static void graph_bars(const ui_view *v, uint16_t c)
         if (!v->knob[i].label || v->knob[i].bar < 0) continue;
         int h = v->knob[i].bar * 80 / 100, x = i * 60 + 28;
         rect(x, oy + 10, 1, 80, C_LINE);
-        rect(x, oy + 90 - h, 1, h, c);
-        rect(x - 3, oy + 90 - h, 7, 1, c);
+        rect(x, oy + 90 - h, 2, h, ui_knob_col[i]);
+        rect(x - 3, oy + 90 - h, 7, 2, ui_knob_col[i]);
     }
 }
 /* the arpeggiator: what it plays of the chord held, 16 steps */
@@ -382,8 +377,7 @@ static void draw_foot(const ui_view *v)
     }
     const char *en = v->kind[v->trk];
     fit3(&font_s, 4, Y_FOOT + 20, 62, 15, en, C_HI, 0);
-    fit3(&font_s, 70, Y_FOOT + 20, 78, 15, v->sound[v->trk], C_AMB, 0);
-    fit3(&font_s, 152, Y_FOOT + 20, 84, 15, v->page_name, C_GRAY, 2);
+    fit3(&font_s, 72, Y_FOOT + 20, 164, 15, v->sound[v->trk], C_HI, 2);
 }
 static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align);
 /* (3.4.4) a line too long for the title (HOME > SYSTEM: the last stop, "RESTART IN MIX/FX · ECHO · 3 MIN · CPU 97% ·
@@ -469,17 +463,19 @@ static void page_frame(const ui_view *v)
     if (v->saving) msg = "SAVING";
     draw_head(v, msg, v->toast && v->toast_kind);
     uint16_t c = tcol(v);
-    columns(v);
+    graph_controls(v);
+    if (gfx_visible(0, Y_GRAPH, GFX_W, 22))
+        fit3(&font_m, 6, Y_GRAPH + 1, 228, 20, v->page_name, c, 0);
     switch (v->page) {
     case UI_ENV: graph_adsr(v, c); break;
     case UI_LFO: graph_lfo(v, c); break;
-    case UI_FX: graph_bars(v, c); break;
+    case UI_FX: graph_bars(v); break;
     case UI_ARP: graph_arp(v, c); break;
     case UI_SLICER:                                      /* (4.0.3) as SLOOP 2.8.5: a step that plays a full bar; GATE a closed
                                                             step as high as it stays open; STUT hatched (it repeats); the playing one */
         if (gfx_visible(0, Y_GRAPH, GFX_W, H_GRAPH))
             for (int i = 0; i < 16; i++) {
-                int x = 6 + i * 14 + i / 4 * 2, y0 = Y_GRAPH + 14, h = 90; uint16_t col = v->slc_mode ? c : C_DIM;
+                int x = 6 + i * 14 + i / 4 * 2, y0 = Y_GRAPH + G_OY, h = 80; uint16_t col = v->slc_mode ? c : C_DIM;
                 if ((v->slc_pat >> i) & 1u) rect(x, y0, 11, h, col);
                 else if (v->slc_mode == 2) for (int y = y0; y < y0 + h; y += 4) rect(x, y, 11, 1, col);
                 else { int o = h * (100 - v->slc_depth) / 100; rect(x, y0 + h - 1, 11, 1, C_LINE); if (o) rect(x, y0 + h - o, 11, o, C_DIM); }
