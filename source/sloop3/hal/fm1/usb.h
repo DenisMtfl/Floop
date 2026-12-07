@@ -24,7 +24,7 @@ void usb_audio_rate(int mode);             /* HOME's USB RATE: 0 the host's choi
 static inline int s3_usb_host_enabled(void) { return 0; }
 static inline void s3_usb_host_request(int on) { (void)on; }
 static inline void s3_usb_host_task(void (*yield_audio)(void)) { (void)yield_audio; }
-static inline int s3_usb_host_lost(void) { return 0; }
+int s3_usb_host_lost(void); /* simulated session-loss injection in host/hal.c */
 static inline const char *s3_usb_host_status(void) { return "NO HARDWARE"; }
 #else
 int s3_usb_host_enabled(void);
