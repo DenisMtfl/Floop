@@ -437,6 +437,12 @@ void usb_midi_open(void)
 {
     U_CON0 = 0; U_CON1 = 0;
     U_IO_CON0 = 0x0C;
+#if defined(S3_USB_HOST) && !defined(USB_UPDATER)
+    /* Returning from host mode: service BT/audio during the detach interval.
+     * At cold boot the tick is not running yet, so use the original timer. */
+    if (host_yield_audio) uh_wait(25);
+    else
+#endif
     time_wait_us(25000);
     U_CLK_CON1 &= ~3u;                                             /* the USB clock: PLL 48 MHz */
     U_EP0_ADR = (uint32_t)(uintptr_t)ep0;
