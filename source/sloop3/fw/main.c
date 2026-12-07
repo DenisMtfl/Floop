@@ -74,6 +74,7 @@
 #include "../hal/fm1/uart.h"
 #include "../hal/fm1/irq.h"
 #include "../experimental/bt/port.h"
+#include "../experimental/bt/coexist.h"
 
 #define VERSION "3.4.4-BT-USB-R4-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
@@ -5011,10 +5012,7 @@ static void usb_coexist_yield(void)
     static uint32_t last_bt;
     audio_yield();
     uint32_t now = irq_ticks();
-    if ((uint32_t)(now - last_bt) >= 4u) {
-        last_bt = now;
-        if (flash_xip_on()) s3_bt_poll(0);
-    }
+    if (s3_coexist_poll_due(now, &last_bt) && flash_xip_on()) s3_bt_poll(0);
 }
 /* while a job replaces the sound: the half due given silence, nothing rendered (a shallow stack: called from deep in
  * the project's reader) */
