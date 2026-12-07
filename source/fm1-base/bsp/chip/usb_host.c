@@ -36,7 +36,7 @@ static uint8_t uh_rx[64 + 4] __attribute__((aligned(4)));
 static uint8_t uh_cfg[320];                                  /* a configuration, cut short if longer */
 static struct {
     uint8_t want;                                       /* requested mode (main loop) */
-    uint8_t on;                                         /* the port is a host */
+    volatile uint8_t on;                                /* the port is a host (main loop -> tick) */
     volatile uint8_t run;                               /* TIMER5 owns the active MIDI endpoints */
     volatile uint8_t fault;                             /* TIMER5 -> main loop: reset the bus and look again */
     uint8_t seen, next_addr, dev, tried;
@@ -364,6 +364,9 @@ static void uh_session_end(void)
     uh.out_mps = 0;
     uh.tx_count = 0;
     mo_r = mo_w;
+#ifdef UH_SESSION_END_RX
+    UH_SESSION_END_RX();                               /* optional application-specific RX queue */
+#endif
     RING_PUBLISH();
     midi_usb_lost = 1;
 }
@@ -406,10 +409,12 @@ static void uh_connect(void)
      * after 30 ms of reset and 30 ms of recovery. One that answered and failed later is not reset again. (Melodee's
      * 6e615760 does the same for hubs slow to start.) */
     for (t = 0; t < UH_ROOT_TRIES; t++) {
+        if (!fm1_usb_line()) break;                     /* removed during a previous reset */
         sie_wr(S_POWER, 0x08u);                         /* bus reset */
         uh_wait(50);
         sie_wr(S_POWER, 0);
         uh_wait(100u << t);
+        if (!fm1_usb_line()) break;
         uh.next_addr = UH_FIRST_ADDR;
         uh.answered = 0;
         if ((ok = uh_probe(0, &m)) || uh.answered)
@@ -529,6 +534,9 @@ static void uh_fail(void)
 {
     uh.run = 0;
     uh.fault = 1;
+#ifdef UH_ON_FAIL
+    UH_ON_FAIL();                                      /* notify app immediately, even if recovery is deferred */
+#endif
 }
 
 /* Retain ring slots and the DMA buffer until ACK. A NAK or transient error retries the same data toggle;
