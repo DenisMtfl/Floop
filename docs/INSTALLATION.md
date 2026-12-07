@@ -61,11 +61,11 @@ Run all shell commands from the repository root unless a different working direc
 3. Open **http://192.168.4.1** in the browser. **FM-1 connected** indicates a successful protocol handshake.
 4. Import PCM 16-bit mono/stereo WAV or FSMP files. Instrument mode accepts one WAV; drumkit mode accepts up to 16 WAVs in pad order. The browser converts WAV to IMA-ADPCM. Choose 22.05, 16 or 11.025 kHz as needed. Oversize samples are rejected, not silently truncated. Names may contain letters, digits, hyphens and underscores.
 5. Select target slot USR1–4 and choose **Load to FM-1**. Explicitly confirm the overwrite; the old slot will be replaced. Stop playback on the FM-1. The source sample remains on the ESP32. Once the transfer is confirmed, select the corresponding user slot under SAMPLE/SLICE or YOUR KITS on the FM-1.
-6. Bluetooth: press GLO and use SELECT to reach the final **BT AUDIO** page. Put headphones into pairing mode and stop playback. Turn KNOB 1 right to scan, KNOB 2 to select a device, KNOB 3 right to connect or left to disconnect. R2.1 remembers the two most recently selected headphones during the current powered session; link keys are not persisted to flash. After a lost stream reconnect attempts wait until playback and storage work are idle; OFF cancels retries. See [Bluetooth audio R2.1](BLUETOOTH.md). Bluetooth audio introduces audible latency; use wired headphones for live performance. The ESP32-S3 does not provide A2DP audio.
+6. Bluetooth: press GLO and use SELECT to reach the **BT AUDIO** page (immediately before USB HOST in R3). Put headphones into pairing mode and stop playback. Turn KNOB 1 right to scan, KNOB 2 to select a device, KNOB 3 right to connect or left to disconnect. R2.1 remembers the two most recently selected headphones during the current powered session; link keys are not persisted to flash. After a lost stream reconnect attempts wait until playback and storage work are idle; OFF cancels retries. See [Bluetooth audio R2.1](BLUETOOTH.md). Bluetooth audio introduces audible latency; use wired headphones for live performance. The ESP32-S3 does not provide A2DP audio.
 
 ## Native USB-MIDI host
 
-A class-compliant USB MIDI 1.0 keyboard or controller can connect directly to the FM-1 in R3. See [USB host setup](USB_HOST.md) for port roles, power and the hardware validation steps.
+A class-compliant USB MIDI 1.0 keyboard or controller can connect directly to the FM-1 in R3, without the ESP32. This is an alternate USB role: the FM-1 cannot connect to the ESP32 or a computer as a USB device at the same time. Bluetooth audio must be turned off before entering host mode. See [USB host setup](USB_HOST.md) for port roles, power and the hardware validation steps.
 
 ## Features and limitations
 
