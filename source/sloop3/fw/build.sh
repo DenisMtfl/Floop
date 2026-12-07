@@ -29,7 +29,13 @@ RT=$(dirname "$TC")/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 mkdir -p "$O/btinc"
 cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -I"$B/bt/br" -I"$B/bt/ble" -I"$B/bsp/chip" -I"$O/btinc" -c experimental/bt/port.c -o "$O/o/port.o"
-python3 tools/bt_bank.py assets/samples.bin assets/samples-bt.bin
+# R4 coexistence does not modify the bank. CI can reuse the checked-in
+# reduced bank after validating its Git object ID, without installing NumPy.
+if [ "${REUSE_BT_BANK:-0}" = 1 ]; then
+  test -s assets/samples-bt.bin
+else
+  python3 tools/bt_bank.py assets/samples.bin assets/samples-bt.bin
+fi
 # the firmware itself, linked for RAM as the RAM apps
 "$TC/ld.lld" -T fw/ram.ld --gc-sections -o $O/ram.elf $O/o/*.o "$RT"
 "$TC/llvm-objcopy" -O binary --only-section=.entry --only-section=.text --only-section=.data $O/ram.elf $O/ram.bin
