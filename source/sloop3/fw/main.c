@@ -114,7 +114,7 @@ COLD static void sbuf_used(void);    /* (3.1.1) sbuf rewritten: the editor's rea
 COLD static uint32_t proj_measure(uint32_t *crc);   /* (3.3.5) the project's length and CRC */
 COLD static void quiet_begin(void); COLD static void quiet_end(void);   /* (3.4.3) a load: the sound silent meanwhile */
 static void audio_yield(void);                     /* (3.4.3) the sound's half made now if it is due (below) */
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
 static uint32_t dark_halves;                    /* (3.3.8) halves rendered with the flash window off (the samples silent) */
 /* (3.4.3) the twin's profile of the main loop's jobs (TWIN_PROF): each one's CPU time on the PC, its worst and its
  * mean, and when the worst came; the jobs that would hold the sound's next half back on the FM-1 */
@@ -4950,13 +4950,13 @@ static void audio_half(void)
     /* (3.3.8) a page of a save being written: waited for (well under a millisecond), so that the samples and the
      * kits, read from the flash, are not silent for this half (a stutter while it played) */
     if (!flash_xip_on() && saving && !store_erasing()) { uint32_t tw = time_ticks(); while (!flash_xip_on() && (uint32_t)(time_ticks() - tw) < 2000u * lsb) flash_busy(); }   /* (3.4.3: 2 ms, a slower part's page: 1.2 before) */
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     if (!flash_xip_on()) dark_halves++;
     ay_halves++;
 #endif
     uint32_t t0 = time_ticks();
     t_half = t0;
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     if (ay_quiet == 2) tw_quiet_half = 1;
 #endif
     int32_t *h = audio_free_half();
@@ -4965,12 +4965,12 @@ static void audio_half(void)
         for (uint32_t i = 0; i < 2u * HALF_FRAMES; i++) h[i] = 0;
         if(s3_bt_feed(h, HALF_FRAMES)) memset(h,0,2u*HALF_FRAMES*sizeof(*h));
         audio_half_done(); ay_busy = 0;
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
         ay_last = twp_ns(); ay_last_job = twp_cur;
 #endif
         return;
     }
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     uint64_t twp_h = twp_ns();
 #endif
     for (uint32_t b = 0; b < HALF_FRAMES / GB_BLOCK; b++) {
@@ -4978,7 +4978,7 @@ static void audio_half(void)
         blk_t = t0 + b * blk_ticks;
         render_block(h + b * GB_BLOCK * 2u);
     }
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     twp_add("render(half)", twp_ns() - twp_h);
 #endif
     if (ay_quiet == 1) {                                 /* (the half before a load: down to nothing) */
@@ -5005,14 +5005,14 @@ static void audio_half(void)
     }
     if (pct <= 100u) ay_over = 0;
     ay_busy = 0;
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     ay_last = twp_ns(); ay_last_job = twp_cur;           /* (the half's own making: not a gap) */
 #endif
 }
 /* the half made now if it is due (from the interface's long jobs; never from inside a half) */
 static void audio_yield(void)
 {
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     static int off = -1; if (off < 0) off = getenv("TWIN_NOYIELD") != 0;   /* (the twin: as before 3.4.3, to compare) */
     if (off) return;
     ay_mark();
@@ -5034,19 +5034,19 @@ static void usb_coexist_yield(void)
  * the project's reader) */
 static void audio_quiet(void)
 {
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     ay_mark();
 #endif
     if (ay_busy || !audio_half_free()) return;
     t_half = time_ticks();
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     tw_quiet_half = 1;
 #endif
     int32_t *h = audio_free_half();
     for (uint32_t i = 0; i < 2u * HALF_FRAMES; i++) h[i] = 0;
     if(s3_bt_feed(h, HALF_FRAMES)) memset(h,0,2u*HALF_FRAMES*sizeof(*h));
     audio_half_done();
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
     ay_last = twp_ns(); ay_last_job = twp_cur;
 #endif
 }
@@ -5076,7 +5076,7 @@ int app_main(uint32_t arg)
         if ((uint32_t)(time_ticks() - t_wdt) > 100000u * lsb) { t_wdt = time_ticks(); sys_wdt_feed(); }   /* (every 0.1 s) */
         crumb_at(W_MIDI);
         midi_poll();
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
         ay_mark();
 #endif
         if (flash_xip_on()) {
@@ -5103,7 +5103,7 @@ int app_main(uint32_t arg)
             if (r == 3) { if (ed_wr.on && ed_wr.kind == 0) TWP("ed_proj_pump", ed_proj_pump()); else TWP("proj_feed", proj_feed()); }   /* (the flash idle, the window on: its next part) */
             else if (r == 2 || r < 0) { flash_wait_idle(); saving = 0; save_said = r == 2 ? 1 : r == -2 ? -2 : -1; }
         }
-#ifdef HOST
+#if defined(HOST) && !defined(S3_RFM1)
         tw_loop_top();
 #endif
         if (!flash_xip_on()) {                              /* the flash at work: the window is off, only RAM code */
