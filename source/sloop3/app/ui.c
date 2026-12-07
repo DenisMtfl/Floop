@@ -135,7 +135,6 @@ static void dials(const ui_view *v, int y0, const char *msg, int bad)
 {
     if (!gfx_visible(0, y0, GFX_W, GFX_H - y0)) return;
     if (msg && msg[0]) {
-        char b[32];
         rect(0, y0 + 10, 240, 32, bad ? TE_RED : WHITE);
         fit3(&font_s, 4, y0 + 12, 232, 28, msg, bad ? WHITE : RGB(0, 0, 0), 1);
         return;
@@ -143,7 +142,6 @@ static void dials(const ui_view *v, int y0, const char *msg, int bad)
     for (int k = 0; k < 4; k++) {
         const ui_knob *kn = &v->knob[k];
         int cx = 30 + 60 * k;
-        char b[24];
         if (!kn->label || !kn->label[0]) continue;
         if (kn->dial && kn->bar >= 0) dial3(cx, y0 + 12, 11, 4, kn->bar, ui_knob_col[k], hot(v, k) ? RGB(255, 210, 60) : WHITE);   /* (4.0.1: SLOOP 3's dials) */
         else gfx_rframe(cx - 11, y0 + 1, 22, 22, 11, 2, gfx_mix(BG, ui_knob_col[k], 12));
@@ -370,7 +368,6 @@ static void graph_arp(const ui_view *v, uint16_t c)
 static void draw_foot(const ui_view *v)
 {
     if (!gfx_visible(0, Y_FOOT - 2, GFX_W, 40)) return;
-    char b[24];
     rect(0, Y_FOOT - 2, 240, 1, C_LINE);
     for (int i = 0; i < 16; i++) {
         uint8_t f = v->cells[v->trk][i];
@@ -426,8 +423,14 @@ static void page_controls(const ui_view *v)
             if (v->recording || v->armed) disc(25, 31, 4, TE_RED);
             p = put_u(b, v->bpm); *p++ = ' '; *p++ = 'B'; *p++ = 'P'; *p++ = 'M'; *p = 0;
             fit3(&font_s, 35, 24, 90, 15, b, C_GRAY, 0);
-            p = b; *p++ = 'T'; *p++ = 'R'; *p++ = 'A'; *p++ = 'C'; *p++ = 'K'; *p++ = ' ';\n            *put_u(p, (uint32_t)v->trk + 1) = 0;
-            fit3(&font_s, 144, 24, 90, 15, b, C_GRAY, 2);
+            p = b; *p++ = 'T'; p = put_u(p, (uint32_t)v->trk + 1);
+            if (!connection && v->octave) {
+                *p++ = ' '; *p++ = 'O'; *p++ = 'C'; *p++ = 'T';
+                *p++ = v->octave < 0 ? '-' : '+';
+                p = put_u(p, (uint32_t)(v->octave < 0 ? -v->octave : v->octave));
+            }
+            *p = 0;
+            fit3(&font_s, 132, 24, 102, 15, b, C_GRAY, 2);
         }
         rect(4, 42, 232, 1, C_LINE);
     }
