@@ -23,7 +23,7 @@ void seq_set_bpm(seq_t *s, float bpm) { s->bpm = bpm < 30.0f ? 30.0f : bpm > 300
 static seq_pat *cur(seq_t *s, int t) { return &s->t[t].pat[s->t[t].cur]; }
 /* the step an event belongs to: the nearest (a note played a little early is its step's, as heard; a nudged one
  * keeps its step); the last half step before the end belongs to step 1. -1: past the pattern's end */
-#ifdef HOST                              /* (3.4.4) the twin: the FM-1's time for each event looked at (TWIN_EV_NS) */
+#if defined(HOST) && !defined(S3_RFM1)                              /* (3.4.4) the twin: the FM-1's time for each event looked at (TWIN_EV_NS) */
 #include <stdlib.h>
 void tw_charge(uint32_t ns);
 static uint32_t tw_evs; static int tw_evns = -1;
