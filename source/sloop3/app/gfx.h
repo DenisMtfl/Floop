@@ -11,7 +11,7 @@
 
 typedef struct { uint8_t w, h; int8_t x, y; uint8_t adv; uint16_t off; } gfx_glyph;   /* x, y: from the pen */
 typedef struct { const gfx_glyph *g; const uint8_t *bits; uint8_t n, asc, height, cap, cap_top, bpp; } gfx_font;
-extern const gfx_font font_s, font_m, font_l;    /* capitals 13, 18 and 25 px high */
+extern const gfx_font font_s, font_m, font_l;    /* capitals 13, 17 and 25 px high */
 
 #define GFX_W 240
 #define GFX_H 240
