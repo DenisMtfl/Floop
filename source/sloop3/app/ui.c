@@ -268,14 +268,15 @@ static void control_row(const ui_view *v, int i, int y, int h, int action, int m
     if (action) {
         char key[3] = { 'K', (char)('1' + i), 0 };
         gfx_rfill(10, y + 2, 24, 14, 3, gfx_mix(panel, accent, 9));
-        fit3(&font_s, 11, y + 2, 22, 14, key, accent, 1);
+        fit3(&font_s, 11, y + 2, 22, 14, key, C_HI, 1);
         x = 42;
     }
-    fit3(&font_s, x, y + 2, 228 - x, 14, k->label, accent, 0);
+    fit3(&font_s, x, y + 2, 228 - x, 14, k->label, C_AMB, 0);
     const char *value = k->value[0] ? k->value : menu ? "TURN RIGHT" : "";
     uint16_t color = active ? WHITE : C_HI;
-    int wrap = gfx_text_w(&font_s, value) > 214;
-    if (!wrap) fit3(&font_m, 12, y + 17, 216, 19, value, color, 0);
+    int roomy = v->page == UI_CONNECT;
+    int wrap = gfx_text_w(roomy ? &font_m : &font_s, value) > 214;
+    if (!wrap) fit3(&font_m, 12, y + 17, 216, roomy ? h - 19 : 19, value, color, 0);
     else {
         char line[sizeof k->value];
         int len = 0, split = -1;
@@ -291,8 +292,10 @@ static void control_row(const ui_view *v, int i, int y, int h, int action, int m
         line[split] = 0;
         const char *rest = value + split;
         while (*rest == ' ') rest++;
-        fit3(&font_s, 12, y + 16, 216, 12, line, color, 0);
-        fit3(&font_s, 12, y + 28, 216, 12, rest, color, 0);
+        int line_h = roomy ? 15 : 12;
+        const gfx_font *font = roomy ? &font_m : &font_s;
+        fit3(font, 12, y + 16, 216, line_h, line, color, 0);
+        fit3(font, 12, y + 16 + line_h, 216, line_h, rest, color, 0);
     }
     if (k->bar >= 0 && !wrap) {
         rect(12, y + h - 3, 216, 1, C_LINE);
@@ -434,8 +437,17 @@ static void page_controls(const ui_view *v)
         }
         rect(4, 42, 232, 1, C_LINE);
     }
-    for (int k = 0; k < 4; k++)
-        control_row(v, k, 46 + k * 43, 40, !connection || v->knob[k].dial, 0);
+    if (connection) {
+        /* Present the connection state first; knob badges retain the physical mapping. */
+        static const uint8_t usb_order[4] = { 2, 0, 3, 1 };
+        static const uint8_t bt_order[4] = { 3, 0, 1, 2 };
+        const uint8_t *order = v->knob[3].dial ? usb_order : bt_order;
+        for (int row = 0; row < 4; row++) {
+            int k = order[row];
+            control_row(v, k, 45 + row * 49, 47, v->knob[k].dial, 0);
+        }
+    } else for (int k = 0; k < 4; k++)
+        control_row(v, k, 46 + k * 43, 40, 1, 0);
     if (!connection && gfx_visible(0, 217, GFX_W, 23)) {
         for (int j = 0; j < 16; j++) {
             uint8_t f = v->cells[v->trk][j];
