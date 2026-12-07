@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "../source/sloop3/experimental/bt/coexist.h"
+#include "../source/sloop3/app/midi.h"
 
 int main(void)
 {
@@ -21,5 +22,13 @@ int main(void)
     assert(!s3_coexist_poll_due(2u, &last));
     assert(s3_coexist_poll_due(2000u, &last)); /* no catch-up loop after delay */
     assert(!s3_coexist_poll_due(2000u, &last));
-    puts("PASS: USB/BT coexistence gate, 1 ms cadence, tick wrap and delayed poll");
+    last = UINT32_MAX;
+    assert(!s3_tick_due(UINT32_MAX, &last, 1u));
+    assert(s3_tick_due(0, &last, 1u));
+    assert(!s3_tick_due(0, &last, 1u));
+    for (int ch = 0; ch < 16; ++ch) {
+        assert(midi_input_owner(ch, MIDI_FROM_USB) == ch);
+        assert(midi_input_owner(ch, MIDI_FROM_TRS) == ch + 16);
+    }
+    puts("PASS: USB/BT coexistence gate, audio/BT cadence, tick wrap, delayed poll and MIDI port ownership");
 }
