@@ -61,6 +61,11 @@ jobs:
           make -j2 build/twin
           mkdir -p build/tw/usb_loss
           ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin usb_loss build/tw/usb_loss - 2>&1 | tee "$RUNNER_TEMP/fm1-r41-usb-loss.log"
+      - name: Require bridge, Bluetooth and USB model tests before packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/test.sh 2>&1 | tee "$RUNNER_TEMP/fm1-r41-host-tests.log"
       - name: Package candidate
         shell: bash
         run: |
@@ -69,7 +74,7 @@ jobs:
           cp source/sloop3/build/fw/installer-fm1.html r4-candidate/SLOOP-3.4.4-BT-USB-R4.1-exp-installer.html
           cp source/sloop3/build/fw/fw.area r4-candidate/SLOOP-3.4.4-BT-USB-R4.1-exp.area
           cp source/sloop3/build/fw/stack.txt r4-candidate/
-          cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" r4-candidate/
+          cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" r4-candidate/
           git rev-parse HEAD > r4-candidate/SOURCE-COMMIT.txt
           printf '%s\n' 'EXPERIMENTAL: no physical FM-1 validation; back up before flashing. See docs/USB_BT_COEXISTENCE.md.' > r4-candidate/WARNING.txt
           (cd r4-candidate && sha256sum *.html *.area > SHA256SUMS.txt)
