@@ -20,7 +20,21 @@ static int checks, fails;
 
 static void shoot(const ui_view *v, const char *name)
 {
-    gfx_target(whole, 0, 0, GFX_W, GFX_H); ui_draw(v);
+    gfx_target(whole, 0, 0, GFX_W, GFX_H);
+    gfx_audit_begin(name); ui_draw(v);
+    CHECK(gfx_audit_end() == 0, "%s: text layout", name);
+    if (v->page == UI_CONNECT) for (int k = 0; k < 4; k++) {
+        CHECK(gfx_audit_text_count(v->knob[k].label) == 1, "%s: label %s must appear once", name, v->knob[k].label);
+        CHECK(gfx_audit_text_count(v->knob[k].value) == 1, "%s: value %s must appear in full", name, v->knob[k].value);
+    }
+    if (!strcmp(name, "24b-lfo-wide") || !strcmp(name, "33b-slicer")) {
+        CHECK(gfx_audit_text_count(v->page_name) == 1, "%s: full page title", name);
+        CHECK(gfx_audit_text_count(v->sound[v->trk]) == 1, "%s: full sound name", name);
+        for (int k = 0; k < 4; k++) if (v->knob[k].label) {
+            CHECK(gfx_audit_text_count(v->knob[k].label) == 1, "%s: full label %s", name, v->knob[k].label);
+            CHECK(gfx_audit_text_count(v->knob[k].value) == 1, "%s: full value %s", name, v->knob[k].value);
+        }
+    }
     for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
         gfx_target(tbuf, tx, ty, TW, TH); ui_draw(v);
         for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -85,7 +99,9 @@ static void splash_shots(void)
     uint32_t previous = 0;
     for (int i = 0; i < 7; i++) {
         { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.6", c); }
-        gfx_target(whole, 0, 0, GFX_W, GFX_H); vis_splash_draw();
+        gfx_target(whole, 0, 0, GFX_W, GFX_H);
+        gfx_audit_begin("startup"); vis_splash_draw();
+        CHECK(gfx_audit_end() == 0, "startup %u: text layout", ms[i]);
         for (int ty = 0; ty < GFX_H; ty += TH) for (int tx = 0; tx < GFX_W; tx += TW) {
             gfx_target(tbuf, tx, ty, TW, TH); vis_splash_draw();
             for (int y = 0; y < TH; y++) memcpy(&tiled[(ty + y) * GFX_W + tx], &tbuf[y * TW], TW * 2);
@@ -213,6 +229,12 @@ int main(void)
     v.page = UI_LFO; snprintf(v.page_name, sizeof v.page_name, "LFO 1/2"); v.prm[SP_LRATE] = 72; v.prm[SP_LWAVE] = 0; v.prm[SP_LPIT] = 62; v.prm[SP_LFLT] = 90; v.prm[SP_LSHP] = 50; v.prm[SP_LAMP] = 0;
     knob(&v, 0, "RATE", "3.7", 72, 0); knob(&v, 1, "WAVE", "SIN", 10, 0); v.knob[2].label = 0; v.knob[3].label = 0;
     shoot(&v, "24-lfo");
+    const char *previous_sound = v.sound[v.trk];
+    v.sound[v.trk] = "WIDE STEREO SYNTH";
+    knob(&v, 0, "FREQUENCY", "12.5 HZ", 72, 0);
+    knob(&v, 1, "WAVEFORM", "TRIANGLE", 50, 0);
+    shoot(&v, "24b-lfo-wide");
+    v.sound[v.trk] = previous_sound;
     v.page = UI_MIXER; snprintf(v.page_name, sizeof v.page_name, "GLOBAL");
     knob(&v, 0, "BPM", "92", 23, 0); knob(&v, 1, "SWING", "20", 20, 0); knob(&v, 2, "CLICK", "REC", 50, 0); knob(&v, 3, "VOL 5", "57", 57, 0);
     shoot(&v, "25-global-click");
@@ -249,6 +271,12 @@ int main(void)
     v.page = UI_FX; snprintf(v.page_name, sizeof v.page_name, "SENDS 1/6"); v.send_dly = 30; v.send_rev = 25; v.dly_beats8 = 6; v.dly_fb = 45; v.rev_size = 82;
     knob(&v, 0, "DST", "10", 10, 0); knob(&v, 1, "CHO", "40", 40, 0); knob(&v, 2, "ECHO", "30", 30, 0); knob(&v, 3, "REV", "25", 25, 0);
     shoot(&v, "33-envois");
+    v.page = UI_SLICER; snprintf(v.page_name, sizeof v.page_name, "SLICER 3/6");
+    previous_sound = v.sound[v.trk]; v.sound[v.trk] = "WIDE STEREO SYNTH";
+    v.slc_pat = 0xA55A; v.slc_mode = 1; v.slc_depth = 72; v.slc_at = 4;
+    knob(&v, 0, "MODE", "GATE", 50, 0); knob(&v, 1, "PATTERN", "ALTERNATE", 50, 0);
+    knob(&v, 2, "DEPTH", "72%", 72, 0); knob(&v, 3, "RATE", "1/16", 50, 0);
+    shoot(&v, "33b-slicer"); v.sound[v.trk] = previous_sound;
     /* beta 5: another engine's page */
     v.page = UI_GENERIC; v.trk = 1; snprintf(v.page_name, sizeof v.page_name, "OPS 1/4"); static const char *const KD[5] = { "ANALOG", "DIGITAL", "ANALOG", "DRUMS", "ANALOG" }; v.kind[1] = KD[1]; v.sound[1] = "PIANO FM";
     knob(&v, 0, "ALG", "4", 43, 0); knob(&v, 1, "R2", "1", 9, 0); knob(&v, 2, "R3", "1", 9, 0); knob(&v, 3, "R4", "12", 97, 0);
@@ -295,6 +323,38 @@ int main(void)
     knob(&v, 0, "LINE", "3/5", 50, 0); knob(&v, 1, "PAT", "P2", 14, 0); knob(&v, 2, "BARS", "2", 3, 0); knob(&v, 3, "LINES", "5", 5, 0);
     shoot(&v, "46-song");
     v.sg_n = 0; knob(&v, 3, "LINES", "0", 0, 0); v.knob[0].label = v.knob[1].label = v.knob[2].label = 0; shoot(&v, "47-song-vide");
+    /* Long status/command strings, external names and extreme counters. */
+    memset(&v, 0, sizeof v);
+    v.page = UI_CONNECT; v.ntrk = 5; v.kind[0] = "ANALOG"; v.sound[0] = "WIDE STEREO SYNTH"; v.bpm = 300;
+    snprintf(v.page_name, sizeof v.page_name, "BT AUDIO 10/11");
+    knob(&v, 0, "SCAN", "+ START / - OFF", -1, 0);
+    knob(&v, 1, "DEVICE", "AIRPODS PRO (DENIS) USB AUDIO", -1, 0);
+    knob(&v, 2, "CONNECT", "+ YES / - OFF", -1, 0);
+    knob(&v, 3, "STATE", "WAIT FOR BT SETUP", -1, 0);
+    v.knob[3].dial = 0;
+    shoot(&v, "48-bluetooth-long");
+    knob(&v, 1, "DEVICE", "NONE", -1, 0); knob(&v, 3, "STATE", "NO RADIO", -1, 0);
+    v.knob[3].dial = 0; v.bpm = 82;
+    shoot(&v, "48b-bluetooth-idle");
+    snprintf(v.page_name, sizeof v.page_name, "USB HOST 11/11");
+    knob(&v, 0, "USB ROLE", "DEVICE", -1, 0);
+    knob(&v, 1, "LATE AUDIO BLOCKS", "99999", -1, 0);
+    knob(&v, 2, "STATUS", "UNPLUG USB HOST FIRST", -1, 0);
+    knob(&v, 3, "HOST SWITCH", "RIGHT ON / LEFT OFF", -1, 0);
+    v.knob[0].dial = v.knob[1].dial = v.knob[2].dial = 0;
+    shoot(&v, "49-usb-long");
+    knob(&v, 1, "LATE AUDIO BLOCKS", "0", -1, 0);
+    knob(&v, 2, "STATUS", "NO HARDWARE", -1, 0);
+    v.knob[1].dial = v.knob[2].dial = 0;
+    shoot(&v, "49b-usb-emulator");
+    v.page = UI_MENU; v.dpage = 4;
+    knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.4.10-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
+    knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
+    shoot(&v, "50-menu-long");
+    v.page = UI_TRACKS; v.playing = 1; v.bar = 65535; v.beat = 4;
+    shoot(&v, "51-max-bar");
     gb_tables_init(); vis_shots(); splash_shots();
     printf("ui: %d checks, %d failed\n", checks, fails);
     return fails != 0;

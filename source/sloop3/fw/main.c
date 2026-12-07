@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.4.6-BT-USB-R4.1-exp"
+#define VERSION "3.4.10-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -976,6 +976,11 @@ COLD static void knob(ui_view *v, int i, const char *label, const char *val, int
     ui_knob *k = &v->knob[i];
     k->label = label; k->hot = (uint8_t)hot; k->dial = 1; k->bar = (int8_t)(bar < -1 ? -1 : bar > 100 ? 100 : bar);
     int j = 0; for (; val[j] && j < (int)sizeof k->value - 1; j++) k->value[j] = val[j];
+    if (val[j] && j >= 2) {
+        j -= 2;
+        while (j > 0 && ((uint8_t)val[j] & 0xC0) == 0x80) j--;
+        k->value[j++] = '.'; k->value[j++] = '.';
+    }
     k->value[j] = 0;
 }
 COLD static void knob_n(ui_view *v, int i, const char *label, int val, int bar) { char b[12]; *put_u(b, (uint32_t)(val < 0 ? 0 : val)) = 0; knob(v, i, label, b, bar, 0); }
@@ -1735,18 +1740,20 @@ COLD static void fill_view(ui_view *v)
                 v->knob[3].label = 0;
             }
         } else if (pg == PG_USB_HOST) {
-            v->page = UI_GENERIC;
+            v->page = UI_CONNECT;
             knob(v,0,"USB ROLE",s3_usb_host_enabled()?"HOST":"DEVICE",-1,0);
-            *put_u(b, late > 99999u ? 99999u : late) = 0; knob(v,1,"LATE",b,-1,0);
+            *put_u(b, late > 99999u ? 99999u : late) = 0; knob(v,1,"LATE AUDIO BLOCKS",b,-1,0);
             knob(v,2,"STATUS",s3_usb_host_status(),-1,0);
-            knob(v,3,"HOST","+ ON / - OFF",-1,0);
+            knob(v,3,"HOST SWITCH","RIGHT ON / LEFT OFF",-1,0);
+            v->knob[0].dial = v->knob[1].dial = v->knob[2].dial = 0;
         } else if (pg == PG_BT) {
-            v->page = UI_GENERIC;
+            v->page = UI_CONNECT;
             uint32_t n=s3_bt_devices();
             knob(v,0,"SCAN","+ START / - OFF",-1,0);
             knob(v,1,"DEVICE",n?s3_bt_name(bt_selected<n?bt_selected:0):"NONE",-1,0);
             knob(v,2,"CONNECT","+ YES / - OFF",-1,0);
             knob(v,3,"STATE",s3_bt_status(),-1,0);
+            v->knob[3].dial = 0;
         } else if (pg == PG_MIDI || pg == PG_MIDI2 || pg == PG_SYS) {   /* (4.0, as SLOOP 2.8.5) SYSTEM, MIDI, MIDI 2 */
             v->page = UI_GENERIC;
             if (pg == PG_SYS) {

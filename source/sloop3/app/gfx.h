@@ -38,3 +38,10 @@ void gfx_text_c(const gfx_font *f, int cx, int y, const char *s, uint16_t c);   
 void gfx_text_r(const gfx_font *f, int rx, int y, const char *s, uint16_t c);   /* ending at rx */
 uint16_t gfx_mix(uint16_t bg, uint16_t fg, unsigned a32);     /* fg over bg, a32 0..32 */
 uint32_t gfx_finish(uint16_t *px, int n);                    /* bytes swapped for the panel; a hash of the tile */
+
+#ifdef GFX_TEXT_AUDIT
+/* Host-only: full-screen glyph coverage and text overlap checks. */
+void gfx_audit_begin(const char *name);
+unsigned gfx_audit_end(void);
+unsigned gfx_audit_text_count(const char *s);
+#endif

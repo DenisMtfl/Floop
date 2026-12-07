@@ -2,6 +2,61 @@
  * Drawing into one tile (gfx.h). Written for this project. */
 #include "gfx.h"
 
+#ifdef GFX_TEXT_AUDIT
+#include <stdio.h>
+#include <string.h>
+static const char *audit_screen, *audit_text;
+static uint16_t audit_owner[GFX_W * GFX_H];
+static char audit_names[256][96];
+static unsigned audit_id, audit_errors, audit_reported;
+void gfx_audit_begin(const char *name)
+{
+    audit_screen = name; audit_text = NULL; audit_id = audit_errors = audit_reported = 0;
+    memset(audit_owner, 0, sizeof audit_owner);
+}
+unsigned gfx_audit_end(void)
+{
+    audit_screen = NULL; audit_text = NULL;
+    return audit_errors;
+}
+unsigned gfx_audit_text_count(const char *s)
+{
+    unsigned count = 0;
+    for (unsigned i = 1; i <= audit_id && i < 256; i++) {
+        if (!strcmp(s, audit_names[i])) { count++; continue; }
+        if (i == audit_id || i + 1 >= 256) continue;
+        size_t n = strlen(audit_names[i]);
+        if (!n || strncmp(s, audit_names[i], n)) continue;
+        const char *rest = s + n;
+        while (*rest == ' ') rest++;
+        if (*rest && !strcmp(rest, audit_names[i + 1])) count++;
+    }
+    return count;
+}
+static void audit_issue(const char *why, int x, int y, unsigned other)
+{
+    if (audit_reported) return;
+    audit_reported = 1; audit_errors++;
+    printf("TEXT FIT %s: %s at %d,%d: [%s]", audit_screen, why, x, y, audit_text);
+    if (other && other < 256) printf(" with [%s]", audit_names[other]);
+    printf("\n");
+}
+static void audit_pixel(int x, int y, unsigned alpha)
+{
+    if (!audit_screen || !alpha) return;
+    if (x < 0 || y < 0 || x >= GFX_W || y >= GFX_H) {
+        if (audit_text) audit_issue("clipped", x, y, 0);
+        return;
+    }
+    uint16_t *owner = &audit_owner[y * GFX_W + x];
+    if (audit_text) {
+        if (*owner && *owner != audit_id) audit_issue("overlap", x, y, *owner);
+        *owner = (uint16_t)audit_id;
+    } else if (alpha >= 32) *owner = 0;
+}
+#endif
+
+
 static uint16_t *T;
 static int TX, TY, TW, TH;
 
@@ -17,6 +72,9 @@ uint16_t gfx_mix(uint16_t bg, uint16_t fg, unsigned a)
 }
 static inline void blend(int x, int y, uint16_t c, unsigned a)      /* a 0..32, (x, y) on the screen */
 {
+#ifdef GFX_TEXT_AUDIT
+    audit_pixel(x, y, a);
+#endif
     if (x < TX || x >= TX + TW || y < TY || y >= TY + TH || !a) return;
     uint16_t *p = &T[(y - TY) * TW + (x - TX)];
     *p = a >= 32 ? c : gfx_mix(*p, c, a);
@@ -27,7 +85,12 @@ void gfx_fill(int x, int y, int w, int h, uint16_t c)
     int x1 = x + w < TX + TW ? x + w : TX + TW, y1 = y + h < TY + TH ? y + h : TY + TH;
     for (int yy = y0; yy < y1; yy++) {
         uint16_t *p = &T[(yy - TY) * TW + (x0 - TX)];
-        for (int xx = x0; xx < x1; xx++) *p++ = c;
+        for (int xx = x0; xx < x1; xx++) {
+#ifdef GFX_TEXT_AUDIT
+            audit_pixel(xx, yy, 32);
+#endif
+            *p++ = c;
+        }
     }
 }
 void gfx_frame(int x, int y, int w, int h, int t, uint16_t c)
@@ -176,13 +239,29 @@ void gfx_condense(int pct) { CX = pct < 50 ? 50 : pct > 100 ? 100 : pct; }
 int gfx_text(const gfx_font *f, int x, int y, const char *s, uint16_t c)
 {
     int top = y - f->cap_top;                            /* the em box's top */
-    if (!(top - 8 < TY + TH && top + f->height + 8 > TY)) return x + gfx_text_w(f, s);   /* (accents rise above) */
+    if (!(top - 8 < TY + TH && top + f->height + 8 > TY)) {
+#ifdef GFX_TEXT_AUDIT
+        if (!audit_screen)
+#endif
+            return x + gfx_text_w(f, s);
+    }
+#ifdef GFX_TEXT_AUDIT
+    if (audit_screen && *s) {
+        audit_text = s; audit_reported = 0; audit_id++;
+        if (audit_id < 256) snprintf(audit_names[audit_id], sizeof audit_names[0], "%s", s);
+    }
+#endif
     const unsigned bpp = f->bpp, mask = (1u << bpp) - 1u, scale = (512u + mask / 2u) / mask;   /* to 0..32 (x 16) */
     while (*s) {
         int k = glyph_of(&s);
         const gfx_glyph *g = &f->g[k];
         int gx = x + cx(g->x), gy = top + g->y, gw = cx(g->w);
+#ifdef GFX_TEXT_AUDIT
+        if (audit_text && k != 0 && !g->w) audit_issue("missing glyph", gx, gy, 0);
+        if (g->w && (audit_text || gfx_visible(gx, gy, gw, g->h))) {
+#else
         if (g->w && gfx_visible(gx, gy, gw, g->h)) {
+#endif
             const uint8_t *b = f->bits + g->off;
             if (CX == 100) {
                 unsigned i = 0;
@@ -200,6 +279,9 @@ int gfx_text(const gfx_font *f, int x, int y, const char *s, uint16_t c)
         }
         x += cx(g->adv) + (k == 0 && SP < 0 ? 0 : SP);
     }
+#ifdef GFX_TEXT_AUDIT
+    audit_text = NULL;
+#endif
     return x - SP;
 }
 void gfx_text_c(const gfx_font *f, int cx, int y, const char *s, uint16_t c) { gfx_text(f, cx - gfx_text_w(f, s) / 2, y, s, c); }

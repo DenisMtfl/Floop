@@ -32,7 +32,8 @@ enum {
     UI_SPLASH,                 /* the start: the SLOOP logo drawn in (vis.h) */
     UI_REC,                    /* (4.0) REC armed, its count-in, a free take: as SLOOP 2.8.5's REC screen */
     UI_MENU,                   /* (4.0) HOME held: SLOOP 2.8.5's menu (dpage: the section 0..4, knob i: its row i) */
-    UI_SLICER                  /* (4.0.3) FX > SLICER: its pattern drawn, as SLOOP 2.8.5 */
+    UI_SLICER,                 /* (4.0.3) FX > SLICER: its pattern drawn, as SLOOP 2.8.5 */
+    UI_CONNECT                 /* Bluetooth / USB roles, with explicit controls and read-only status */
 };
 /* a step cell (TRACKS) */
 enum { UC_NOTE = 1, UC_LOCK = 2, UC_COND = 4, UC_RAT = 8, UC_OUT = 16, UC_PLAY = 32 };
@@ -40,7 +41,7 @@ enum { UC_NOTE = 1, UC_LOCK = 2, UC_COND = 4, UC_RAT = 8, UC_OUT = 16, UC_PLAY =
 enum { T_EMPTY, T_ON, T_DIM, T_FRAME, T_WHITE, T_RED, T_NONE, T_GAUGE };   /* (3.3.8) GAUGE: filled from the left as far as lvl, in col */
 enum { TF_PLAY = 1, TF_DOT = 2, TF_FILL = 4, TF_NOFILL = 8, TF_BAR = 16, TF_BLINK = 32, TF_LEVEL = 64, TF_WRAP = 128 };   /* LEVEL: a fader along its foot; WRAP: a name, on two lines if one is too short (SOUNDS) */
 
-typedef struct { const char *label; char value[10]; int8_t bar; uint8_t hot, dial; } ui_knob;   /* bar 0..100, -1 none */
+typedef struct { const char *label; char value[32]; int8_t bar; uint8_t hot, dial; } ui_knob;   /* bar 0..100, -1 none */
 typedef struct { char text[11]; uint8_t style, flags; uint16_t col; uint8_t lvl; } ui_tile;   /* lvl: TF_LEVEL, 0..100 */
 /* a note of the NOTES page: where (quarter steps in the 16 shown), how long, its pitch, NR_* */
 typedef struct { uint8_t x, len, pitch, flags; } ui_note;
