@@ -89,9 +89,9 @@ __attribute__((section(".xtext.usbhost"))) void s3_usb_host_task(void (*yield_au
     }
     host_yield_audio = yield_audio;
     usb_host_task(host_ms);
-    host_yield_audio = 0;
     if (midi_usb_lost) rx_r = rx_w;
     if (!uh.on) usb_midi_open();
+    host_yield_audio = 0;
 }
 
 int s3_usb_host_lost(void)
