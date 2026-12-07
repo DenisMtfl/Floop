@@ -405,6 +405,9 @@ void irq_on(void) { }
 static uint8_t qin[QN][4], qout[QN][4]; static uint32_t qin_r, qin_w, qout_n, lost;
 int tw_usb_put_in(const uint8_t pk[4]) { if (qin_w - qin_r >= QN) return 0; memcpy(qin[qin_w++ % QN], pk, 4); return 1; }
 int tw_usb_in_empty(void) { return qin_r == qin_w; }
+static int usb_session_lost;
+void tw_usb_disconnect(void) { qin_r = qin_w; usb_session_lost = 1; }
+int s3_usb_host_lost(void) { int had = usb_session_lost; usb_session_lost = 0; return had; }
 uint32_t tw_usb_take_out(uint8_t (*out)[4], uint32_t cap) { uint32_t n = qout_n < cap ? qout_n : cap; memcpy(out, qout, n * 4u); memmove(qout, qout + n, (qout_n - n) * 4u); qout_n -= n; return n; }
 void usb_midi_open(void) { }
 void usb_midi_poll(void) { adv(1000); }
@@ -419,9 +422,11 @@ void usb_tick(void) { }
 void usb_by_tick(void) { }
 void usb_audio_put(const int32_t *lr24, uint32_t frames) { (void)lr24; (void)frames; }
 void usb_audio_rate(int mode) { (void)mode; }
+static uint8_t trs_in[256]; static uint32_t trs_r, trs_w;
+int tw_trs_put_in(uint8_t byte) { if (trs_w - trs_r >= sizeof trs_in) return 0; trs_in[trs_w++ % sizeof trs_in] = byte; return 1; }
 void trs_midi_open(void) { }
-int trs_midi_byte(void) { return -1; }
-uint32_t trs_midi_count(void) { return 0; }
+int trs_midi_byte(void) { return trs_r == trs_w ? -1 : trs_in[trs_r++ % sizeof trs_in]; }
+uint32_t trs_midi_count(void) { return trs_w; }
 int tw_pot = 512;
 void adc_init(void) { }
 int32_t tw_batt = 600;                     /* (3.3.6) the battery's ADC: 4.06 V, about 85 % */
