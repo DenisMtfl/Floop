@@ -12,6 +12,7 @@
 | Firmware commit and image SHA-256 | |
 | Power supplies and OTG adapter / cable | |
 | Headphone model and firmware | |
+| USB-MIDI controller model, firmware and hub | |
 | Date / tester | |
 
 ## Gate 0 — prepare safely
@@ -61,7 +62,23 @@ Use the repeatable headset tests in [Bluetooth audio R2.1](BLUETOOTH.md) before 
 
 Do not infer AirPods compatibility from a different headset.
 
-## Gate 5 — regression and sign-off
+## Gate 5 — native USB-MIDI host (R3)
+
+Use wired headphones, a disposable project, a known class-compliant MIDI 1.0 controller and an externally powered USB hub/host adapter. Keep Bluetooth audio off during host tests; do not connect the ESP32 or another USB host at the same time.
+
+- [ ] Verify the default USB device role before switching (editor, USB audio and MIDI).
+- [ ] Disconnect the computer/ESP32, enable **GLO → USB HOST**, and verify the waiting and connected status messages.
+- [ ] Verify Note On/Off, velocity, channel selection, sustain/CC, and supported clock/start/continue/stop messages.
+- [ ] If the controller has an output endpoint, verify MIDI output and routing.
+- [ ] Unplug during a held note; verify note release and repeat reconnect ten times.
+- [ ] Test unsupported USB storage or non-MIDI devices using the same powered adapter; verify a visible rejection and no crash.
+- [ ] Verify changes are refused during playback, saves, sample transfers or active Bluetooth audio.
+- [ ] Disable host mode and verify the USB editor, USB audio and ESP32 sample import again.
+- [ ] Power cycle while host mode is enabled and verify that USB device mode is restored.
+
+Record controller model, firmware, hub, power arrangement, connect/reconnect time and any stuck notes or transport errors. The SIE model test is not proof of AC79 hardware behavior.
+
+## Gate 6 — regression and sign-off
 
 - [ ] Run a 30-minute normal-use session and record any crashes, glitches or resets.
 - [ ] Export important projects again and compare the expected contents.
