@@ -255,42 +255,31 @@ static void columns(const ui_view *v)
     for (int i = 1; i < 4; i++) rect(i * 60 - 1, H_HEAD + 4, 1, Y_SEP_END - H_HEAD - 4, C_LINE);
     for (int c = 0; c < 4; c++) column(v, c);
 }
-/* the four values large, 2 x 2 as the knobs (one alone: in the middle), the one turned in white */
-static void graph_big(const ui_view *v)
+/* One setting per row, aligned to the physical knob. Long labels and values
+ * share the full display width instead of repeating in narrow columns. */
+static void control_row(const ui_view *v, int i, int y, int h, int action, int menu)
 {
-    int n = 0;
-    for (int c = 0; c < 4; c++) n += v->knob[c].label && v->knob[c].label[0];
-    if (!gfx_visible(0, Y_GRAPH, GFX_W, H_GRAPH)) return;
-    if (n > 1) { rect(119, Y_GRAPH + 6, 1, 112, C_LINE); rect(6, Y_GRAPH + 62, 228, 1, C_LINE); }
-    for (int c = 0; c < 4; c++) {
-        const ui_knob *k = &v->knob[c];
-        if (!k->label || !k->label[0]) continue;
-        int x = n == 1 ? 6 : c & 1 ? 126 : 6;
-        int y = Y_GRAPH + (n == 1 ? 30 : c & 2 ? 64 : 2);
-        int w = n == 1 ? 228 : 108;
-        uint16_t color = k->value[0] == '-' && k->value[1] == '-' ? C_DIM : hot(v, c) ? WHITE : C_HI;
-        fit3(&font_s, x, y + 2, w, 14, k->label, ui_knob_col[c], n == 1);
-        if (gfx_text_w(&font_s, k->value) <= w) {
-            fit3(&font_l, x, y + 20, w, 32, k->value, color, n == 1);
-        } else {
-            /* Long commands and device names get two lines in the full-size value. */
-            char line[sizeof k->value];
-            int len = 0, split = -1;
-            while (k->value[len]) len++;
-            for (int i = 1; i < len; i++) if (k->value[i] == ' ' &&
-                (split < 0 || (i > len / 2 ? i - len / 2 : len / 2 - i) <
-                 (split > len / 2 ? split - len / 2 : len / 2 - split))) split = i;
-            if (split < 0) {
-                split = len / 2;
-                while (split > 0 && ((uint8_t)k->value[split] & 0xC0) == 0x80) split--;
-            }
-            for (int i = 0; i < split; i++) line[i] = k->value[i];
-            line[split] = 0;
-            const char *rest = k->value + split;
-            while (*rest == ' ') rest++;
-            fit3(&font_m, x, y + 20, w, 16, line, color, n == 1);
-            fit3(&font_m, x, y + 38, w, 16, rest, color, n == 1);
-        }
+    const ui_knob *k = &v->knob[i];
+    if (!k->label || !k->label[0] || !gfx_visible(4, y, 232, h)) return;
+    uint16_t accent = action ? ui_knob_col[i] : C_GRAY;
+    int active = action && hot(v, i);
+    uint16_t panel = gfx_mix(BG, C_HI, active ? 5 : 3);
+    gfx_rfill(4, y, 232, h, 4, panel);
+    rect(4, y + 4, 2, h - 8, accent);
+    int x = 12;
+    if (action) {
+        char key[3] = { 'K', (char)('1' + i), 0 };
+        gfx_rfill(10, y + (h - 21) / 2, 24, 21, 4, gfx_mix(panel, accent, 9));
+        fit3(&font_s, 11, y + (h - 21) / 2, 22, 21, key, accent, 1);
+        x = 42;
+    }
+    fit3(&font_s, x, y + 2, 228 - x, 14, k->label, accent, 0);
+    const char *value = k->value[0] ? k->value : menu ? "TURN RIGHT" : "";
+    fit3(&font_m, x, y + 17, 228 - x, 19, value, active ? WHITE : C_HI, 0);
+    if (k->bar >= 0) {
+        int w = 228 - x;
+        rect(x, y + h - 3, w, 1, C_LINE);
+        rect(x, y + h - 3, w * k->bar / 100, 2, accent);
     }
 }
 /* the envelope as SLOOP 2.8.5 draws it: attack straight, decay and release falling as the voice does */
@@ -399,8 +388,49 @@ static void long_info(const char *s)
     if (lb) fit3(&font_s, 4, 22, 232, font_s.cap, b, WHITE, 0);
     rect(4, 41, 232, 2, RGB(255, 210, 60));
 }
+/* Settings and parameter pages use a title, a compact transport line and four
+ * rows. The graph pages retain their parameter strip and the actual graph. */
+static void page_controls(const ui_view *v)
+{
+    int connection = v->page == UI_CONNECT;
+    const char *msg = v->saving ? "SAVING" : v->toast ? v->toast : v->info;
+    if (gfx_visible(0, 0, GFX_W, 44)) {
+        char b[24], *p;
+        uint16_t title_color = connection ? RGB(57, 237, 214) : tcol(v);
+        fit3(&font_m, 6, 3, 202, 20, v->page_name, title_color, 0);
+        battery(v, 234, 2);
+        if (msg && *msg) {
+            if (ws(msg) > 232 && !v->toast && !v->saving) long_info(msg);
+            else fit3(&font_s, 6, 24, 228, 15, msg, v->toast_kind ? TE_RED : C_HI, 0);
+        } else {
+            play_icon(6, 24, v->playing);
+            if (v->recording || v->armed) disc(25, 31, 4, TE_RED);
+            p = put_u(b, v->bpm); *p++ = ' '; *p++ = 'B'; *p++ = 'P'; *p++ = 'M'; *p = 0;
+            fit3(&font_s, 35, 24, 90, 15, b, C_GRAY, 0);
+            p = b; *p++ = 'T'; *p++ = 'R'; *p++ = 'A'; *p++ = 'C'; *p++ = 'K'; *p++ = ' ';\n            *put_u(p, (uint32_t)v->trk + 1) = 0;
+            fit3(&font_s, 144, 24, 90, 15, b, C_GRAY, 2);
+        }
+        rect(4, 42, 232, 1, C_LINE);
+    }
+    for (int k = 0; k < 4; k++)
+        control_row(v, k, 46 + k * 43, 40, !connection || v->knob[k].dial, 0);
+    if (!connection && gfx_visible(0, 217, GFX_W, 23)) {
+        for (int j = 0; j < 16; j++) {
+            uint8_t f = v->cells[v->trk][j];
+            if (!(f & UC_OUT)) rect(7 + 14 * j, 219, 9, 2,
+                f & UC_PLAY ? WHITE : f & UC_NOTE ? tcol(v) : C_LINE);
+        }
+        fit3(&font_s, 6, 224, 70, 15, v->kind[v->trk], C_GRAY, 0);
+        fit3(&font_s, 82, 224, 152, 15, v->sound[v->trk], C_HI, 2);
+    }
+}
 static void page_frame(const ui_view *v)
 {
+    if (v->page != UI_ENV && v->page != UI_LFO && v->page != UI_FX &&
+        v->page != UI_ARP && v->page != UI_SLICER && v->page != UI_SOON) {
+        page_controls(v);
+        return;
+    }
     const char *msg = v->toast ? v->toast : v->info;
     if (v->saving) msg = "SAVING";
     draw_head(v, msg, v->toast && v->toast_kind);
@@ -429,7 +459,7 @@ static void page_frame(const ui_view *v)
             tsc(120, Y_GRAPH + 76, "SEQ  TRACKS  GLO", C_DIM);
         }
         break;
-    default: graph_big(v); break;
+    default: break;
     }
     if (!v->toast && !v->saving && v->info && v->page == UI_GENERIC && ws(v->info) > 232) long_info(v->info);
     draw_foot(v);
@@ -694,18 +724,7 @@ static void page_menu(const ui_view *v)
         if (i == sec) rect(x + 1, H_HEAD + 3, 46, 18, C_LINE);
         fit3(&font_s, x + 2, H_HEAD + 3, 44, 18, MS[i], i == sec ? WHITE : C_DIM, 1);
     }
-    for (int r = 0; r < 4; r++) {                        /* KNOB r + 1: its row, the value large */
-        const ui_knob *k = &v->knob[r];
-        int y = H_HEAD + 26 + r * 50;
-        if (!k->label || !k->label[0] || !gfx_visible(0, y, GFX_W, 50)) continue;
-        int cur = hot(v, r);
-        rect(4, y + 2, 4, 42, cur ? WHITE : ui_knob_col[r]);
-        char kk[3] = { 'K', (char)('1' + r), 0 };
-        int xv = ts(14, y, kk, ui_knob_col[r]);
-        fit3(&font_s, xv + 6, y, 236 - xv - 6, 15, k->label, cur ? WHITE : C_GRAY, 0);
-        if (k->value[0]) fit3(&font_l, 14, y + 16, 222, 26, k->value, cur ? WHITE : C_HI, 0);
-        else ts(14, y + 24, "TURN RIGHT", cur ? WHITE : C_DIM);
-    }
+    for (int r = 0; r < 4; r++) control_row(v, r, 46 + r * 47, 44, 1, 1);
 }
 
 /* ---------------------------------------------------------------- (4.0.1, Sam) SLOOP 3's sequencer screens: NOTES and the
@@ -723,13 +742,12 @@ static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s,
     if (!s || !*s || w < 4 || h < 1) return;
     gfx_spacing(0); gfx_condense(100);
     const gfx_font *f = big;
-    if (f == &font_l && (gfx_text_w(f, s) > w || f->cap > h)) f = &font_m;
+    if (f == &font_l && (gfx_text_w(f, s) > w - 2 || f->cap > h)) f = &font_m;
     if (f == &font_m && (gfx_text_w(f, s) > w || f->cap > h)) f = &font_s;
-    if (f == &font_s && gfx_text_w(f, s) > w) {
-        gfx_spacing(-1);
-        for (int pct = 92; pct >= 64; pct -= 4) {
+    if (f == &font_s && gfx_text_w(f, s) > w - 2) {
+        for (int pct = 92; pct >= 76; pct -= 4) {
             gfx_condense(pct);
-            if (gfx_text_w(f, s) <= w) break;
+            if (gfx_text_w(f, s) <= w - 2) break;
         }
     }
     char short_text[48];
