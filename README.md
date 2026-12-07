@@ -28,6 +28,31 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 | Direct USB-MIDI controller | FM-1 USB host for a class-compliant keyboard or controller | Software model tested; hardware pending |
 | Direct sample streaming / real-time synchronization | Not implemented | Future research |
 
+## ESP32-S3 companion hardware
+
+The reference companion board for Floop is the **Hailege ESP32-S3-DevKit C N16R8 Dual USB-C Core Board** (ESP32-S3-WROOM-1-N16R8, 16 MB flash, 8 MB PSRAM, Wi-Fi and Bluetooth LE). Manufacturer part number: `H-1-1769`; Amazon ASIN: `B0CJY4HNGL`.
+
+- [Hailege board on Amazon Germany](https://www.amazon.de/dp/B0CJY4HNGL)
+- Use the USB-to-UART/COM connector for programming and the native USB/OTG connector for the FM-1 connection.
+- The companion is optional. Floop also runs directly on the FM-1.
+
+### Floop printable enclosure
+
+<img src="hardware/esp32-s3/Floop-ESP32-S3-Case-preview.png" width="560" alt="Floop ESP32-S3 enclosure assembled and arranged for printing">
+
+The compact, two-piece enclosure was modelled in SolidCraft. It has rounded corners, a shared opening for both USB-C connectors, internal PCB support rails, a removable friction-fit lid, five ventilation slots and an engraved FLOOP wordmark.
+
+| File | Purpose |
+|---|---|
+| [Floop ESP32-S3 case — 3MF](hardware/esp32-s3/Floop-ESP32-S3-Case.3mf) | Two separate bodies placed flat for printing in Bambu Studio |
+| [SolidCraft design](hardware/esp32-s3/Floop-ESP32-S3-Case.sc) | Editable parametric CAD model |
+| [STEP model](hardware/esp32-s3/Floop-ESP32-S3-Case.step) | CAD interchange |
+
+- Assembled dimensions: **67.6 × 32.0 × 10.2 mm**; wall thickness: 1.6 mm.
+- Designed for the bare board with no soldered pin headers; nominal PCB dimensions are 63.8 × 28.2 mm, based on a [comparable dual USB-C board drawing](https://manuals.plus/m/b624dd4746b78b452cb4a900d0f75cbf447b7a062dfd12fd4478d9d694248b94).
+- The exact Hailege PCB dimensions and connector projection have not been physically measured. Measure your board before printing; adjust `pcbL` and `pcbW` in SolidCraft if needed.
+- Suggested first print: PETG, 0.20 mm layers, 3 wall loops, both parts flat, supports off. Check both USB-C cables and the lid fit before installing the electronics.
+
 ## Architecture
 
 ```mermaid
