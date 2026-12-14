@@ -70,10 +70,9 @@ jobs:
           # List releases before publishing, including any draft left by a retry.
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\")")
           if [[ -n "$existing" ]] && [[ "$(jq -r .draft <<<"$existing")" == false ]]; then
-            for file in "${assets[@]}"; do
-              name=$(basename "$file")
-              jq -e --arg name "$name" '.assets | any(.name == $name and .size > 0 and .state == "uploaded")' <<<"$existing" >/dev/null
-            done
+            published_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            gh release download "$tag" --dir downloaded
+            python3 scripts/package_release.py "$VERSION" "$published_sha" --verify-download downloaded
             echo "Version $VERSION already published with both firmware targets. Increment VERSION for another release."
             exit 0
           fi
@@ -112,11 +111,9 @@ jobs:
           gh release upload "$tag" "${assets[@]}" --clobber
           release=$(gh release view "$tag" --json assets,isDraft)
           jq -e '.isDraft' <<<"$release" >/dev/null
-          for file in "${assets[@]}"; do
-            name=$(basename "$file")
-            size=$(stat -c %s "$file")
-            jq -e --arg name "$name" --argjson size "$size" '.assets | any(.name == $name and .size == $size)' <<<"$release" >/dev/null
-          done
+          gh release download "$tag" --dir downloaded
+          diff -qr release-dist downloaded
+          python3 scripts/package_release.py "$VERSION" "$GITHUB_SHA" --verify-download downloaded
           gh release edit "$tag" --draft=false --prerelease
           gh release view "$tag" --json url,isDraft,isPrerelease,assets
 
