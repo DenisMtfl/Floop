@@ -51,7 +51,9 @@ def check_download(folder, version, commit, targets):
         with ZipFile(folder / name) as archive:
             if archive.testzip() is not None:
                 raise ValueError(f"{name}: damaged archive")
-            for filename in [*files, "SOURCE-COMMIT.txt"]:
+            if archive.read("SOURCE-COMMIT.txt").decode().strip() != commit:
+                raise ValueError(f"{name}: source commit mismatch")
+            for filename in files:
                 if archive.read(filename) != (folder / filename).read_bytes():
                     raise ValueError(f"{name}: inconsistent {filename}")
     verify_artifact(folder, commit, names)
