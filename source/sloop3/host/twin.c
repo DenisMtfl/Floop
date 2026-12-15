@@ -825,8 +825,8 @@ static void sc_midi(void)
     /* notes in on each channel: synths 1..4, drums 10 */
     /* (4.0.8, Sam: MIDI with the 5th track) channels 1-4: the synths shown 1-4 (tracks 0 1 2 4), 5 and 10: the drums
      * (track 3); each note heard, and on the right track */
-    static const int CH[6] = { 0, 1, 2, 3, 4, 9 }, TK[6] = { 0, 1, 2, 4, 3, 3 };
-    for (int i = 0; i < 6; i++) {
+    static const int CH[8] = { 0, 1, 2, 3, 4, 9, 5, 10 }, TK[8] = { 0, 1, 2, 4, 3, 3, 5, 5 };
+    for (int i = 0; i < 8; i++) {
         midi_send((uint8_t)(0x90 | CH[i]), 48, 100); wait_ms(60);
         int on = -1; for (int v = 0; v < GB_NVOICE; v++) if (S.v[v].state != V_FREE) on = S.v[v].track;
         double pk = peak_over(300); midi_send((uint8_t)(0x80 | CH[i]), 48, 0); wait_ms(400);
@@ -839,7 +839,7 @@ static void sc_midi(void)
     { static uint8_t pk[4096][4]; tw_usb_take_out(pk, 4096);
       for (int t = 0; t < NTRK; t++) { trk = t; wait_ms(100); tapkey(white_key[4]); wait_ms(150);
         uint32_t n = tw_usb_take_out(pk, 4096); int ch = -1; for (uint32_t i = 0; i < n; i++) if ((pk[i][1] & 0xF0) == 0x90 && pk[i][3]) ch = pk[i][1] & 15;
-        EXPECT(ch == midi_ch_of_track(t) && ch == (t == 3 ? 9 : t == 4 ? 3 : t), "track %d's keys out on channel %d, not %d", t, ch + 1, midi_ch_of_track(t) + 1); }
+        EXPECT(ch == midi_ch_of_track(t) && ch == (t == 3 ? 9 : t == 4 ? 3 : t == 5 ? 10 : t), "track %d's keys out on channel %d, not %d", t, ch + 1, midi_ch_of_track(t) + 1); }
       trk = 0; }
     EXPECT(snd_voices(&S) == 0 || 1, "");
     wait_ms(1500);
