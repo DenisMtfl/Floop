@@ -303,7 +303,7 @@ typedef struct gb_sound {
     float du_hold[2], du_ph, du_lp[2], du_click;
     uint32_t du_seed;
     gb_punch pk;
-    int16_t *hist; uint32_t hist_pos; uint8_t hist_odd, hist_stop;   /* the mix's past, mono, half rate (REWIND) */
+    uint8_t *hist; uint32_t hist_pos; uint8_t hist_odd, hist_stop;   /* the mix's past, mono, half rate (REWIND) */
     int16_t *modl; uint32_t mod_pos;                   /* a short stereo line (FLANGER, WOBBLE, OCT UP) */
     int16_t *cho; uint32_t cho_pos; float cho_ph;      /* the chorus (a send): its line, its LFO */
     float cho_depth;                                   /* 0..1 */
@@ -318,13 +318,13 @@ typedef struct gb_sound {
 
 #define GB_DLY_FRAMES 16384          /* 0.37 s of stereo delay: 64 KB */
 #define GB_REV_SAMPLES 6788         /* the reverb's eight lines (fx.c REV_N, added up): 13.3 KB */
-#define GB_REV_LOW 3609              /* of them, lines 1..5: in the master bus's memory when there is one */
+#define GB_REV_LOW 2722              /* of them, lines 1..4: in the master bus's memory when there is one */
 #define GB_FX_MEM (GB_DLY_FRAMES * 2 + GB_REV_SAMPLES)     /* int16 values the caller gives snd_init (with a master
                                                                bus's memory, GB_FX_MEM - GB_REV_LOW are used) */
-#define GB_HIST 8192                 /* the past, for REWIND: 0.37 s, mono, at half the rate (16 KB) */
+#define GB_HIST 8192                 /* the past, for REWIND: 0.37 s, mono, at half the rate (8 KB, companded) */
 #define GB_MODL 1024                 /* the short line: 23 ms stereo (4 KB) */
 #define GB_CHO 2048                  /* the chorus's line: 46 ms, mono in (4 KB) */
-#define GB_PUNCH_MEM (GB_HIST + 2 * GB_MODL + GB_CHO + GB_REV_LOW)   /* int16 values for the master bus (snd_init) */
+#define GB_PUNCH_MEM (GB_HIST / 2 + 2 * GB_MODL + GB_CHO + GB_REV_LOW)   /* int16 values for the master bus (snd_init) */
 void snd_init(gb_sound *s, int16_t *fx_mem, int16_t *punch_mem);
 /* the punch-ins: fx < 0 lets go of the one held */
 void snd_punch(gb_sound *s, int fx);

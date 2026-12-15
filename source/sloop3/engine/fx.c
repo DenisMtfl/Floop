@@ -5,7 +5,7 @@
 #include "engine.h"
 
 static const uint16_t REV_N[8] = { 557, 641, 727, 797, 887, 977, 1051, 1151 };   /* mutually prime, ~13..26 ms */
-_Static_assert(GB_REV_LOW == 557 + 641 + 727 + 797 + 887 && GB_REV_SAMPLES == GB_REV_LOW + 977 + 1051 + 1151, "the reverb's lines");
+_Static_assert(GB_REV_LOW == 557 + 641 + 727 + 797 && GB_REV_SAMPLES == GB_REV_LOW + 887 + 977 + 1051 + 1151, "the reverb's lines");
 
 GB_INLINE int16_t to16(float x)
 {
@@ -21,10 +21,10 @@ GB_SMALL void fx_init(gb_sound *s, int16_t *mem, int16_t *rev_low)
     memset(s->dly, 0, sizeof(int16_t) * GB_DLY_FRAMES * 2);
     sm_init(&s->dly_time, GB_SR * 0.375f, 120.0f);           /* a dotted eighth at 120 BPM */
     s->dly_fb = 0.45f; s->dly_damp = 0.3f; s->dly_mix = 1.0f;
-    /* the lines: the first five in the block below (low RAM on the FM-1), the last three after the delay */
+    /* the lines: the first four in the block below (low RAM on the FM-1), the last four after the delay */
     int16_t *hi = mem + GB_DLY_FRAMES * 2, *lo = rev_low ? rev_low : hi + (GB_REV_SAMPLES - GB_REV_LOW);
     for (int i = 0; i < 8; i++) {
-        if (i < 5) { s->rev_line[i] = lo; lo += REV_N[i]; } else { s->rev_line[i] = hi; hi += REV_N[i]; }
+        if (i < 4) { s->rev_line[i] = lo; lo += REV_N[i]; } else { s->rev_line[i] = hi; hi += REV_N[i]; }
         s->rev_n[i] = REV_N[i]; s->rev_pos[i] = 0; s->rev_lp[i] = 0.0f;
         memset(s->rev_line[i], 0, sizeof(int16_t) * REV_N[i]);
     }

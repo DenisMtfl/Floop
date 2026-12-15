@@ -17,7 +17,7 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 
 ## Six tracks on FM-1 and RemoteFM1
 
-Turn **ALGORITHM** to choose a track and **PRESETS** to change its sound. Tracks 1–4 are synths. Tracks 5 (orange) and 6 (cyan) are separate drum kits. Each has 16 pads, eight patterns, its own level, pan, sends, mute and solo. All tracks share the existing 32 voices.
+Turn **ALGORITHM** to choose a track and **PRESETS** to change its sound. Tracks 1–4 are synths. Tracks 5 (orange) and 6 (cyan) are separate drum kits. Each has 16 pads, eight patterns, its own level, pan, sends, mute and solo. All tracks share the existing 32 voices. To fit the sixth track, REWIND stores its history in 8-bit companded form at the same sample rate and duration. This can add noise during the reverse effect.
 
 Hold **GLO** and tap white keys 1–6 to mute or 7–12 to solo. Key 13 holds a fill, 14 queues a fill bar and 16 sets tap tempo. Select the kit before opening its drum settings.
 

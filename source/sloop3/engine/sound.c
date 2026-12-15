@@ -131,7 +131,7 @@ GB_SMALL void snd_init(gb_sound *s, int16_t *fx_mem, int16_t *punch_mem)
     sm_init(&s->master, 0.8f, 30.0f);
     s->lim_gain = 1.0f; s->mix_gain = 1.0f;
     master_init(s, punch_mem);
-    fx_init(s, fx_mem, punch_mem ? punch_mem + GB_HIST + 2 * GB_MODL + GB_CHO : 0);   /* (after: master_init clears its memory) */
+    fx_init(s, fx_mem, punch_mem ? punch_mem + GB_HIST / 2 + 2 * GB_MODL + GB_CHO : 0);   /* (after: master_init clears its memory) */
     gb_tables_init();
     tracks_tick(s);
 }

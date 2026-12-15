@@ -63,7 +63,7 @@ void master_init(gb_sound *s, int16_t *mem)
     s->beat = GB_SR * 0.5f; s->grid = -1.0f; s->duck_pos = 1e9f;
     s->du_seed = 0x2545F491u;
     s->pk.fx = s->pk.want = -1;
-    s->hist = mem; s->modl = mem ? mem + GB_HIST : 0; s->cho = mem ? mem + GB_HIST + 2 * GB_MODL : 0;
+    s->hist = (uint8_t *)mem; s->modl = mem ? mem + GB_HIST / 2 : 0; s->cho = mem ? mem + GB_HIST / 2 + 2 * GB_MODL : 0;
     s->cho_depth = 0.5f; s->cho_rate = 0.6f; s->flt_q = 0.75f;
     s->tx[0] = 0; s->tx[1] = 64; s->tx[2] = 0; s->tx[3] = 40; s->tx[4] = 2; s->tx[5] = 0; s->tx[6] = 0;   /* (TEXTURE as SLOOP starts it) */
     if (mem) memset(mem, 0, sizeof(int16_t) * GB_PUNCH_MEM);
@@ -95,7 +95,7 @@ GB_SMALL void snd_panic(gb_sound *s)
     s->panic_quiet = 256;
     if (s->dly) memset(s->dly, 0, sizeof(int16_t) * GB_DLY_FRAMES * 2);
     for (int i = 0; i < 8; i++) if (s->rev_line[i]) memset(s->rev_line[i], 0, sizeof(int16_t) * s->rev_n[i]);
-    if (s->hist) memset(s->hist, 0, sizeof(int16_t) * GB_HIST);
+    if (s->hist) memset(s->hist, 0, GB_HIST);
     if (s->modl) memset(s->modl, 0, sizeof(int16_t) * 2 * GB_MODL);
     if (s->cho) memset(s->cho, 0, sizeof(int16_t) * GB_CHO);
 states:
@@ -305,6 +305,21 @@ static int fx_slow(gb_sound *s, float *wl, float *wr, int half)
     }
     return p->stage == 1;
 }
+/* Compand only the REWIND ring: sign, three exponent bits and four
+ * mantissa bits. Zero stays zero, and reads remain random access. */
+GB_INLINE uint8_t hist_encode(int x)
+{
+    unsigned v = (unsigned)(x < 0 ? -x : x) >> 4;
+    unsigned e = v < 16 ? 0 : 28u - __builtin_clz(v);
+    return (uint8_t)((x < 0 ? 128u : 0u) | (e << 4) | ((v >> (e ? e - 1 : 0)) & 15u));
+}
+GB_INLINE float hist_decode(unsigned code)
+{
+    unsigned e = (code >> 4) & 7u;
+    int v = (int)(((code & 15u) | (e ? 16u : 0u)) << (e ? e - 1 : 0));
+    return (code & 128u ? -v : v) * (1.0f / 2048.0f);
+}
+
 /* the rewind: the record slows, stops, and spins backwards faster and faster through the last third of a second */
 static void fx_rewind(gb_sound *s, float *wl, float *wr)
 {
@@ -320,8 +335,8 @@ static void fx_rewind(gb_sound *s, float *wl, float *wr)
         if (p->r > end) {
             int32_t i = (int32_t)p->r; if ((float)i > p->r) i--;
             float f = p->r - (float)i; uint32_t a = (uint32_t)i & (GB_HIST - 1u), z = (a + 1u) & (GB_HIST - 1u);
-            float x0 = f16(s->hist[a]);
-            y = (x0 + (f16(s->hist[z]) - x0) * f) * gb_minf(1.0f, gb_absf(rate) * 6.0f + (t < TA * 0.5f ? 1.0f : 0.0f));
+            float x0 = hist_decode(s->hist[a]);
+            y = (x0 + (hist_decode(s->hist[z]) - x0) * f) * gb_minf(1.0f, gb_absf(rate) * 6.0f + (t < TA * 0.5f ? 1.0f : 0.0f));
         }
         wl[n] = wr[n] = y;
     }
@@ -460,7 +475,7 @@ void master_post(gb_sound *s, float *ml, float *mr, const float *dry_l, const fl
     if (s->hist && !s->hist_stop) {
         uint32_t hp = s->hist_pos; uint8_t odd = s->hist_odd;
         for (int n = 0; n < GB_BLOCK; n++) {
-            if (odd) { s->hist[hp] = s16((ml[n] + mr[n]) * 0.5f); hp = (hp + 1u) & (GB_HIST - 1u); }
+            if (odd) { s->hist[hp] = hist_encode(s16((ml[n] + mr[n]) * 0.5f)); hp = (hp + 1u) & (GB_HIST - 1u); }
             odd ^= 1u;
         }
         s->hist_pos = hp; s->hist_odd = odd;

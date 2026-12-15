@@ -94,7 +94,7 @@ static gb_sound S __attribute__((section(".lowbss")));   /* (snd_init clears it)
 static gb_bus busA __attribute__((section(".bootbss"))), busB __attribute__((section(".bootbss")));
 static int32_t abuf[2 * HALF_FRAMES * 2] __attribute__((aligned(32), section(".bootbss")));
 static seq_t Q __attribute__((section(".lowbss")));
-static seq_hist HIST __attribute__((section(".bootbss")));         /* (seq_init clears what is read) */
+static seq_hist HIST __attribute__((section(".lowbss")));         /* (seq_init clears what is read) */
 static int16_t pmem[GB_PUNCH_MEM] __attribute__((section(".lowbss")));   /* the master bus's lines (master_init clears) */
 static float base[NTRK][GB_NPARAM];          /* each sound's own values (a step's locks change the live ones) */
 static uint32_t bt_selected;
@@ -2161,7 +2161,7 @@ static struct { uint8_t on; uint32_t next; } roll[27];      /* ARP + a key: it r
 /* the free take (REC on an empty project, then play freely): the notes as played, in microseconds from the first;
  * REC on the "1" after the last bar closes it: 1, 2 or 4 bars at the tempo nearest the one set (kept within 3 %) */
 #define FT_MAX 256
-static struct { uint32_t on, off; uint8_t note, vel, trk, open; } ft_ev[FT_MAX] __attribute__((section(".bootbss")));   /* (written before read) */
+static struct { uint32_t on, off; uint8_t note, vel, trk, open; } ft_ev[FT_MAX] __attribute__((section(".lowbss")));   /* (written before read) */
 static int ft_on, ft_n;
 static uint32_t ft_t0, ft_said;
 static uint32_t ft_us(void) { return (uint32_t)(time_ticks() - ft_t0) / lsb; }   /* since the take began (< 72 s) */
