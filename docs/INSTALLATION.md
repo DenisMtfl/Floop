@@ -5,11 +5,11 @@
 **Experimental, independently modified firmware. Not endorsed by M-VAVE or SLOOP.**
 Both target firmwares have been compiled and tested in software. Physical FM-1, ESP32-S3 and Bluetooth headphone tests are still pending. Always make complete backups before installing.
 
-Floop combines a modified FM-1 firmware with an ESP32-S3 USB host, a wireless sample library and an English mobile web interface. A computer is needed for initial installation, but not for normal sample transfers.
+For a standalone FM-1, go straight to [section 3](#3-install-the-fm-1-firmware). The ESP32-S3 is optional for the larger sample library.
 
-Run all shell commands from the repository root unless a different working directory is explicitly stated. Before flashing, run `python3 scripts/check_firmware.py`.
+Run all shell commands from the repository root unless a different working directory is explicitly stated. Use `python3 scripts/check_firmware.py` for the archived files below. For current releases, check the downloaded installer against the `SHA256SUMS.txt` attached to the same release.
 
-## Package contents
+## Archived repository files
 
 | Path | Purpose |
 |---|---|
@@ -25,14 +25,16 @@ Run all shell commands from the repository root unless a different working direc
 
 **Warning:** The complete ESP32 image overwrites the entire 16 MB flash, including existing settings and sample libraries. Use it only for an intentional first installation. The image targets N16R8 (16 MB quad flash, 8 MB octal PSRAM), not N8R2, C3 or N32R16V.
 
-## 1. Wiring the Hailege board
+## 1. Wiring the optional Hailege board
 
 - Connect the **COM port** (USB-UART) to a suitable 5 V supply, or to a computer for initial programming.
 - The native **USB port** (OTG) acts as the host and connects to the FM-1 through a data-capable OTG cable or host adapter.
 - Host VBUS requires a suitable 5 V power source. Some clone board revisions have a solder jumper marked USB-OTG. **Check the actual board schematic before bridging it.** Never backfeed another host or power supply. If in doubt, use a suitable powered USB hub or host adapter.
 - The FM-1 does not power the ESP32 in this design. Both devices need adequate power; charge the FM-1 battery first.
 
-## 2. Install the ESP32 firmware first
+## 2. Optional ESP32 sample library
+
+For Floop 3.6 on the FM-1 alone, skip the ESP32 installation and use the [direct sample and radio guide](DIRECT.md) after installing the hardware release.
 
 1. Connect the ESP32 to a computer using COM USB; leave the FM-1 disconnected from OTG.
 2. Install Arduino IDE with Espressif Arduino-ESP32 3.1.3, or install esptool in a Python environment. Flash via **COM**, not the OTG port.
@@ -51,21 +53,26 @@ Run all shell commands from the repository root unless a different working direc
 
 - First back up the original firmware and all data with [M-Flasher](https://github.com/jvitkauskas/m-flasher). Save the full 1 MB dump and export projects separately using the normal editor.
 - SLOOP 3 uses [m-bootloader](https://github.com/jvitkauskas/m-bootloader). Understand recovery before modifying the device. Do not blindly flash further firmware if it fails to start.
+- Download `Floop-3.6.0-BT-USB-R4.1-exp-installer.html` from the [3.6 release](https://github.com/DenisMtfl/Floop/releases/tag/v3.6.0-BT-USB-R4.1-exp). The checked-in installer above is for older firmware.
 - Connect the FM-1 directly to the computer over USB. Open the HTML installer in Chrome or Edge. Follow the MIDI MODE, backup and installation steps. Keep power and the USB connection stable.
 - This is experimental firmware. If you need a reliably hardware-tested device, do not flash it yet.
 
 ## 4. Use without a computer
+
+For the FM-1 alone, use the [direct upload, stick, Ghost and headphones instructions](DIRECT.md).
+
+### With the optional ESP32-S3
 
 1. Power both devices and connect the ESP32 native USB/OTG port to the FM-1.
 2. Join the `SLOOP-FM1-XXXX` Wi-Fi network on an iPhone, iPad or Android device. No Internet connection is required.
 3. Open **http://192.168.4.1** in the browser. **FM-1 connected** indicates a successful protocol handshake.
 4. Import PCM 16-bit mono/stereo WAV or FSMP files. Instrument mode accepts one WAV; drumkit mode accepts up to 16 WAVs in pad order. The browser converts WAV to IMA-ADPCM. Choose 22.05, 16 or 11.025 kHz as needed. Oversize samples are rejected, not silently truncated. Names may contain letters, digits, hyphens and underscores.
 5. Select target slot USR1–4 and choose **Load to FM-1**. Explicitly confirm the overwrite; the old slot will be replaced. Stop playback on the FM-1. The source sample remains on the ESP32. Once the transfer is confirmed, select the corresponding user slot under SAMPLE/SLICE or YOUR KITS on the FM-1.
-6. Bluetooth: press GLO and use SELECT to reach the **BT AUDIO** page (immediately before USB HOST in R3). Put headphones into pairing mode and stop playback. Turn KNOB 1 right to scan, KNOB 2 to select a device, KNOB 3 right to connect or left to disconnect. R2.1 remembers the two most recently selected headphones during the current powered session; link keys are not persisted to flash. After a lost stream reconnect attempts wait until playback and storage work are idle; OFF cancels retries. See [Bluetooth audio R2.1](BLUETOOTH.md). Bluetooth audio introduces audible latency; use wired headphones for live performance. The ESP32-S3 does not provide A2DP audio.
+6. For Bluetooth on 3.6, use **HOME + white key 15**. On R3, press GLO and use SELECT to reach BT AUDIO. Put headphones into pairing mode and stop playback. Turn KNOB 1 right to scan, KNOB 2 to select a device, KNOB 3 right to connect or left to disconnect. R2.1 remembers the two most recently selected headphones during the current powered session; link keys are not persisted to flash. After a lost stream reconnect attempts wait until playback and storage work are idle; OFF cancels retries. See [Bluetooth audio R2.1](BLUETOOTH.md). Bluetooth audio introduces audible latency; use wired headphones for live performance. The ESP32-S3 does not provide A2DP audio.
 
 ## Native USB-MIDI host
 
-A class-compliant USB MIDI 1.0 keyboard or controller can connect directly to the FM-1 in R3, without the ESP32. This is an alternate USB role: the FM-1 cannot connect to the ESP32 or a computer as a USB device at the same time. Bluetooth audio must be turned off before entering host mode. See [USB host setup](USB_HOST.md) for port roles, power and the hardware validation steps.
+A class-compliant USB MIDI 1.0 keyboard or controller can connect directly to the FM-1 in R3, without the ESP32. This is an alternate USB role: the FM-1 cannot connect to the ESP32 or a computer as a USB device at the same time. On R3, turn Bluetooth audio off before entering host mode. Floop 3.6 includes experimental [USB and Bluetooth coexistence](USB_BT_COEXISTENCE.md). See [USB host setup](USB_HOST.md) for port roles, power and the hardware validation steps.
 
 ## Features and limitations
 

@@ -2,11 +2,9 @@
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Experimental R4.1 (main, 3.5.0):** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The archived FM-1 images checked into the repository are R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/Floop/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
+> **Floop 3.6.0 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
-**An experimental two-device music workflow for the M-VAVE FM-1 and ESP32-S3 N16R8.**
-
-Bring your own samples to the FM-1 from a phone or tablet, keep a larger library on a compact companion board, and explore Bluetooth headphone output on the FM-1 — without a computer during everyday use.
+The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal changes as a musical control and pair Bluetooth headphones. The ESP32-S3 is optional for a larger library and multi-pad kit conversion. The new hardware paths still need a physical test.
 
 ![Status: experimental](https://img.shields.io/badge/status-experimental-orange)
 ![Hardware validation: pending](https://img.shields.io/badge/hardware_validation-pending-yellow)
@@ -14,6 +12,19 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 
 > [!WARNING]
 > This independent project is **not endorsed by M-VAVE or SLOOP**. The firmware builds and host-side tests have passed, but physical USB, Bluetooth and headphone compatibility are not yet validated. Back up your devices and projects before flashing. Do not treat this as production-ready firmware.
+
+## Quick controls
+
+Hold **HOME** and press a white key, counting from the left. You can also hold HOME until the menu appears, release it and then choose a key.
+
+| White key | Page | First action |
+|---|---|---|
+| 7–12 | Tracks 1–6 | Play the selected instrument |
+| 14 | USB stick | Stop playback, disconnect the computer, turn K1 right |
+| 15 | Headphones | Stop playback, put headphones in pairing mode, turn K1 right |
+| 16 | Wi-Fi | Turn K1 right for the hotspot or K4 right for Ghost |
+
+**[Phone upload, USB samples and Ghost controls](docs/DIRECT.md)** covers the exact formats and the remaining hardware checks. K1–K4 are the four numbered knobs. Use HOME to return to the tracks.
 
 ## Six tracks on FM-1 and RemoteFM1
 
@@ -23,13 +34,16 @@ Hold **GLO** and tap white keys 1–6 to mute or 7–12 to solo. Key 13 holds a 
 
 In MIDI Tracks mode, inputs 1–6 follow the display order. Channels 10 and 11 also address kits A and B. MIDI output uses channels 1–4 for synths and 10–11 for drums.
 
-Back up projects before upgrading. Floop 3.5 reads five-track projects and adds an empty second kit. Saving writes project format 18, which older firmware cannot open. Use the matching editor in the FM-1 release ZIP for six-track songs.
+Back up projects before upgrading. Floop 3.5 and 3.6 read five-track projects and add an empty second kit. Saving writes project format 18, which older firmware cannot open. Use the matching editor in the FM-1 release ZIP for six-track songs.
 
 ## What it does
 
 | Feature | Implementation | Status |
 |---|---|---|
-| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.5.0 | Compiled |
+| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.6.0 | Compiled |
+| FM-1 hotspot | One phone, WPA2, local browser upload to a free USR slot | Experimental |
+| USB stick | Direct FAT32 root import, read-only on the stick | Experimental |
+| Ghost | Wi-Fi signal strength controls synth notes or the master filter | Experimental |
 | Sample library | ESP32-S3 LittleFS; approximately 13.875 MiB reserved | Compiled |
 | Mobile control | English web UI over the ESP32's local Wi-Fi access point | Software tested |
 | Sample import | WAV to FSMP/IMA-ADPCM, including drumkits | Software tested |
@@ -68,18 +82,20 @@ The compact, two-piece enclosure was modelled in SolidCraft. It has rounded corn
 ```mermaid
 flowchart TD
     P["Phone or tablet · web UI"] -->|"Local Wi-Fi"| E["ESP32-S3 N16R8 · USB host"]
+    P -->|"Direct Wi-Fi upload"| F
+    D["FAT32 stick"] -->|"USB host mode"| F
     E --- L["LittleFS sample library"]
     E -->|"USB-MIDI SysEx"| F["M-VAVE FM-1 · Floop"]
     F -->|"Experimental Bluetooth audio"| H["Headphones"]
     F --> W["Wired audio out"]
 ```
 
-The ESP32-S3 is a sample-library companion, **not** a transparent RAM expansion or an audio coprocessor. Samples are loaded into FM-1 internal flash before playback. Each of the four user slots has an 80 KiB limit.
+The ESP32-S3 is an optional sample-library companion. Samples are loaded into FM-1 internal flash before playback. Each of the four user slots has an 80 KiB limit.
 
 ## Get started
 
 1. Read the [installation guide](docs/INSTALLATION.md), especially the backup and wiring warnings.
-2. Clone or download this private repository and verify the firmware files: `python3 scripts/check_firmware.py`.
+2. Download the [paired release](https://github.com/DenisMtfl/Floop/releases/tag/v3.6.0-BT-USB-R4.1-exp) and verify your download against its `SHA256SUMS.txt`.
 3. Install the latest Floop FM-1 candidate using its browser installer. To use the optional sample-library bridge, flash the ESP32-S3 **N16R8** using its COM/UART USB port.
 4. For the optional bridge, connect the ESP32's native USB/OTG port to the FM-1 in USB device mode, join the ESP32's Wi-Fi network and open `http://192.168.4.1`.
 5. Follow the [hardware validation plan](docs/HARDWARE_TEST_PLAN.md) before using important samples or projects.
@@ -97,7 +113,7 @@ Open [Releases](https://github.com/DenisMtfl/Floop/releases) and select the newe
 
 The [release workflow](https://github.com/DenisMtfl/Floop/actions/workflows/release.yml) validates both packages and their checksums. Build-only workflows can also be run manually. Increase the firmware VERSION in `source/sloop3/fw/main.c` for the next release. Published versions are retained, and build artifacts remain available in Actions.
 
-The FM-1 can use its USB port in either device mode (editor or ESP32 bridge) or host mode (direct USB-MIDI controller). Bluetooth headphone output is designed to coexist with USB-MIDI host mode. Physical validation of the experimental firmware is pending.
+The FM-1 can use its USB port in either device mode (editor or ESP32 bridge) or host mode (direct USB-MIDI controller or FAT32 stick). Bluetooth headphone output is designed to coexist with USB-MIDI host mode. Physical validation of the experimental firmware is pending.
 
 ### Archived firmware downloads
 

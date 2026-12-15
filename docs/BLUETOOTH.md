@@ -6,7 +6,7 @@
 
 1. Save and back up your projects. Install the current FM-1 installer only after reading [the installation guide](INSTALLATION.md).
 2. Turn the master volume down and stop playback. Put the headphones into Bluetooth pairing mode, disconnected from competing audio sources.
-3. In R3 or later, ensure USB HOST is off. Press GLO and scroll to **BT AUDIO**. Turn knob 1 right to scan (approximately ten seconds).
+3. In Floop 3.6, hold **HOME** and press **white key 15** for HEADPHONES. On older R3 firmware, turn USB HOST off and find BT AUDIO under GLO. Turn knob 1 right to scan (approximately ten seconds).
 4. Select a device with knob 2. Turn knob 3 right to connect. Wait for **STREAMING** before starting playback.
 5. Turn knob 3 left to disconnect. Turn knob 3 right with a remembered session device selected to reconnect without a new scan.
 
