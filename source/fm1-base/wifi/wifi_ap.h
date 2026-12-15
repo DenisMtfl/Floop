@@ -18,7 +18,9 @@ enum wifi_ap_state {
     WIFI_AP_STATE_CONNECTED,               /* M4 checked: the client holds the same PTK and GTK */
 };
 
-#define WIFI_AP_CLIENTS 4u                      /* the association table: the most stations at once */
+#ifndef WIFI_AP_CLIENTS
+#define WIFI_AP_CLIENTS 4u
+#endif                      /* the association table: the most stations at once */
 #define WIFI_AP_FRAME_MAX 192u                  /* the largest frame built here: M3 in its data frame, 187 B (a beacon: 117 B) */
 enum wifi_ap_client_state { WIFI_AP_CL_NONE = 0, WIFI_AP_CL_AUTH, WIFI_AP_CL_ASSOC };
 struct wifi_ap_client {

@@ -166,7 +166,8 @@ static void te_header(const ui_view *v, const char *title, uint16_t tc)
     play_icon(104, 6, v->playing);
     if (v->playing) { char *p = put_u(b, v->bar); *p++ = '.'; *put_u(p, v->beat) = 0; fit3(&font_s, 122, 3, 50, 16, b, WHITE, 0); }
     else ts(122, 5, v->status[0] == 'S' && v->status[1] == ' ' ? "SONG" : "LOOP", G3);
-    for (int k = 0; k < 4; k++) rect(104 + k * 9, 26, 7, 7, v->playing && v->beat == k + 1 ? (k ? WHITE : TE_RED) : G2);
+    if (!v->playing && !title[0]) fit3(&font_s, 104, 20, 91, 17, "HOLD HOME", C_HI, 0);
+    else for (int k = 0; k < 4; k++) rect(104 + k * 9, 26, 7, 7, v->playing && v->beat == k + 1 ? (k ? WHITE : TE_RED) : G2);
     if (v->recording || v->armed) {
         disc(224, 12, 8, v->recording || v->blink ? TE_RED : dimc(TE_RED));
         ts(176, 4, "REC", TE_RED);
@@ -435,7 +436,8 @@ static void page_controls(const ui_view *v)
         /* Present the connection state first; knob badges retain the physical mapping. */
         static const uint8_t usb_order[4] = { 2, 0, 3, 1 };
         static const uint8_t bt_order[4] = { 3, 0, 1, 2 };
-        const uint8_t *order = v->knob[3].dial ? usb_order : bt_order;
+        static const uint8_t disk_order[4] = { 0, 1, 2, 3 };
+        const uint8_t *order = v->knob[3].dial ? (v->knob[0].dial ? disk_order : usb_order) : bt_order;
         for (int row = 0; row < 4; row++) {
             int k = order[row];
             control_row(v, k, 45 + row * 49, 47, v->knob[k].dial, 0);
@@ -754,7 +756,11 @@ static void page_menu(const ui_view *v)
         if (i == sec) rect(x + 1, H_HEAD + 3, 46, 18, C_LINE);
         fit3(&font_s, x + 2, H_HEAD + 3, 44, 18, MS[i], i == sec ? WHITE : C_DIM, 1);
     }
-    for (int r = 0; r < 4; r++) control_row(v, r, 46 + r * 47, 44, 1, 1);
+    for (int r = 0; r < 4; r++) control_row(v, r, 43 + r * 43, 41, 1, 1);
+    fit3(&font_s, 2, 217, 72, 20, "7-12 TRK", C_HI, 1);
+    fit3(&font_s, 75, 217, 54, 20, "14 USB", ui_knob_col[1], 1);
+    fit3(&font_s, 130, 217, 46, 20, "15 BT", ui_knob_col[0], 1);
+    fit3(&font_s, 177, 217, 60, 20, "16 WIFI", C_AMB, 1);
 }
 
 /* ---------------------------------------------------------------- (4.0.1, Sam) SLOOP 3's sequencer screens: NOTES and the

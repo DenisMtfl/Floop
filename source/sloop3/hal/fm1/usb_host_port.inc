@@ -72,6 +72,7 @@ static uint32_t host_out_packet(uint32_t index)
 #define UH_MIDI_OUT_PACKET(index) host_out_packet(index)
 #define UH_SESSION_END_RX() (rx_r = rx_w)
 #define UH_ON_FAIL() (midi_usb_lost = 1)
+#define UH_STORAGE "msc.inc"
 #include "usb_host.c"
 
 static int s3_usb_host_tick(void)
@@ -114,8 +115,9 @@ const char *s3_usb_host_status(void)
     if (!uh.on) return uh.want ? "STARTING" : "DEVICE MODE";
     if (!uh.want) return "STOPPING";
     if (uh.run) return "MIDI CONNECTED";
+    if (disk_attached) return "USB STICK";
     if (uh.msg == UH_MSG_LOW) return "LOW SPEED";
     if (uh.msg == UH_MSG_NOMIDI && uh.tried) return "NO MIDI DEVICE";
     if (uh.msg == UH_MSG_LOST) return "RECONNECTING";
-    return "PLUG IN MIDI";
+    return "PLUG IN USB";
 }

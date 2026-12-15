@@ -178,3 +178,18 @@ int s3_bt_feed(const int32_t *pcm,uint32_t n)
     }
     return on;
 }
+
+/* Share the calibrated RF startup with A2DP. Never restart it under a stream. */
+int floop_rf_start(void) {
+    int restart=!bti_st.rf_up && cpu1_running();
+    if(restart) cpu1_stop();
+    int ok=bti_radio_up();
+    if(restart && cpu1_start()!=0) return 0;
+    return ok;
+}
+void floop_rand(uint8_t *p,uint8_t n) {
+    while(n) {
+        uint32_t r=fm1_ble_rng32();
+        for(unsigned j=0;j<4 && n;j++,r>>=8,n--) *p++=(uint8_t)r;
+    }
+}

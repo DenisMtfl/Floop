@@ -25,7 +25,8 @@ done
 "$TC/clang" -mcpu=ac791n -c hal/fm1/irq.S -o $O/o/irq_s.o
 RT=$(dirname "$TC")/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 # Bluetooth Classic A2DP source, pinned upstream fm1-base checkout (see BT-README.md).
-"$TC/clang" $CF -Oz -DS3_USB_HOST -I"$B/bsp/chip" -c hal/fm1/usb.c -o "$O/o/usb.o"
+"$TC/clang" $CF -Oz -DS3_USB_HOST -Ihal/fm1 -I"$B/bsp/chip" -c hal/fm1/usb.c -o "$O/o/usb.o"
+"$TC/clang" $CF -Oz -I"$B/bsp/chip" -I"$B/wifi" -I"$B/device" -c fw/air.c -o "$O/o/air.o"
 mkdir -p "$O/btinc"
 cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -I"$B/bt/br" -I"$B/bt/ble" -I"$B/bsp/chip" -I"$O/btinc" -c experimental/bt/port.c -o "$O/o/port.o"
@@ -60,6 +61,7 @@ import struct; b=open('$O/ram.bin','rb').read(); b+=bytes(-len(b)%4); print(hex(
 "$TC/clang" -mcpu=ac791n ${BOOT_DIAG:+-DBOOT_DIAG} -DPACKED -DPAYLOAD="\"$O/ram.pk\"" -DXCODE="\"$O/xcode.bin\"" -c fw/xip.S -o $O/xip.o
 "$TC/ld.lld" -T fw/xip.ld -o $O/app.elf $O/xip.o $O/unpack.o
 "$TC/llvm-objcopy" -O binary $O/app.elf $O/app.bin
+echo "Firmware bytes before bank: $(wc -c < $O/app.bin) / $((0x51000 - 0x120))"
 # the area: the firmware, then the sample bank at flash 0x49400 (3.4.2) (assets/samples.bin, tools/mksamples.py); the projects
 # begin at 0x7A000 (app/store.h): the area, from 0x4000, must end before
 python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-bt.bin

@@ -214,6 +214,9 @@ static int uh_hub_probe(uint8_t addr, uint8_t mps, uint8_t cfgval, uh_midi_t *m)
 
 /* The device at address 0 (just reset): give it an address, read its configuration, and if it has a USB-MIDI
  * streaming interface select it. 1 = found, 0 = no (including a hub below depth 0 and a device that fails). */
+#ifdef UH_STORAGE
+#include UH_STORAGE
+#endif
 static int uh_probe(uint8_t depth, uh_midi_t *m)
 {
     uint8_t d8[8], mps, cls, addr = uh.next_addr++;
@@ -243,8 +246,12 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     }
     if (cls == 9u)                                      /* a hub */
         return depth == 0u ? uh_hub_probe(addr, mps, uh_cfg[5], m) : 0;
-    if (!uh_parse_midi(uh_cfg, total, m))
+    if (!uh_parse_midi(uh_cfg, total, m)) {
+#ifdef UH_STORAGE
+        if (!depth) disk_probe(addr, mps, total);
+#endif
         return 0;
+    }
     if (uh_ctl(addr, 0x00, 9, m->cfg, 0, 0, 0, mps) < 0)   /* SET_CONFIGURATION */
         return 0;
     if (m->alt && uh_ctl(addr, 0x01, 11, m->alt, m->iface, 0, 0, mps) < 0)   /* SET_INTERFACE */
@@ -360,6 +367,9 @@ static void uh_start_ep(const uh_midi_t *m)
  * input owners and arrange output cleanup, including a packet with an uncertain ACK. */
 static void uh_session_end(void)
 {
+#ifdef UH_STORAGE
+    disk_attached = 0;
+#endif
     uh.run = 0;
     uh.out_mps = 0;
     uh.tx_count = 0;
@@ -499,6 +509,9 @@ static void usb_host_task(uint32_t now)
         if (uh.line_idle < 5u) uh.line_idle++;
         if (uh.line_idle >= 5u) {                       /* debounce root disconnect while idle too */
             uh.tried = 0;
+#ifdef UH_STORAGE
+            disk_attached = 0;
+#endif
             uh.hub_addr = 0;
         }
         return;
