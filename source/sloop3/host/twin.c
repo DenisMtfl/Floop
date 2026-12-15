@@ -10,6 +10,7 @@
 #define gfx_finish(px, n) (tw_draw_cost(), gfx_finish(px, n))
 #include <stdio.h>
 #include <unistd.h>
+#define FLOOP_TWIN 1
 #include "../fw/main.c"
 static uint64_t tw_ns_now(void) { return tw_ns; }
 const char *tw_job_name(void) { static char b[96]; snprintf(b, sizeof b, "%s (now %s)", ay_last_job ? ay_last_job : "?", twp_cur); return b; }
@@ -3006,6 +3007,73 @@ static void sc_freetake(void)
         tap(B_SEQ); wait_ms(200);
     }
 }
+/* A short USB image with fragmented clusters. Use exactly the same WAV on
+ * the phone in odd-sized chunks and compare the two flash images. */
+static uint8_t test_wav[44+2*10001];
+static int disk_test;
+static int s3_disk_ready(void) {return disk_test!=0;}
+static int s3_disk_read(uint32_t lba,uint8_t *b,void (*yield)(void)) {
+    (void)yield;
+    memset(b,0,512);
+    if(!disk_test) return 0;
+    if(lba==0) {
+        b[510]=85;b[511]=170; b[12]=2;b[13]=1;b[14]=1;b[16]=1;
+        dput(b+32,128);dput(b+36,1);dput(b+44,2);
+    } else if(lba==1) {
+        for(int i=3;i<100;i+=2) dput(b+4*i,i+2);
+    } else if(lba==2) {
+        memcpy(b,"GHOST   WAV",11); b[26]=3; dput(b+28,sizeof test_wav);
+    } else {
+        unsigned off=(lba-3)/2*512;
+        if(!(lba&1) || off>=sizeof test_wav) return 0;
+        memcpy(b,test_wav+off,sizeof test_wav-off<512?sizeof test_wav-off:512);
+    }
+    return 1;
+}
+static void sc_transfer(void) {
+    boot_wait();wait_ms(3000);
+    for(int i=0;i<6;i++) {
+        press(B_HOME);tapkey(white_key[6+i]);release(B_HOME);wait_ms(180);
+        EXPECT(!menu_on && sticky==PG_TRACKS && POS[trk]==i && !key_nn[white_key[6+i]],"HOME track %d",i+1);
+    }
+    hold(B_HOME,850);tapkey(white_key[14]);wait_ms(200);
+    EXPECT(!menu_on && sticky==PG_BT && V.page==UI_CONNECT,"sticky HOME to headphones");
+    press(B_HOME);tapkey(white_key[13]);release(B_HOME);wait_ms(200);
+    EXPECT(!menu_on && sticky==PG_DISK,"HOME to USB stick");
+    uint8_t *w=test_wav;
+    memcpy(w,"RIFF",4);dput(w+4,sizeof test_wav-8);memcpy(w+8,"WAVEfmt ",8);
+    dput(w+16,16);w[20]=1;w[22]=1;dput(w+24,44100);dput(w+28,88200);w[32]=2;w[34]=16;
+    memcpy(w+36,"data",4);dput(w+40,sizeof test_wav-44);
+    for(unsigned i=44;i<sizeof test_wav;i++) w[i]=(uint8_t)(i*17);
+    disk_test=1;
+    disk_turn(1,1);
+    EXPECT(!strcmp(disk_name,"GHOST.WAV"),"FAT32 short name");
+    w[34]=24;disk_turn(3,1);EXPECT(!disk_busy && !disk_armed,"unsupported PCM rejected");w[34]=16;
+    disk_turn(3,1);EXPECT(disk_armed && !saving,"USB import must confirm");wait_ms(600);
+    disk_turn(3,1);wait_ms(2200);
+    EXPECT(!disk_busy && smp_user_nz(0)==1,"USB WAV written");
+    disk_test=0;
+    press(B_HOME);tapkey(white_key[15]);release(B_HOME);wait_ms(200);
+    EXPECT(sticky==PG_WIFI && !menu_on,"HOME to Wi-Fi");
+    ap_on=1;ap_time=time_ticks();web_result=0;
+    EXPECT(phone_data(w,50,1)<0 && !disk_busy,"phone must be armed locally");
+    air_turn(2,1);EXPECT(!ap_arm,"phone cannot overwrite occupied USR");
+    air_turn(1,1);air_turn(2,1);
+    unsigned off=0;
+    while(off<sizeof test_wav) {
+        int n=phone_data(w+off,sizeof test_wav-off<267?sizeof test_wav-off:267,off==0);
+        if(n<=0) break;
+        off+=(unsigned)n;
+        if(saving) wait_ms(650);
+    }
+    wait_ms(600);
+    EXPECT(off==sizeof test_wav && web_result==1 && !ap_arm && smp_user_nz(1)==1,"phone WAV written");
+    radio_close();
+    const uint8_t *a=(const uint8_t *)(FLASH_WIN+0xa0000u-0x4000u);
+    const uint8_t *b=(const uint8_t *)(FLASH_WIN+0xb4000u-0x4000u);
+    EXPECT(smp_user_head_ok(a) && d32(a+16)==5001 && d32(a+20)==crc32_ieee(0,a+512,5001),"USB header and CRC");
+    EXPECT(!memcmp(a+16,b+16,5001+512-16),"USB and phone sample mismatch");
+}
 static void sc_text_fit(void)
 {
     static uint16_t screen[GFX_W * GFX_H];
@@ -3066,7 +3134,7 @@ static void sc_text_fit(void)
         errors += gfx_audit_end(); n++;
     }
     locked = 0;
-    for (int sec = 0; sec < 5; sec++) {
+    for (int sec = 1; sec <= 5; sec++) {
         menu_on = 1; home_sec = sec; wait_ms(150);
         char name[32]; snprintf(name, sizeof name, "menu %d", sec);
         gfx_target(screen, 0, 0, GFX_W, GFX_H); gfx_audit_begin(name); ui_draw(&V);
@@ -3078,7 +3146,7 @@ static void sc_text_fit(void)
 }
 static const struct { const char *name; void (*fn)(void); } SC[] = {
     { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
-    { "text_fit", sc_text_fit }, { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
+    { "transfer", sc_transfer }, { "text_fit", sc_text_fit }, { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
     { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };
 static void (*tw_sc)(void);

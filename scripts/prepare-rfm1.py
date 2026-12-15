@@ -21,9 +21,9 @@ def replace_once(path, old, new):
 main = (source / "fw/main.c").read_text()
 version = re.search(r'^#define VERSION "([^"]+)"', main, re.MULTILINE).group(1)
 bank_offset = int(re.search(r'FLASH_WIN \+ (0x[0-9a-fA-F]+)u\)\)', main).group(1), 16)
-assert bank_offset == 0x51000
+assert bank_offset == 0x57000
 replace_once(core, '#embed "../../cores/sloop3-fm1/assets/samples.bin"',
-             '#embed "../../cores/sloop3-fm1/assets/samples-bt.bin"')
+             '#embed "../../cores/sloop3-fm1/assets/samples-radio.bin"')
 replace_once(core, '#define FM1CORE_S3_BANK_AT 0x48800u',
              f'#define FM1CORE_S3_BANK_AT 0x{bank_offset + 0x4000:x}u')
 # The host provides MIDI packets. USB host role changes and the radio are
@@ -40,7 +40,7 @@ replace_once(cmake, 'fm1_add_rfm1(sloop3 ', 'fm1_add_rfm1(sloop_studio_link ')
 replace_once(cmake, 'if(TARGET core_sloop3_obj)', 'if(TARGET core_sloop_studio_link_obj)')
 replace_once(cmake, 'DEFINES HOST)', 'DEFINES HOST S3_RFM1)')
 replace_once(cmake, 'OBJECT_DEPENDS ${_s3}/assets/samples.bin',
-             'OBJECT_DEPENDS ${_s3}/assets/samples-bt.bin')
+             'OBJECT_DEPENDS ${_s3}/assets/samples-radio.bin')
 replace_once(cmake, '3.4.0 a public beta.', 'Floop R4.1 modifications by DenisMtfl.')
 replace_once(cmake, 'The screen fonts: Inter Bold', 'The screen fonts: Inter Medium')
 replace_once(cmake, 'AUTHORS "isod89"', 'AUTHORS "isod89" "DenisMtfl"')

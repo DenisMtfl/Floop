@@ -40,7 +40,7 @@ def convert(src,dst):
         key=(off,n,ls,le,rate,looped,zi in break_zones)
         if key not in cache:
             hz=rate*44100/65536
-            ratio=1. if zi in break_zones else min(1., 12000/hz)
+            ratio=0.80*(1. if zi in break_zones else min(1., 12000/hz))
             # Symmetric, windowed low-pass prior to resampling.
             x=decode(data[off:off+(n+1)//2],n)
             newn=max(2,round(n*ratio));newls=min(newn-1,round(ls*ratio));newle=min(newn-1,round(le*ratio))

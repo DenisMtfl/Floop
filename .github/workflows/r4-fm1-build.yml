@@ -12,6 +12,19 @@ permissions:
   contents: read
 
 jobs:
+  transfer-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check stick and phone transfers in the FM-1 twin
+        working-directory: source/sloop3
+        run: |
+          set -euo pipefail
+          make -j2 build/twin
+          mkdir -p build/tw/transfer
+          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin transfer build/tw/transfer -
   build-fm1:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -33,6 +46,13 @@ jobs:
           "$RUNNER_TEMP/pi32v2/bin/clang" --version
       - name: Verify unchanged factory sample bank
         run: test "$(git hash-object source/sloop3/assets/samples-bt.bin)" = 5929da59baf7ff1dfcd5e00bd02d2657c1afbacb
+      - name: Build radio sample bank
+        working-directory: source/sloop3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/radio-venv"
+          "$RUNNER_TEMP/radio-venv/bin/pip" install numpy==2.4.3
+          "$RUNNER_TEMP/radio-venv/bin/python" tools/bt_bank.py assets/samples.bin assets/samples-radio.bin
+          sha256sum assets/samples-radio.bin
       - name: Compile, check memory and simulate installer
         working-directory: source/sloop3
         shell: bash

@@ -6,12 +6,12 @@ TC=${1:-${PI32V2_LLVM:-toolchain/bin}}
 B=${FM1_BASE:-../fm1-base}
 O=build/fw; rm -rf $O; mkdir -p $O/o
 CF="${BOOT_DIAG:+-DBOOT_DIAG} -mcpu=ac791n -O2 -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter"
-for f in engine/sound.c engine/fx.c engine/common.c engine/va.c engine/fm.c engine/phys.c engine/fm6.c engine/sample.c engine/grain.c engine/trackfx.c engine/texture.c engine/engines.c core/libc.c hal/fm1/audio.c; do
+for f in engine/sound.c engine/fx.c engine/common.c engine/va.c engine/fm.c engine/phys.c engine/fm6.c core/libc.c hal/fm1/audio.c; do
   "$TC/clang" $CF -c $f -o $O/o/$(basename $f .c).o
 done
 # the interface and the projects: small rather than fast (they run between audio blocks, with time to spare); the
 # master bus too (its loops run once a block, on the mix: not per voice); the hardware's drivers
-for f in engine/drum.c engine/lofi.c engine/pd.c engine/wheel.c engine/noise.c engine/voice.c engine/trio.c engine/drumkits.c engine/fm6_patches.c engine/slice.c hal/fm1/irq.c hal/fm1/board.c hal/fm1/cpu1.c hal/fm1/adc.c hal/fm1/panel.c hal/fm1/flash.c hal/fm1/uart.c hal/fm1/sys.c \
+for f in engine/sample.c engine/grain.c engine/trackfx.c engine/texture.c engine/engines.c engine/drum.c engine/lofi.c engine/pd.c engine/wheel.c engine/noise.c engine/voice.c engine/trio.c engine/drumkits.c engine/fm6_patches.c engine/slice.c hal/fm1/irq.c hal/fm1/board.c hal/fm1/cpu1.c hal/fm1/adc.c hal/fm1/panel.c hal/fm1/flash.c hal/fm1/uart.c hal/fm1/sys.c \
          engine/master.c; do
   "$TC/clang" $(echo "$CF" | sed 's/-O2/-Os/') -c $f -o $O/o/$(basename $f .c).o
 done
@@ -30,12 +30,11 @@ RT=$(dirname "$TC")/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 mkdir -p "$O/btinc"
 cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -I"$B/bt/br" -I"$B/bt/ble" -I"$B/bsp/chip" -I"$O/btinc" -c experimental/bt/port.c -o "$O/o/port.o"
-# R4 coexistence does not modify the bank. CI can reuse the checked-in
-# reduced bank after validating its Git object ID, without installing NumPy.
+# Build the same bank as the phone module, retaining the factory set indices.
 if [ "${REUSE_BT_BANK:-0}" = 1 ]; then
-  test -s assets/samples-bt.bin
+  test -s assets/samples-radio.bin
 else
-  python3 tools/bt_bank.py assets/samples.bin assets/samples-bt.bin
+  python3 tools/bt_bank.py assets/samples.bin assets/samples-radio.bin
 fi
 # the firmware itself, linked for RAM as the RAM apps
 "$TC/ld.lld" -T fw/ram.ld --gc-sections -o $O/ram.elf $O/o/*.o "$RT"
@@ -61,10 +60,10 @@ import struct; b=open('$O/ram.bin','rb').read(); b+=bytes(-len(b)%4); print(hex(
 "$TC/clang" -mcpu=ac791n ${BOOT_DIAG:+-DBOOT_DIAG} -DPACKED -DPAYLOAD="\"$O/ram.pk\"" -DXCODE="\"$O/xcode.bin\"" -c fw/xip.S -o $O/xip.o
 "$TC/ld.lld" -T fw/xip.ld -o $O/app.elf $O/xip.o $O/unpack.o
 "$TC/llvm-objcopy" -O binary $O/app.elf $O/app.bin
-echo "Firmware bytes before bank: $(wc -c < $O/app.bin) / $((0x51000 - 0x120))"
+echo "Firmware bytes before bank: $(wc -c < $O/app.bin) / $((0x57000 - 0x120))"
 # the area: the firmware, then the sample bank at flash 0x49400 (3.4.2) (assets/samples.bin, tools/mksamples.py); the projects
 # begin at 0x7A000 (app/store.h): the area, from 0x4000, must end before
-python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-bt.bin
+python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-radio.bin
 test $(wc -c < $O/fw.area) -le $((0x78000 - 0x4000)) || { echo "the area would run into your FM6 bank and SYN kits (0x78000, app/xbank.h)"; exit 1; }
 "$TC/llvm-size" $O/ram.elf
 # the installer page: through m-bootloader's MIDI MODE only (3.3.1: the way straight from SLOOP 2.8 is gone)

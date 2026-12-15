@@ -110,8 +110,13 @@ static int air_db;
 static float air_base;
 static void usb_coexist_yield(void);
 #ifdef HOST
+#ifdef FLOOP_TWIN
+static int s3_disk_ready(void);
+static int s3_disk_read(uint32_t,uint8_t *,void (*)(void));
+#else
 static int s3_disk_ready(void) { return 0; }
 static int s3_disk_read(uint32_t a,uint8_t *p,void (*yield)(void)) { (void)a;(void)p;(void)yield;return 0; }
+#endif
 static int s3_air(int ch) { (void)ch; return 0; }
 static int ap_start(void *buf,char *pw) { (void)buf;(void)pw;return 0; }
 static void ap_stop(void) {}
@@ -4818,7 +4823,7 @@ COLD static int save_now(void)
 COLD __attribute__((noinline)) static void boot_flash(void)
 {
     /* the projects: SPI0 taken from the flash window (we run from RAM), the last project back */
-    smp_bank_set((const uint8_t *)(uintptr_t)(FLASH_WIN + 0x51000u));   /* the sample bank (flash 0x49400 since 3.4.2, tools/mkfw.py BANK_AT), checked once */
+    smp_bank_set((const uint8_t *)(uintptr_t)(FLASH_WIN + 0x57000u));   /* the sample bank (flash 0x49400 since 3.4.2, tools/mkfw.py BANK_AT), checked once */
     BOOT_STEP(8);
     flash_ok = flash_open() == 0;
     if (flash_ok) {
