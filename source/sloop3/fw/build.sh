@@ -30,12 +30,8 @@ RT=$(dirname "$TC")/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 mkdir -p "$O/btinc"
 cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -I"$B/bt/br" -I"$B/bt/ble" -I"$B/bsp/chip" -I"$O/btinc" -c experimental/bt/port.c -o "$O/o/port.o"
-# Build the same bank as the phone module, retaining the factory set indices.
-if [ "${REUSE_BT_BANK:-0}" = 1 ]; then
-  test -s assets/samples-radio.bin
-else
-  python3 tools/bt_bank.py assets/samples.bin assets/samples-radio.bin
-fi
+# Both targets embed the exact, prebuilt Floop 3.5 bank. No resampling here.
+python3 tools/check_bank.py assets/samples-bt.bin
 # the firmware itself, linked for RAM as the RAM apps
 "$TC/ld.lld" -T fw/ram.ld --gc-sections -o $O/ram.elf $O/o/*.o "$RT"
 "$TC/llvm-objcopy" -O binary --only-section=.entry --only-section=.text --only-section=.data $O/ram.elf $O/ram.bin
@@ -46,12 +42,12 @@ fi
 python3 tools/xipcheck.py $O/ram.elf "$TC" || { "$TC/llvm-nm" -n $O/ram.elf | grep -E " [Dd] "; exit 1; }
 # (3.4.1) the stacks' worst case against their room (the main stack, the interrupts', the second core's)
 python3 tools/stackcheck.py $O/ram.elf "$TC" > $O/stack.txt || { cat $O/stack.txt; exit 1; }
-# app.bin: the XIP stub and the RAM image after it, packed (3.2: tools/lz4pack.py, unpacked by fw/unpack.c at the start;
+# app.bin: the XIP stub and the RAM image after it, packed (3.6.1: tools/pack_ram.py, unpacked by fw/unpack.c at the start;
 # tests/unpack_test.c runs that same code on the PC over this very image, and over damaged ones)
-python3 tools/lz4pack.py $O/ram.bin $O/ram.pk
+python3 tools/pack_ram.py $O/ram.bin $O/ram.pk
 cc -O1 -g -std=c11 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -o build/unpack_test tests/unpack_test.c
 ASAN_OPTIONS=detect_leaks=0 ./build/unpack_test $O/ram.pk $O/ram.bin
-"$TC/clang" -mcpu=ac791n -Os -ffreestanding -fno-builtin -Wall -Wextra -c fw/unpack.c -o $O/unpack.o
+"$TC/clang" -mcpu=ac791n -Os -ffreestanding -fno-builtin -Wall -Wextra -DRAM_BYTES="$(wc -c < "$O/ram.bin")" -c fw/unpack.c -o $O/unpack.o
 test -z "$("$TC/llvm-nm" -u $O/unpack.o)" || { echo "fw/unpack.c calls something"; exit 1; }
 # BOOT_DIAG: the sum of the RAM image's words, which the stub checks its copy against (fw/xip.S)
 XS=""
@@ -60,10 +56,11 @@ import struct; b=open('$O/ram.bin','rb').read(); b+=bytes(-len(b)%4); print(hex(
 "$TC/clang" -mcpu=ac791n ${BOOT_DIAG:+-DBOOT_DIAG} -DPACKED -DPAYLOAD="\"$O/ram.pk\"" -DXCODE="\"$O/xcode.bin\"" -c fw/xip.S -o $O/xip.o
 "$TC/ld.lld" -T fw/xip.ld -o $O/app.elf $O/xip.o $O/unpack.o
 "$TC/llvm-objcopy" -O binary $O/app.elf $O/app.bin
-echo "Firmware bytes before bank: $(wc -c < $O/app.bin) / $((0x57000 - 0x120))"
-# the area: the firmware, then the sample bank at flash 0x49400 (3.4.2) (assets/samples.bin, tools/mksamples.py); the projects
+echo "Firmware bytes before bank: $(wc -c < $O/app.bin) / $((0x51000 - 0x120))"
+# the area: the firmware, then the sample bank at flash 0x55000 (assets/samples-bt.bin); the projects
 # begin at 0x7A000 (app/store.h): the area, from 0x4000, must end before
-python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-radio.bin
+python3 tools/mkfw.py $O/app.bin $O/fw.area assets/samples-bt.bin
+python3 tools/check_bank.py assets/samples-bt.bin $O/fw.area
 test $(wc -c < $O/fw.area) -le $((0x78000 - 0x4000)) || { echo "the area would run into your FM6 bank and SYN kits (0x78000, app/xbank.h)"; exit 1; }
 "$TC/llvm-size" $O/ram.elf
 # the installer page: through m-bootloader's MIDI MODE only (3.3.1: the way straight from SLOOP 2.8 is gone)

@@ -36,12 +36,7 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/FM1VST"
           test "$(git hash-object source/sloop3/assets/samples-bt.bin)" = 5929da59baf7ff1dfcd5e00bd02d2657c1afbacb
-          cd source/sloop3
-          python3 -m venv "$RUNNER_TEMP/radio-venv"
-          "$RUNNER_TEMP/radio-venv/bin/pip" install numpy==2.4.3
-          "$RUNNER_TEMP/radio-venv/bin/python" tools/bt_bank.py assets/samples.bin assets/samples-radio.bin
-          sha256sum assets/samples-radio.bin
-          cd ../..
+          python3 source/sloop3/tools/check_bank.py source/sloop3/assets/samples-bt.bin
           # A symlink lets FM1VST read the actual private source commit for its descriptor.
           rmdir "$root/cores/sloop3-fm1"
           ln -s "$GITHUB_WORKSPACE/source/sloop3" "$root/cores/sloop3-fm1"

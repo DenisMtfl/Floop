@@ -44,5 +44,8 @@ SECTIONS {
    * tools/stackcheck.py), the rest the main stack (its deepest ~4.7 KB) */
   .stack (NOLOAD) : { . = ALIGN(8); __sstack_low = .; . += 0x800; __sstack_top = .; __stack_low = .; . += 0x1C00; __stack_top = .; } > low
   .bootbss (NOLOAD) : { . = ALIGN(8); *(.bootbss*) } > boot
+  /* Cold-start probabilities occupy the alignment gap and the first part
+   * of BSS until ramapp_start clears it. Never touch persistent .noinit. */
+  ASSERT(__image_end + 16384 <= __bss_end, "no room for decoder scratch")
   ASSERT(ADDR(.noinit) + SIZEOF(.noinit) <= 0x01C7FD80, "the firmware does not fit its slot")
 }

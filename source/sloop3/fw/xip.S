@@ -7,7 +7,7 @@
 	.globl _xip
 _xip:
 #ifdef PACKED
-	/* 3.2: the RAM image is packed (tools/lz4pack.py); fw/unpack.c unpacks it into RAM and checks its length and
+	/* 3.6.1: the RAM image is packed (tools/pack_ram.py); fw/unpack.c unpacks it into RAM and checks its length and
 	 * its sum. Not right: back to m-bootloader (its menu), nothing run (BOOT_DIAG: the backlight blinks instead). */
 	[--sp] = rets
 	r0 = __payload_start

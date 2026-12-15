@@ -33,19 +33,12 @@ jobs:
           "$RUNNER_TEMP/pi32v2/bin/clang" --version
       - name: Verify unchanged factory sample bank
         run: test "$(git hash-object source/sloop3/assets/samples-bt.bin)" = 5929da59baf7ff1dfcd5e00bd02d2657c1afbacb
-      - name: Build radio sample bank
-        working-directory: source/sloop3
-        run: |
-          python3 -m venv "$RUNNER_TEMP/radio-venv"
-          "$RUNNER_TEMP/radio-venv/bin/pip" install numpy==2.4.3
-          "$RUNNER_TEMP/radio-venv/bin/python" tools/bt_bank.py assets/samples.bin assets/samples-radio.bin
-          sha256sum assets/samples-radio.bin
       - name: Compile, check memory and simulate installer
         working-directory: source/sloop3
         shell: bash
         run: |
           set -euo pipefail
-          REUSE_BT_BANK=1 FM1_BASE=../fm1-base EDITOR_E2E=0 INSTALLER_E2E=0 sh fw/build.sh "$RUNNER_TEMP/pi32v2/bin" 2>&1 | tee "$RUNNER_TEMP/fm1-r4-build.log"
+          FM1_BASE=../fm1-base EDITOR_E2E=0 INSTALLER_E2E=0 sh fw/build.sh "$RUNNER_TEMP/pi32v2/bin" 2>&1 | tee "$RUNNER_TEMP/fm1-r4-build.log"
           cat build/fw/stack.txt
       - name: Run complete SLOOP regression tests
         working-directory: source/sloop3

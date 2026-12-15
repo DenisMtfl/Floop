@@ -8,6 +8,10 @@
 #include <string.h>
 static uint8_t *ram;
 #define RAM_AT ((uintptr_t)ram)
+static uint32_t image_size;
+static void *scratch;
+#define RAM_BYTES image_size
+#define MODEL_AT scratch
 #include "../fw/unpack.c"
 
 static uint8_t *load(const char *fn, long *n)
@@ -23,6 +27,8 @@ int main(int argc, char **argv)
     if (argc < 3) return 1;
     long np, nb; uint8_t *pk = load(argv[1], &np), *bin = load(argv[2], &nb);
     long len = (nb + 3) & ~3L; int fails = 0;
+    image_size = (uint32_t)len;
+    scratch = malloc(sizeof(Model));
     ram = malloc((size_t)len); memset(ram, 0xA5, (size_t)len);
     int r = xip_unpack(pk, pk + np);
     if (r || memcmp(ram, bin, (size_t)nb)) { printf("unpack: the image does not come back (%d)\n", r); fails++; }
@@ -31,14 +37,31 @@ int main(int argc, char **argv)
     int N = argc > 3 ? atoi(argv[3]) : 20000;
     uint32_t rs = 12345; int refused = 0, same = 0;
     for (int i = 0; i < N; i++) {
-        rs = rs * 1664525u + 1013904223u; long at = i < 12 ? i : (long)((rs >> 3) % (uint32_t)np);
+        rs = rs * 1664525u + 1013904223u; long at = i < 20 ? i : (long)((rs >> 3) % (uint32_t)np);
         uint8_t keep = pk[at]; pk[at] ^= (uint8_t)((i & 3) == 3 ? 0x80u : 1u << (rs >> 29));
         memset(ram, 0xA5, (size_t)len);
         r = xip_unpack(pk, pk + np);
         if (r) refused++; else if (!memcmp(ram, bin, (size_t)nb)) same++; else { printf("unpack: a damaged image (byte %ld) was accepted\n", at); fails++; }
         pk[at] = keep;
     }
-    for (long cut = 13; cut < np; cut += np / 37) { memset(ram, 0xA5, (size_t)len); if (!xip_unpack(pk, pk + cut)) { printf("unpack: an image cut at %ld was accepted\n", cut); fails++; } }
+    /* Also exercise the actual decoder with a damaged stream, bypassing
+     * only the compressed checksum, with strict output bounds. */
+    for (unsigned i = 0; i < 128; ++i) {
+        rs = rs * 1664525u + 1013904223u;
+        uint32_t bytes = ((uint32_t *)pk)[1];
+        long at = 20 + rs % bytes;
+        pk[at] ^= 0x80;
+        memset(ram, 0xA5, (size_t)len);
+        uint32_t *h = (uint32_t *)pk;
+        uint32_t keep = h[4];
+        h[4] = check(h + 5, (uint32_t)(np - 20) / 4, NULL);
+        if (!xip_unpack(pk, pk + np) && memcmp(ram, bin, (size_t)nb)) fails++;
+        h[4] = keep;
+        pk[at] ^= 0x80;
+        if (!decode(pk + 20, pk + 20 + (rs % bytes), ram, image_size, scratch)) fails++;
+    }
+    for (long cut = 0; cut < np; cut += np / 37 + 1) { memset(ram, 0xA5, (size_t)len); if (!xip_unpack(pk, pk + cut)) { printf("unpack: an image cut at %ld was accepted\n", cut); fails++; } }
     printf("unpack: %ld bytes back from %ld; %d damaged images: %d refused, %d harmless; %d failed\n", nb, np, N, refused, same, fails);
+    free(pk); free(bin); free(ram); free(scratch);
     return fails != 0;
 }
