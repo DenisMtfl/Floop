@@ -5,6 +5,7 @@
 #include "../core/gb.h"
 #include "fm1_wifi.h"
 #include "fm1_wifi_wlc.h"
+#define FM1B_WIFI_AP 1
 #define WIFI_AP_CLIENTS 1u
 #include "wifi_crypto.c"
 #include "wifi_sta.c"
@@ -48,7 +49,7 @@ struct session {
     uint32_t t_stray,t_beacon,ts,clock;
     uint8_t st,ch,ssid_len,ssid[8],pmk[32],mac[6];
     struct {
-        uint32_t remote,port,seq,ack,at,start,tail,seen;
+        uint32_t remote,port,seq,ack,at,start,tail,seen,end;
         int phase;
         unsigned left,started;
         uint8_t pending[512];
@@ -65,6 +66,7 @@ static void own_mac(uint8_t *m){memcpy(m,wa.mac,6);}
 static uint32_t wa_udp_srv(struct wifi_ip *, const uint8_t *, const uint8_t *, uint32_t, uint8_t *);
 static void wl_start_ap(uint8_t *m,uint32_t ip) {
     wifi_ip_ap_init(&wa.ip,m,ip,own_rand);
+    wa.ip.protect=1;
     wa.ip.udp_srv=wa_udp_srv;
 }
 static void wa_tx(uint32_t len, uint32_t wcid, uint32_t ack)   /* wifi_txb's frame out at that WCID */
