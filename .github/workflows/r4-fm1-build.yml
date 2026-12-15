@@ -12,19 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  transfer-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Check stick and phone transfers in the FM-1 twin
-        working-directory: source/sloop3
-        run: |
-          set -euo pipefail
-          make -j2 build/twin
-          mkdir -p build/tw/transfer
-          ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin transfer build/tw/transfer -
   build-fm1:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,7 +65,7 @@ jobs:
         working-directory: source/sloop3
         run: |
           set -euo pipefail
-          for scenario in midi editor2; do
+          for scenario in midi editor2 transfer; do
             mkdir -p "build/tw/$scenario"
             ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin "$scenario" "build/tw/$scenario" -
           done

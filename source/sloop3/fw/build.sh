@@ -43,7 +43,7 @@ fi
 # the entry's own words (hal/fm1/ramapp_start.S) on a word: a word stored off it faults at the very start (3.0)
 "$TC/llvm-nm" $O/ram.elf | python3 -c "import sys; a=[int(l.split()[0],16) for l in sys.stdin if l.split()[-1]=='__caller_sp']; sys.exit('__caller_sp is not on a word' if not a or a[0]%4 else 0)"
 # the flash window's rule: nothing that runs while a save has it off may be in it, or read it
-python3 tools/xipcheck.py $O/ram.elf "$TC"
+python3 tools/xipcheck.py $O/ram.elf "$TC" || { "$TC/llvm-nm" -n $O/ram.elf | grep -E " [Dd] "; exit 1; }
 # (3.4.1) the stacks' worst case against their room (the main stack, the interrupts', the second core's)
 python3 tools/stackcheck.py $O/ram.elf "$TC" > $O/stack.txt || { cat $O/stack.txt; exit 1; }
 # app.bin: the XIP stub and the RAM image after it, packed (3.2: tools/lz4pack.py, unpacked by fw/unpack.c at the start;
