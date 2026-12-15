@@ -1,6 +1,6 @@
 # RemoteFM1 (iPhone and iPad)
 
-The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.6.0-BT-USB-R4.1-exp` and display name **Floop**.
+The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.6.1-BT-USB-R4.1-exp` and display name **Floop**.
 
 1. Open [Floop Releases](https://github.com/DenisMtfl/Floop/releases) and select the newest version.
 2. Download the `sloop_studio_link-<version>.rfm1` file directly, or extract it from the RemoteFM1 ZIP in the iOS Files app.
@@ -8,7 +8,7 @@ The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM
 
 Use **HOME + white keys 7–12** to select tracks 1–6. **HOME + 15** shows the iOS headphone instructions. Pair in iOS Settings. The [hotspot, Ghost and direct USB stick](DIRECT.md) require the physical FM-1. To send a WAV to the hardware, use Safari after joining FLOOP.
 
-The module runs the same synthesis engines, reduced factory sample bank, sequencer and firmware UI in WebAssembly. MIDI and audio are handled by the host app. Physical USB host enumeration, the FM-1 Bluetooth radio and the ESP32 bridge require hardware testing. The host build uses 16 MiB of WebAssembly memory and a 1 MiB simulated flash image.
+The module runs the same synthesis engines, 3.5.0 factory sample bank, sequencer and firmware UI in WebAssembly. MIDI and audio are handled by the host app. Physical USB host enumeration, the FM-1 Bluetooth radio and the ESP32 bridge require hardware testing. The host build uses 16 MiB of WebAssembly memory and a 1 MiB simulated flash image.
 
 The current UI uses compact Inter Medium glyphs (15, 20 and 28 px source sizes) and a new animated Floop wordmark with two cyan and violet signal paths. The startup animation can be skipped with a panel input.
 
