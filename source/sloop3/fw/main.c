@@ -97,7 +97,7 @@ static seq_t Q __attribute__((section(".lowbss")));
 static seq_hist HIST __attribute__((section(".lowbss")));         /* (seq_init clears what is read) */
 static int16_t pmem[GB_PUNCH_MEM] __attribute__((section(".lowbss")));   /* the master bus's lines (master_init clears) */
 static float base[NTRK][GB_NPARAM];          /* each sound's own values (a step's locks change the live ones) */
-static uint32_t bt_selected, bridge_at;
+static uint32_t bt_selected;
 static unsigned disk_pick, disk_slot;
 static char disk_name[13];
 static uint32_t disk_armed;
@@ -112,6 +112,8 @@ static float air_base;
 static void usb_coexist_yield(void);
 #ifdef HOST
 #ifdef FLOOP_TWIN
+static int tw_db;
+static int s3_signal(void *buf) { (void)buf;return tw_db; }
 static int s3_disk_ready(void);
 static int s3_disk_read(uint32_t,uint8_t *,void (*)(void));
 #else
@@ -1775,7 +1777,7 @@ COLD static void fill_view(ui_view *v)
             knob(v,0,"USB HOST",s3_usb_host_enabled()?s3_usb_host_status():"RIGHT TO START",-1,0);
             knob(v,1,"WAV FILE",disk_name[0]?disk_name:"TURN TO FIND",-1,0);
             *put_u(put_s(b,"USR "),disk_slot+1)=0;
-            knob(v,2,smp_user_nz(disk_slot)?"TARGET - IN USE":"TARGET - FREE",b,-1,0);
+            knob(v,2,smp_user_nz(disk_slot)?"WILL REPLACE":"TARGET - FREE",b,-1,0);
             knob(v,3,"IMPORT",disk_busy?"LOADING":disk_armed?"AGAIN TO LOAD":"TURN RIGHT",-1,0);
 #ifdef HOST
             knob(v,0,"USB STICK","FM-1 ONLY",-1,0);
@@ -1787,13 +1789,13 @@ COLD static void fill_view(ui_view *v)
             if(ap_on) {
                 *put_u(put_s(b,"USR "),disk_slot+1)=0;
                 knob(v,1,smp_user_nz(disk_slot)?"TARGET - IN USE":"TARGET - FREE",b,-1,0);
-                knob(v,2,"UPLOAD",disk_busy?"RECEIVING":ap_arm?"READY":web_result==1?"LOADED":"RIGHT TO ARM",-1,0);
+                knob(v,2,"UPLOAD",disk_busy?"RECEIVING":ap_arm?"READY":web_result==1?"LOADED":web_result<0?"RETRY K3":"RIGHT TO ARM",-1,0);
                 knob(v,3,ap_state()==1?"STARTING":"FLOOP PASSWORD",ap_key,-1,0);
                 *put_s(v->page_name,"192.168.4.1")=0;
                 v->knob[3].dial=0;
             } else {
                 knob_n(v,1,"GHOST CHANNEL",air_ch,-1);
-                knob(v,2,"GHOST MODE",air_fx?"FILTER":"PITCH",-1,0);
+                knob(v,2,"GHOST MODE",air_fx?"FILTER":is_drum(trk)?"SELECT SYNTH":"PITCH",-1,0);
                 *put_s(put_i(b,air_db)," DBM")=0;
                 knob(v,3,air_on?"GHOST - LEFT OFF":"GHOST",air_on?(air_db?b:"LISTENING"):"RIGHT TO START",-1,0);
             }
@@ -2765,7 +2767,6 @@ static void midi_poll(void)
     usb_midi_poll();
     if (!flash_xip_on()) { if (ed_tx_n) ed_pump(); return; }                    /* (a save under way: the messages wait in their queues) */
     if (s3_usb_host_lost()) {
-        bridge_at=0;
         midi_off_range(0, 16);                       /* USB only, leave TRS notes and sustain alone */
         memset(ch_bank, 0, 16);
         midi_fx(mfx_key + 53, 0, MIDI_FROM_USB);
@@ -2805,7 +2806,6 @@ COLD static void ed_request(void)
     uint8_t *r = ed_raw;
     switch (cmd) {
     case ED_COMPANION: {
-        if (!s3_usb_host_enabled()) bridge_at=ed_t_last|1u;
         const char *status=s3_bt_status();
         r[0]=1; r[1]=(uint8_t)Q.playing;
         r[2]=(uint8_t)(saving || sbuf_held()); r[3]=SMP_NUSR;
@@ -4711,13 +4711,13 @@ static uint32_t t_pot, t_stat, t_autosave, ld_sum, ld_halves, ld_peak;
 COLD __attribute__((noinline)) static void ui_round(void)
 {
     if (cal_step >= 0) { cal_tick(); leds(); msg_tick(); panel_dark(); ui_step(); return; }
-    if (bridge_at && (s3_usb_host_enabled() || (uint32_t)(time_ticks()-(bridge_at&~1u))>8000000u*lsb)) bridge_at=0;
     if (disk_armed && (sticky!=PG_DISK || (uint32_t)(time_ticks()-(disk_armed&~1u))>4000000u*lsb)) disk_armed=0;
     if (!s3_disk_ready() && !disk_busy) { disk_name[0]=0; disk_armed=0; disk_pick=0; }
-    if (ap_on && !saving && (sticky!=PG_WIFI || Q.playing || (uint32_t)(time_ticks()-ap_time)>40000000u*lsb))
+    if (ap_on && disk_busy && !saving && (uint32_t)(irq_ticks()-ap_time)>120000u) disk_fail();
+    if (ap_on && !saving && (sticky!=PG_WIFI || Q.playing || (uint32_t)(irq_ticks()-ap_time)>1200000u))
         radio_close();
     if (ed_pending && !ed_tx_n && !disk_busy && !ap_on) ed_request();
-#ifndef HOST
+#if !defined(HOST) || defined(FLOOP_TWIN)
     ghost_poll();
 #endif
     if (splash_on && ((time_ticks() - splash_t0) / lsb > VIS_SPLASH_MS * 1000u || held_btn || panel_keys() || ek_held || t_input != splash_t0)) {

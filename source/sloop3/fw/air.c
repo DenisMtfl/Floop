@@ -53,7 +53,7 @@ struct session {
         int phase;
         unsigned left,started;
         uint8_t pending[512];
-        uint8_t mac[6],method[8];
+        uint8_t mac[6],method[10];
     } tcp;
 };
 _Static_assert(sizeof(struct session)<=12032-4800,"radio workspace");

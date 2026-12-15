@@ -95,11 +95,11 @@ static void phone_rx(const uint8_t *mac,const uint8_t *ip,unsigned len) {
     if(seq!=T.ack || n>512) { phone_tx();return; }
     T.ack+=n; T.start=own_ms();
     while(n && T.phase==HEADER) {
-        if(T.seen<8) T.method[T.seen]=*p;
+        if(T.seen<10) T.method[T.seen]=*p;
         if(++T.seen>4096) { T.phase=BAD;break; }
         T.tail=T.tail<<8|*p++; n--;
         if(T.tail==0x0d0a0d0a) {
-            T.phase=!memcmp(T.method,"GET / ",6)?PAGE:!memcmp(T.method,"POST /wa",8)?BODY:BAD;
+            T.phase=!memcmp(T.method,"GET / ",6)?PAGE:!memcmp(T.method,"POST /wav ",10)?BODY:BAD;
         }
     }
     if(n && T.phase==BODY) phone_feed(p,n);

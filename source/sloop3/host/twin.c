@@ -102,10 +102,16 @@ static int tw_sloop_writes;
 void twin_flash_op(int kind, uint32_t a, uint32_t n)
 {
     (void)n; if (kind == 1) tw_erases++; else tw_writes++;
-    /* SLOOP 2.8's data (0x97000..) is never written: but its staging area (erasable), and a user slot the editor sends */
+    /* SLOOP 2.8's data (0x97000..) is never written: but its staging area (erasable), and only the user slot explicitly targeted by a live transfer */
     if (a >= 0x97000u && !(a >= 0xE0000u && a < 0xE5000u)) {
         static const uint32_t AT[4] = { 0xA0000u, 0xB4000u, 0xC8000u, 0xE7000u };
-        int slot = 0; for (int k = 0; k < 4; k++) if (a >= AT[k] && a < AT[k] + SMP_USR_SIZE && (ed_sm.on || ed_sm.phase) && ed_sm.k == k) slot = 1;
+        int slot = 0;
+        uint32_t len = kind == 1 ? 4096u : n;
+        for (unsigned k = 0; k < 4; k++) {
+            if (a < AT[k] || a >= AT[k]+SMP_USR_SIZE || len > AT[k]+SMP_USR_SIZE-a) continue;
+            if ((ed_sm.on || ed_sm.phase) && ed_sm.k == k) slot = 1;
+            if (disk_busy && saving && saving_snd == 3 && disk_slot == k) slot = 1;
+        }
         if (!slot && tw_sloop_writes++ < 5) printf("[%8.3f] !! TWIN: SLOOP 2.8's data written (%s at flash 0x%05X)\n", tw_s(), kind == 1 ? "an erase" : "a write", a);
     }
 }
@@ -3055,7 +3061,15 @@ static void sc_transfer(void) {
     disk_test=0;
     press(B_HOME);tapkey(white_key[15]);release(B_HOME);wait_ms(200);
     EXPECT(sticky==PG_WIFI && !menu_on,"HOME to Wi-Fi");
-    ap_on=1;ap_time=time_ticks();web_result=0;
+    trk=0;air_on=1;tw_db=-46;wait_ms(200);
+    EXPECT(ghost_note==60,"Ghost reference note");
+    tw_db=-64;wait_ms(300);
+    EXPECT(ghost_note>60 && ghost_note<=84,"Ghost pitch response");
+    tw_db=0;wait_ms(850);EXPECT(ghost_note<0,"Ghost release after signal loss");
+    float mf=S.mfilt.tgt;air_turn(2,1);tw_db=-43;wait_ms(200);tw_db=-60;wait_ms(300);
+    EXPECT(S.mfilt.tgt<0,"Ghost filter response");
+    radio_close();tw_db=0;EXPECT(S.mfilt.tgt==mf,"Ghost restores filter");
+    ap_on=1;ap_time=irq_ticks();web_result=0;
     EXPECT(phone_data(w,50,1)<0 && !disk_busy,"phone must be armed locally");
     air_turn(2,1);EXPECT(!ap_arm,"phone cannot overwrite occupied USR");
     air_turn(1,1);air_turn(2,1);

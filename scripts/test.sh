@@ -9,6 +9,11 @@ done
 work="$(mktemp -d "${TMPDIR:-/tmp}/sloop-test.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 python3 scripts/check_firmware.py
+for path in msc phone; do
+  "${CC:-cc}" -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    "source/sloop3/tests/${path}_test.c" -o "$work/$path"
+  ASAN_OPTIONS=detect_leaks=0 "$work/$path"
+done
 node tests/ui_test.js "$work"
 "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -c source/sloop3/app/edproto.c -o "$work/edproto.o"
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra tests/protocol_test.cpp "$work/edproto.o" -o "$work/protocol_test"

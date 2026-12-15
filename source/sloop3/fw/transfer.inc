@@ -63,8 +63,8 @@ static void disk_turn(int kn,int d) {
 /* TCP supplies bytes in order, and pauses until a sector write finishes. */
 int phone_data(const uint8_t *data,unsigned n,int begin) {
     disk_file *f=DF;
-    if(!ap_on || !ap_arm || Q.playing || saving || !flash_ok) return -1;
-    ap_time=time_ticks();
+    if(!ap_on || !ap_arm || Q.playing || saving || !flash_ok || smp_user_nz(disk_slot)) return -1;
+    ap_time=irq_ticks();
     if(begin) {
         if(disk_busy) return -1;
         disk_busy=1; web_result=0; web_have=disk_pos=disk_crc=0; web_n=512;
@@ -116,10 +116,10 @@ static void radio_close(void) {
     if(air_on) {ghost_release(); air_db=ghost_zero=air_on=0; s3_air(0);}
 }
 static void air_turn(int kn,int d) {
-    if(saving || disk_busy) { say_bad("WAIT FOR IMPORT"); return; }
+    if(saving || (disk_busy && !(ap_on && kn==0 && d<0))) { say_bad("WAIT FOR IMPORT"); return; }
     if(kn==0 && d<0) { radio_close();return; }
     if(ap_on) {
-        ap_time=time_ticks();
+        ap_time=irq_ticks();
         if(kn==1) {
             int k=(int)disk_slot+d; disk_slot=k<0?0:k>=SMP_NUSR?SMP_NUSR-1:k;
             ap_arm=web_result=0;
@@ -144,7 +144,7 @@ static void air_turn(int kn,int d) {
     radio_close(); sbuf_used();
     if(kn==0) {
         if(Q.playing) { say_bad("STOP PLAYBACK");return; }
-        ap_time=time_ticks(); web_result=0;
+        ap_time=irq_ticks(); web_result=0;
         ap_on=ap_start(sbuf+4800,ap_key);
         if(!ap_on) say_bad("NO RADIO");
     } else {
@@ -153,7 +153,7 @@ static void air_turn(int kn,int d) {
         if(!air_on) say_bad("NO RADIO");
     }
 }
-#ifndef HOST
+#if !defined(HOST) || defined(FLOOP_TWIN)
 static void ghost_poll(void) {
     static uint32_t last;
     if(!air_on) return;
