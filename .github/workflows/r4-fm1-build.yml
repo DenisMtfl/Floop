@@ -75,6 +75,7 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[-A-Za-z0-9.]*$ ]]
           cp source/sloop3/build/fw/installer-fm1.html r4-candidate/"Floop-$version-installer.html"
           cp source/sloop3/build/fw/fw.area r4-candidate/"Floop-$version.area"
+          cp source/sloop3/build/fw/editor-sloop3.html r4-candidate/"Floop-$version-editor.html"
           cp source/sloop3/build/fw/stack.txt r4-candidate/
           cp "$RUNNER_TEMP/fm1-r4-build.log" "$RUNNER_TEMP/fm1-r41-regression.log" "$RUNNER_TEMP/fm1-r41-usb-loss.log" "$RUNNER_TEMP/fm1-r41-host-tests.log" "$RUNNER_TEMP/fm1-text-fit.log" r4-candidate/
           python3 - <<'PY'
@@ -102,7 +103,7 @@ jobs:
           PY
           git rev-parse HEAD > r4-candidate/SOURCE-COMMIT.txt
           printf '%s\n' 'EXPERIMENTAL: no physical FM-1 validation; back up before flashing. See docs/USB_BT_COEXISTENCE.md.' > r4-candidate/WARNING.txt
-          (cd r4-candidate && sha256sum *.html *.area > SHA256SUMS.txt)
+          (cd r4-candidate && sha256sum *-installer.html *.area > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Floop-FM1-R4.1

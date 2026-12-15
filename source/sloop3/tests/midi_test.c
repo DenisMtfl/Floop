@@ -43,6 +43,7 @@ int main(void)
     /* channels */
     midi_cfg c; midi_cfg_default(&c);
     CHECK(midi_track_of(&c, 0, 2, 5) == 0 && midi_track_of(&c, 3, 2, 5) == 4 && midi_track_of(&c, 4, 2, 5) == MIDI_DRUM_TRACK, "channels 1, 4, 5: the synths shown 1 and 4, the drums shown 5th");
+    CHECK(midi_track_of(&c, 5, 0, 6) == 5 && midi_track_of(&c, 10, 0, 6) == 5 && midi_ch_of_track(5) == 10, "Drum B input 6/11 and output 11");
     CHECK(midi_track_of(&c, 9, 0, 5) == MIDI_DRUM_TRACK, "channel 10: the drums");
     CHECK(midi_track_of(&c, 12, 2, 5) == 2, "channel 13: the track selected");
     c.in = MIDI_IN_SEL; CHECK(midi_track_of(&c, 0, 4, 5) == 4 && midi_track_of(&c, 9, 4, 5) == 4, "SEL: all to the track selected");

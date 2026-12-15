@@ -172,7 +172,7 @@ let yTry = 0;
 function yChanged() { clearTimeout(yTry); yTry = setTimeout(() => ask(14, [5, Y.kit, ...yKit(Y.kit)]).catch(fail), 80); }
 function yGet(p, f) { const b = yKit(Y.kit)[4 + 22 * p + f]; return f === 17 ? (b << 24) >> 24 : f === 21 ? b - 128 : f === 1 ? b & 15 : b; }
 function ySet(p, f, v) { const a = yKit(Y.kit), i = 4 + 22 * p + f; a[i] = f === 17 ? v & 255 : f === 21 ? (v + 128) & 255 : f === 1 ? (a[i] & 0x10) | (v & 15) : v & 255; yChanged(); }
-const yPlay = p => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 300); };
+const yPlay = p => { const kit = activeKit(); noteOut(kit, p, 110, 1); setTimeout(() => noteOut(kit, p, 0, 0), 300); };
 function drawSyn() {
   const P = $('tab_drumsynth'); P.innerHTML = '';
   const c = card(P, L('syn'), '', L('yhelp'), 'wide');

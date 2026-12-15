@@ -209,6 +209,9 @@ static void project_tests(void)
     /* each pattern's own sound: track 1's pattern 3 another cutoff and engine, the drums' pattern 6 a tune */
     for (int t = 0; t < SEQ_NTRK; t++) ps_fill(&PS1, t, 0, &S1.trk[t].patch, S1.trk[t].patch.p, 5);
     PS1.s[0][2].p[6] = 200; PS1.s[0][2].engine = ENG_FM; PS1.s[0][2].preset = -9; PS1.d[5].dtune[3] = -7; PS1.d[5].dmute = 0x0102;
+    PS1.d[SEQ_NPAT + 5].dtune[3] = 4;
+    PS1.d[SEQ_NPAT + 5].dmute = 0x0400;
+    Q1.song[1].pat[5] = 7;
     X1.ps = &PS1; X2.ps = &PS2;
     int n = project_save(&Q1, &S1, &X1, buf, sizeof buf);
     printf("  %d bytes\n", n);
@@ -216,11 +219,25 @@ static void project_tests(void)
     CHECK(project_load(&Q2, &S2, &X2, buf, (uint32_t)n) == 0, "load failed");
     CHECK(fabsf(S2.trk[0].level.tgt - S1.trk[0].level.tgt) < 1e-6f, "the drums' level not kept (%f)", S2.trk[0].level.tgt);
     /* (3.4.0) a project from before (17): the kits 3 x louder since, its drums' level a third (as it sounded) */
-    { static uint8_t old[sizeof buf]; memcpy(old, buf, (size_t)n); old[4] = 16;
-      sm_set(&S1.trk[0].level, 0.9f); int m = project_save(&Q1, &S1, &X1, old, sizeof old); old[4] = 16;
-      CHECK(m > 0 && project_load(&Q2, &S2, &X2, old, (uint32_t)m) == 0 && fabsf(S2.trk[0].level.tgt - 0.3f) < 1e-5f && fabsf(S2.trk[1].level.tgt - 0.05f) < 1e-5f,
-            "a project of 16: the drums %f (0.3), a synth %f (0.05)", S2.trk[0].level.tgt, S2.trk[1].level.tgt);
-      sm_set(&S1.trk[0].level, 0.0f); }
+    {
+        static uint8_t old[sizeof buf];
+        static seq_t legacy;
+        seq_init(&legacy, 44100, 120.0f, 0);
+        sm_set(&S1.trk[0].level, 0.9f);
+        int m = project_save(&legacy, &S1, 0, old, sizeof old);
+        /* Empty banks: remove the sixth mask and trailing snapshot flag. */
+        int tail = PRJ_HOME + 2 * 8 + 8 + 4 + 5;
+        memmove(old + m - 3 - tail, old + m - 1 - tail, tail);
+        m -= 3;
+        old[4] = 16;
+        CHECK(project_load(&Q2, &S2, &X2, old, (uint32_t)m) == 0 &&
+              fabsf(S2.trk[0].level.tgt - 0.3f) < 1e-5f && fabsf(S2.trk[1].level.tgt - 0.05f) < 1e-5f,
+              "legacy drum level migration");
+        old[4] = 17;
+        CHECK(project_load(&Q2, &S2, &X2, old, (uint32_t)m) == 0 &&
+              S2.trk[5].patch.engine == ENG_DRUM && !Q2.t[5].pat[0].n, "legacy kit B initialization");
+        sm_set(&S1.trk[0].level, 0.0f);
+    }
     CHECK(project_load(&Q2, &S2, &X2, buf, (uint32_t)n) == 0, "load failed");
     CHECK(Q2.bpm == 133.0f && Q2.t[2].mute == 1 && Q2.t[4].quant == 70 && Q2.t[4].cur == 6 && Q2.t[3].pat[0].steps == 96, "settings lost");
     int same = 1;
@@ -243,6 +260,8 @@ static void project_tests(void)
     CHECK(X2.tex[0] == 3 && X2.tex[6] == 9, "TEXTURE differs"); CHECK(X2.fxv[0] == 5 && X2.fxv[3] == 35, "COLR MIX DAMP CRT differ");
     CHECK(X2.midi[0] == 0 && X2.midi[1] == 1 && X2.midi[4] == 1 && X2.midi[7] == 0xFF, "the MIDI settings differ");
     CHECK(X2.ps_mask[0] == (1u << 2) && X2.ps_mask[PS_DRUM] == (1u << 5) && X2.ps_mask[1] == 0, "the patterns' own sounds: which (%x %x)", X2.ps_mask[0], X2.ps_mask[PS_DRUM]);
+    CHECK(PS2.d[SEQ_NPAT + 5].dtune[3] == 4 && PS2.d[SEQ_NPAT + 5].dmute == 0x0400 &&
+          Q2.song[1].pat[5] == 7, "second kit and song lane did not survive reload");
     CHECK(PS2.s[0][2].p[6] == 200 && PS2.s[0][2].engine == ENG_FM && PS2.s[0][2].preset == -9 && PS2.d[5].dtune[3] == -7 && PS2.d[5].dmute == 0x0102, "the patterns' own sounds differ");
     {   /* a pattern's sound taken from the live patch and given back: the same values (to a byte), its engine */
         gb_patch lp = S1.trk[1].patch; float own[GB_NPARAM]; for (int i = 0; i < GB_NPARAM; i++) own[i] = 0.37f + 0.01f * (float)i;

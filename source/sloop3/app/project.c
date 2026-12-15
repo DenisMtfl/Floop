@@ -3,7 +3,8 @@
 #include "project.h"
 
 #define PMAGIC 0x4A504247u                      /* "GBPJ" */
-#define PVERSION 17u                              /* 2: conditions, ratchets, locks, the song; 3: the effects, the
+/* Version 18 stores six pattern banks and a second independent drum kit. */
+#define PVERSION 18u                              /* 2: conditions, ratchets, locks, the song; 3: the effects, the
                                                    * presets; 4: the swing; 5: 24 sound parameters (the LFO); 6: the
                                                    * master (DUST, DUCK, the DJ filter, the punch-ins' fade) and each
                                                    * track's filter; 7: each track's DIV and GATE, its chorus
@@ -104,6 +105,62 @@ static uint32_t gdecode(uint32_t c)
     uint32_t v = c >> 2;
     return (c & 3u) == 0u ? v * SEQ_TPS : (c & 3u) == 1u ? v * SEQ_TPS - 2u : v;
 }
+/* Mode 2 bounds dense projects without reducing their event capacity.
+ * Five bytes hold length, condition, note, velocity and repeat count.
+ * Store the three flags and Rice-coded tick deltas (k=6) in a
+ * separate bit stream. At 128 events over 12288 ticks this costs at
+ * most 824 bytes per pattern, including the final partial byte. */
+static void dense_write(wr *w, const seq_pat *p)
+{
+    uint32_t prev = 0, bits = 0, used = 0;
+    for (int i = 0; i < p->n; i++) {
+        const seq_ev *e = &p->ev[i];
+        w16(w, e->len);
+        w8(w, e->cond);
+        w16(w, e->note | (uint32_t)e->vel << 7 | ((SEQ_RAT(e->ratchet) - 1u) & 3u) << 14);
+        if ((i & 31) == 31) PY();
+    }
+    for (int i = 0; i < p->n; i++) {
+        const seq_ev *e = &p->ev[i];
+        uint32_t delta = (uint16_t)(e->tick - prev);
+        prev = e->tick;
+        bits |= (((e->ratchet >> 4) & 7u) | ((delta & 63u) << 3)) << used;
+        used += 9 + (delta >> 6);
+        while (used >= 8) { w8(w, bits); bits >>= 8; used -= 8; }
+        bits |= 1u << used++;
+        if ((i & 31) == 31) PY();
+    }
+    if (used) w8(w, bits);
+}
+static int dense_read(rd *r, seq_pat *p, uint32_t n)
+{
+    /* The fixed fields precede the bit stream on disk. */
+    for (uint32_t i = 0; i < n; i++) {
+        uint16_t len = r16(r);
+        uint8_t cond = (uint8_t)r8(r);
+        uint32_t data = r16(r);
+        if (p) p->ev[i] = (seq_ev){ 0, len, data & 127u, (data >> 7) & 127u, cond, 1u + (data >> 14) };
+        if ((i & 31) == 31) PY();
+    }
+    uint32_t tick = 0, bits = 0, used = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        while (used < 9) { bits |= r8(r) << used; used += 8; }
+        uint8_t flags = (uint8_t)((bits & 7u) << 4);
+        tick += (bits >> 3) & 63u;
+        bits >>= 9; used -= 9;
+        for (;;) {
+            if (!used) { bits = r8(r); used = 8; }
+            if (r->bad || tick > 65535u) return -1;
+            uint32_t stop = bits & 1u;
+            bits >>= 1; used--;
+            if (stop) break;
+            tick += 64;
+        }
+        if (p) { p->ev[i].tick = (uint16_t)tick; p->ev[i].ratchet |= flags; }
+        if ((i & 31) == 31) PY();
+    }
+    return r->bad || bits ? -1 : 0;
+}
 static void ev_pack(wr *w, const seq_pat *p)
 {
     uint32_t pt = 0, pv = 100, pl = SEQ_TPS - 2u, pn = 60;
@@ -169,7 +226,10 @@ static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_e
         w8(&w, (uint32_t)t); w8(&w, (uint32_t)i); w16(&w, p->steps); w16(&w, p->n); w8(&w, p->nlock);
         wr cnt = { 0, 0, 0, 0, 0, 0, 0, 0 };               /* 15: packed, counted first; kept as they are when not smaller */
         ev_pack(&cnt, p);
-        if (cnt.n < 8u * p->n) { w8(&w, 1u); w16(&w, cnt.n); ev_pack(&w, p); }
+        wr dense = { 0 };
+        if (cnt.n > 6u * p->n) dense_write(&dense, p);
+        if (dense.n && dense.n < cnt.n && dense.n < 8u * p->n) { w8(&w, 2u); w16(&w, dense.n); dense_write(&w, p); }
+        else if (cnt.n < 8u * p->n) { w8(&w, 1u); w16(&w, cnt.n); ev_pack(&w, p); }
         else {
             w8(&w, 0u); w16(&w, 8u * p->n);
             for (int e = 0; e < p->n; e++) {
@@ -236,8 +296,8 @@ static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_e
         int diff = k && (k->n != c->n || k->steps != c->steps || k->nlock != c->nlock ||
                          memcmp(k->ev, c->ev, sizeof k->ev[0] * k->n) || memcmp(k->lk, c->lk, sizeof k->lk[0] * k->nlock));
         uint32_t fl = (x && x->ps ? 1u : 0u) | (diff ? 2u : 0u), need = 1u, rest = 0;
-        if (fl & 1u) need += PS_BYTES + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
-        for (int u = t + 1; u < SEQ_NTRK; u++) rest += 1u + (x && x->ps ? PS_BYTES + (u == PS_DRUM ? PS_DRUM_BYTES : 0u) : 0u);
+        if (fl & 1u) need += PS_BYTES + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
+        for (int u = t + 1; u < SEQ_NTRK; u++) rest += 1u + (x && x->ps ? PS_BYTES + (ps_is_drum(u) ? PS_DRUM_BYTES : 0u) : 0u);
         if (diff && w.n + need + 5u + 8u * k->n + 3u * k->nlock + rest > STORE_PMAX) fl &= ~2u;   /* (the largest project: it must fit
                                                          its place; the pattern as it is counts as saved then) */
         w8(&w, fl); PY();
@@ -275,6 +335,7 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     uint32_t len = r.len;
     uint32_t ver;
     if (r32(&r) != PMAGIC || (ver = r8(&r)) < 1u || ver > PVERSION) return -1;
+    const int banks = ver >= 18 ? SEQ_NTRK : 5;
     const uint32_t evb = ver >= 2 ? 8u : 6u;
     /* read it all into place only once it has checked out: first a dry run over the bytes */
     rd chk = r;
@@ -287,8 +348,8 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         if (t >= PRJ_NTRK || i >= PRJ_NPAT || steps < 1 || steps > SEQ_MAXSTEPS || n > SEQ_PATEV || nl > SEQ_LOCKS) return -1;
         if (ver >= 15) {
             uint32_t md = r8(&chk), nb = r16(&chk);
-            if (md > 1u || (md == 0u && nb != 8u * n) || chk.bad || chk.n + nb > len) return -1;
-            if (md == 1u) { PY(); rd sub = sub_of(&chk, nb); if (ev_unpack(&sub, 0, n) || sub.n != nb) return -1; }
+            if (md > (ver >= 18 ? 2u : 1u) || (md == 0u && nb != 8u * n) || chk.bad || chk.n + nb > len) return -1;
+            if (md) { PY(); rd sub = sub_of(&chk, nb); if ((md == 2 ? dense_read(&sub, 0, n) : ev_unpack(&sub, 0, n)) || sub.n != nb) return -1; }
             chk.n += nb + nl * 3u;
         }
         else chk.n += n * evb + nl * 3u;
@@ -306,15 +367,15 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     if (ver >= 8) chk.n += 34u * PRJ_NTRK;
     if (ver >= 9) chk.n += 2u * PRJ_NTRK;
     if (ver >= 10) chk.n += 8u;
-    if (ver >= 11) for (int t = 0; t < SEQ_NTRK && !chk.bad; t++) {
+    if (ver >= 11) for (int t = 0; t < banks && !chk.bad; t++) {
         uint32_t m = r16(&chk);
-        for (int i = 0; i < 16; i++) if ((m >> i) & 1u) chk.n += (ver >= 13 ? PS_BYTES : ver >= 12 ? PS_BYTES12 : 31u) + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
+        for (int i = 0; i < 16; i++) if ((m >> i) & 1u) chk.n += (ver >= 13 ? PS_BYTES : ver >= 12 ? PS_BYTES12 : 31u) + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
     }
     if (ver >= 13) chk.n += PRJ_HOME + 2u * PRJ_NTRK + 8u;
     if (ver >= 14) chk.n += 4u;
-    if (ver >= 16) for (int t = 0; t < SEQ_NTRK && !chk.bad; t++) {
+    if (ver >= 16) for (int t = 0; t < banks && !chk.bad; t++) {
         uint32_t fl = r8(&chk);
-        if (fl & 1u) chk.n += PS_BYTES + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
+        if (fl & 1u) chk.n += PS_BYTES + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
         if (fl & 2u) {
             uint32_t steps = r16(&chk), n = r16(&chk), nl = r8(&chk);
             if (steps < 1 || steps > SEQ_MAXSTEPS || n > SEQ_PATEV || nl > SEQ_LOCKS) return -1;
@@ -360,9 +421,9 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
         PY();
         p->steps = (uint16_t)r16(&r); p->n = (uint16_t)r16(&r); p->nlock = (uint8_t)(ver >= 2 ? r8(&r) : 0u);
         uint32_t md = ver >= 15 ? r8(&r) : 0u, nb = ver >= 15 ? r16(&r) : 0u;
-        if (md == 1u) {                               /* 15: packed (their bytes: nb, checked above) */
+        if (md) {
             rd sub = sub_of(&r, nb);
-            if (ev_unpack(&sub, p, p->n) || sub.n != nb) { p->n = 0; p->nlock = 0; return -1; }
+            if ((md == 2 ? dense_read(&sub, p, p->n) : ev_unpack(&sub, p, p->n)) || sub.n != nb) { p->n = 0; p->nlock = 0; return -1; }
             r.n += nb;
         } else for (int e = 0; e < p->n; e++) {
             p->ev[e].tick = (uint16_t)r16(&r); p->ev[e].len = (uint16_t)r16(&r);
@@ -447,10 +508,10 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     /* the patterns' own sounds kept apart (11): read into x->ps, ps_mask says which (the others: the track's, the
      * firmware fills them once it has the track's sound whole: its gain, its preset) */
     if (x) memset(x->ps_mask, 0, sizeof x->ps_mask);
-    if (ver >= 11) for (int t = 0; t < SEQ_NTRK; t++) {
+    if (ver >= 11) for (int t = 0; t < banks; t++) {
         uint32_t m = r16(&r);
         for (int i = 0; i < 16; i++) if ((m >> i) & 1u) {
-            uint32_t n = (ver >= 13 ? PS_BYTES : ver >= 12 ? PS_BYTES12 : 31u) + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
+            uint32_t n = (ver >= 13 ? PS_BYTES : ver >= 12 ? PS_BYTES12 : 31u) + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
             PY();
             if (ver >= 12 && x && x->ps && i < SEQ_NPAT && r.n + n <= r.len) {
                 uint8_t b[PS_BYTES + PS_DRUM_BYTES]; rd sb = sub_of(&r, n);
@@ -466,11 +527,11 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     for (int i = 0; i < 8; i++) { uint32_t v = ver >= 13 ? r8(&r) : 0xFFu; if (x) x->tex[i] = (uint8_t)v; }
     for (int i = 0; i < 4; i++) { uint32_t v = ver >= 14 ? r8(&r) : 0xFFu; if (x) x->fxv[i] = (uint8_t)v; }
     if (x) { memset(x->keep_got, 0, sizeof x->keep_got); memset(x->pscur_got, 0, sizeof x->pscur_got); }
-    if (ver >= 16) for (int t = 0; t < SEQ_NTRK; t++) {   /* 16: the current patterns and their sounds as last saved */
+    if (ver >= 16) for (int t = 0; t < banks; t++) {   /* 16: the current patterns and their sounds as last saved */
         uint32_t fl = r8(&r), cur = q->t[t].cur;
         PY();
         if (fl & 1u) {
-            uint32_t n = PS_BYTES + (t == PS_DRUM ? PS_DRUM_BYTES : 0u);
+            uint32_t n = PS_BYTES + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
             if (x && x->ps && r.n + n <= r.len) {
                 uint8_t b[PS_BYTES + PS_DRUM_BYTES]; rd sb = sub_of(&r, n);
                 for (uint32_t k = 0; k < n; k++) b[k] = (uint8_t)r8(&sb);
@@ -499,6 +560,15 @@ static int load_body(seq_t *q, gb_sound *s, project_extra *x, rd r, int check_on
     if (ver < 12 && x) for (int t = 0; t < SEQ_NTRK; t++) x->preset[t] = 0xFF;   /* (another list of sounds) */
     if (ver < 13 && x) for (int t = 0; t < SEQ_NTRK; t++)   /* (the 7 bits of format 3, 0x80 edited) */
         x->preset16[t] = (uint16_t)(x->preset[t] == 0xFF ? 0xFFFFu : (x->preset[t] & 0x7Fu) | (x->preset[t] & 0x80u ? 0x8000u : 0u));
+    if (ver < 18) {
+        /* Older projects contain a spare engine slot, not a playable sixth part. */
+        gb_track *kit = &s->trk[PS_DRUM2];
+        gb_patch_default(&kit->patch, ENG_DRUM);
+        sm_set(&kit->level, 0.45f);
+        sm_set(&kit->pan, 0.5f);
+        q->t[PS_DRUM2].quant = 100;
+        if (x) x->preset16[PS_DRUM2] = 0xFFFFu;
+    }
     if (q->hist) q->hist->n_undo = q->hist->n_redo = 0;
     return 0;
 }

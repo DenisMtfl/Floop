@@ -1288,8 +1288,8 @@ static void sc_editor2(void)
     EXPECT(rn == 11 + 24 + 1 + 6 && rep[35] == 2 && rep[36 + 3] == 8 && rep[36 + 4] == SEQ_LK_LEVEL, "PATTERN wide: the locks (%u)", rn);
     /* the song */
     raw[0] = 0; raw[1] = 2; raw[2] = 8; raw[3] = 0;
-    uint8_t *e = raw + 4; memset(e, 0, 16); e[0] = 0; e[3] = 0; e[4] = 1; e[8] = 4; e[11] = 2; e[12] = 3;
-    EXPECT(tw_ed(ED_SONG, raw, 4 + 16, rep, &rn, 2000) == ED_SONG && rep[1] == 2 && Q.song_len == 8 && Q.song[1].bar == 4 && Q.song[1].pat[1] == 3, "SONG");
+    uint8_t *e = raw + 4; memset(e, 0, 18); e[4] = 1; e[9] = 4; e[12] = 2; e[13] = 3; e[17] = 7;
+    EXPECT(tw_ed(ED_SONG, raw, 4 + 18, rep, &rn, 2000) == ED_SONG && rep[1] == 2 && Q.song_len == 8 && Q.song[1].bar == 4 && Q.song[1].pat[1] == 3 && Q.song[1].pat[5] == 7, "SONG");
     /* the settings */
     raw[0] = HS_ACCEL; raw[1] = 0; EXPECT(tw_ed(ED_HOME, raw, 2, rep, &rn, 2000) == ED_HOME && hs[HS_ACCEL] == 0 && rep[HS_ACCEL] == 0, "HOME");
     raw[0] = 41; raw[1] = 4; tw_ed(ED_HOME, raw, 2, rep, &rn, 2000); EXPECT(dly_div == 4, "HOME: the delay's division");
@@ -3012,6 +3012,22 @@ static void sc_text_fit(void)
     boot_wait();
     wait_ms(3000);
     unsigned n = 0, errors = 0;
+    sticky = PG_TRACKS;
+    vis_on = 0;
+    trk = 0;
+    for (int i = 0; i < NTRK; i++) {
+        if (i) turn(ENC_ALGORITHM, 1);
+        wait_ms(200);
+        EXPECT(V.ntrk == 6 && V.trk == i && is_drum(trk) == (i >= 4), "track order at %d", i + 1);
+        gfx_target(screen, 0, 0, GFX_W, GFX_H);
+        gfx_audit_begin("six tracks");
+        ui_draw(&V);
+        errors += gfx_audit_end(); n++;
+    }
+    EXPECT(trk == PS_DRUM2 && preset_of[PS_DRUM] != preset_of[PS_DRUM2], "expected two distinct kits");
+    seq_step_toggle(&Q, PS_DRUM2, 0, 0, 100);
+    check_project_roundtrip("second drum track");
+    trk = 0;
     /* The actual fill_view() output, for every page and every factory engine,
        including the end points of normalized synth parameter values. */
     int seen[ENG_N] = {0};

@@ -1,6 +1,6 @@
 # RemoteFM1 (iPhone and iPad)
 
-The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.4.11-BT-USB-R4.1-exp` and display name **Floop**.
+The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.5.0-BT-USB-R4.1-exp` and display name **Floop**.
 
 1. Open [Floop Releases](https://github.com/DenisMtfl/Floop/releases) and select the newest version.
 2. Download the `sloop_studio_link-<version>.rfm1` file directly, or extract it from the RemoteFM1 ZIP in the iOS Files app.
@@ -12,7 +12,9 @@ The current UI uses compact Inter Medium glyphs (15, 20 and 28 px source sizes) 
 
 Version 3.4.7 also fits long control values to the available screen regions, wraps longer Bluetooth and USB status values, and includes all supported glyphs in every font size. The screen renderer is audited on the PC for glyph clipping and text overlap.
 
-Version 3.4.11 uses a single column of control cards instead of duplicate parameter readouts, with page titles at the top, knob identifiers, read-only connection status and full-width values. Bluetooth and USB show connection status first. Long names wrap onto two lines, and the USB host switch shows which way to turn K4. The graph pages keep their graphs and compact controls.
+Version 3.5.0 adds four synth tracks and two independent drum kits. Turn ALGORITHM to select tracks 1–6. See the [track and MIDI guide](../README.md#six-tracks-on-fm-1-and-remotefm1) before saving older projects.
+
+The display uses a single column of control cards instead of duplicate parameter readouts, with page titles at the top, knob identifiers, read-only connection status and full-width values. Bluetooth and USB show connection status first. Long names wrap onto two lines, and the USB host switch shows which way to turn K4. The graph pages keep their graphs and compact controls.
 
 ## Build and validation
 

@@ -24,8 +24,8 @@ words({
   songRead: 'LIRE', songSend: 'ENVOYER', songLen: 'LONGUEUR (mesures)', addLine: '+ ligne', bar: 'mesure', songSent: 'Song envoyée : ', lines: ' lignes'
 });
 const R = { t: 0, pt: 255, follow: true, P: null, lo: 48, rows: 30, sel: new Set(), grid: 96, len: 96, vel: 100, lockP: 48, drag: null, hist: [], fut: [], clip: null, d: null };
-const RH = () => R.t === DRUM_T ? 22 : 15, VH = 64, KH = 64, X0 = 58;
-const drumT = () => R.t === DRUM_T;
+const RH = () => isKitTrack(R.t) ? 22 : 15, VH = 64, KH = 64, X0 = 58;
+const drumT = () => isKitTrack(R.t);
 async function rollLoad() {
   if (!info) return;
   try {
@@ -257,10 +257,10 @@ async function midiFile(pat) {
     const tracks = []; let bpm = 120;
     for (const t of SHOWN) {
       const P = await patRead(t, pat); bpm = P.bpm || bpm;
-      const ch = t === DRUM_T ? 9 : SHOWN.indexOf(t), ev = [], end = P.steps * 96;
-      for (const n of P.notes) { const k = t === DRUM_T ? GM_PAD[n.note & 15] : n.note, off = Math.min(end, n.at + Math.max(1, t === DRUM_T ? 48 : n.len)); ev.push([n.at, 1, [0x90 | ch, k, clamp(n.vel, 1, 127)]], [off, 0, [0x80 | ch, k, 0]]); }
+      const ch = trackChannel(t), ev = [], end = P.steps * 96;
+      for (const n of P.notes) { const k = isKitTrack(t) ? GM_PAD[n.note & 15] : n.note, off = Math.min(end, n.at + Math.max(1, isKitTrack(t) ? 48 : n.len)); ev.push([n.at, 1, [0x90 | ch, k, clamp(n.vel, 1, 127)]], [off, 0, [0x80 | ch, k, 0]]); }
       ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      const nm = t === DRUM_T ? 'DRUMS' : 'TRACK ' + (SHOWN.indexOf(t) + 1), d = [0, 0xFF, 0x03, ...vlq(nm.length), ...[...nm].map(c => c.charCodeAt(0))];
+      const nm = isKitTrack(t) ? trkName(t) : 'TRACK ' + (SHOWN.indexOf(t) + 1), d = [0, 0xFF, 0x03, ...vlq(nm.length), ...[...nm].map(c => c.charCodeAt(0))];
       let at = 0; for (const [tk, , m] of ev) { d.push(...vlq(tk - at), ...m); at = tk; }
       d.push(...vlq(Math.max(0, end - at)), 0xFF, 0x2F, 0); tracks.push(d);
     }
@@ -315,15 +315,15 @@ const SONG = { n: 0, len: 0, play: 0, rec: 0, e: [] };
 async function songRead() {
   try { let first = 0; SONG.e = [];
     do { const b = await ask(ED.SONG, [first]); SONG.n = b[1]; SONG.len = u16(b, 2); SONG.play = b[4]; SONG.rec = b[5]; const cnt = b[6];
-      for (let i = 0; i < cnt; i++) { const o = 7 + 8 * i; SONG.e.push({ bar: u16(b, o), mute: b[o + 2], pat: [b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7]] }); }
+      for (let i = 0; i < cnt; i++) { const o = 7 + 9 * i; SONG.e.push({ bar: u16(b, o), mute: b[o + 2], pat: [b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7], b[o + 8]] }); }
       first += cnt; if (!cnt) break; } while (first < SONG.n);
     drawSongTable();
   } catch (e) { fail(e); }
 }
 async function songSend() {
   try { SONG.e.sort((a, b) => a.bar - b.bar); const n = SONG.e.length; let first = 0;
-    do { const part = SONG.e.slice(first, first + 60), raw = [first, n, SONG.len & 255, SONG.len >> 8];
-      for (const e of part) raw.push(e.bar & 255, e.bar >> 8, e.mute, ...e.pat); await ask(ED.SONG, raw); first += 60; } while (first < n);
+    do { const part = SONG.e.slice(first, first + 54), raw = [first, n, SONG.len & 255, SONG.len >> 8];
+      for (const e of part) raw.push(e.bar & 255, e.bar >> 8, e.mute, ...e.pat); await ask(ED.SONG, raw); first += 54; } while (first < n);
     log(L('songSent') + n + L('lines'), 'ok'); songRead();
   } catch (e) { fail(e); }
 }
@@ -333,7 +333,7 @@ function drawSong() {
   const r = el('div', 'tools'); SONG.lenIn = el('input', 'num'); SONG.lenIn.type = 'number'; SONG.lenIn.min = 0; SONG.lenIn.max = 9999; SONG.lenIn.onchange = () => SONG.len = clamp(+SONG.lenIn.value | 0, 0, 65535);
   SONG.bPlay = button(L('songMode'), () => layerKey(BTN.SAVE, WHITE_KEY[12]).then(songRead).catch(fail)); SONG.bRec = button(L('songRec'), () => layerKey(BTN.SAVE, WHITE_KEY[13]).then(songRead).catch(fail), 'red');
   r.append(button(L('songRead'), songRead), button(L('songSend'), songSend, 'pri'), el('span', 'dim', L('songLen')), SONG.lenIn,
-    button(L('addLine'), () => { const l = SONG.e[SONG.e.length - 1]; SONG.e.push(l ? { bar: l.bar + 4, mute: l.mute, pat: l.pat.slice() } : { bar: 0, mute: 0, pat: [0, 0, 0, 0, 0] }); SONG.len = Math.max(SONG.len, SONG.e[SONG.e.length - 1].bar + 4); drawSongTable(); }), SONG.bPlay, SONG.bRec);
+    button(L('addLine'), () => { const l = SONG.e[SONG.e.length - 1]; SONG.e.push(l ? { bar: l.bar + 4, mute: l.mute, pat: l.pat.slice() } : { bar: 0, mute: 0, pat: Array(NTRK).fill(0) }); SONG.len = Math.max(SONG.len, SONG.e[SONG.e.length - 1].bar + 4); drawSongTable(); }), SONG.bPlay, SONG.bRec);
   c.appendChild(r); SONG.tb = el('table', 'tb'); c.appendChild(SONG.tb); drawSongTable();
 }
 function drawSongTable() {

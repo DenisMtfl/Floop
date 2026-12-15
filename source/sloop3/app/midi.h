@@ -4,11 +4,10 @@
  * or the sequencer: fw/main.c does, with these answers. The PC tests run all of it (tests/midi_test.c).
  *
  * What SLOOP 3 does with MIDI (as SLOOP 2.8's players know it, from its README):
- *   IN   PISTES: channel 1-5 the track of that number, 10 the drums, the others the track selected;
+ *   IN   PISTES: channel 1-6 the track of that number, 10/11 the two kits, the others the track selected;
  *        SEL: every channel the track selected; OFF
  *   SYNC INT: our own tempo; EXT: the clock in (24 a beat, USB or TRS), START / CONTINUE / STOP
- *   OUT  OFF; KEYS: what the keys play; SEQ: the sequencer, the arpeggiator and the rolls too. Track 1-5 on
- *        channel 1-5, the drums on 10
+ *   OUT  OFF; KEYS: what the keys play; SEQ: the sequencer, the arpeggiator and the rolls too. Synths on 1-4, drums on 10/11
  *   CLK  the clock out on USB, with START / STOP (only while SYNC is INT: no loop through a computer)
  *   BATT the drums' notes: GM (36 kick, 38 snare, 42 hat ...) or PADS (36 to 51: the 16 sounds in order) */
 #pragma once
@@ -52,7 +51,7 @@ int midi_is_soft_key(const midi_parser *p);
 
 /* ---- the channels */
 int midi_track_of(const midi_cfg *c, int ch, int sel, int ntrk);   /* ch 0..15: the track, -1 none */
-int midi_ch_of_track(int t);                    /* 0..15: track 1-5 on 1-5, the drums (track 4) on 10 */
+int midi_ch_of_track(int t);                    /* 0..15: synths 1-4, drums 10/11 */
 #define MIDI_DRUM_TRACK 3
 int midi_drum_in(int note, int map);            /* a note: the drum sound 0..15, -1 none */
 int midi_drum_out(int pad, int map);            /* a drum sound: its note */

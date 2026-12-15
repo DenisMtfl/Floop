@@ -68,7 +68,7 @@ function mkStrip(t, full) {
   const dly = knob({ label: 'DLY', id: id + '.dly', color: TCOL[t], onChange: v => send(3, v) });
   const rev = knob({ label: 'REV', id: id + '.rev', color: TCOL[t], onChange: v => send(4, v) });
   const k1 = el('div', 'knobs'); k1.append(pan, flt); const k2 = el('div', 'knobs'); k2.append(cho, dly, rev);
-  let drv = null; if (full && t !== DRUM_T) { drv = knob({ label: 'DRIVE', id: id + '.drive', color: TCOL[t], onChange: v => send(8, v) }); k1.appendChild(drv); }
+  let drv = null; if (full && !isKitTrack(t)) { drv = knob({ label: 'DRIVE', id: id + '.drive', color: TCOL[t], onChange: v => send(8, v) }); k1.appendChild(drv); }
   const m = button('M', () => act(4, t, 6, LV && LV.t[t].mute ? 0 : 1), 'sm red', 'mute', id + '.mute');
   const so = button('S', () => act(4, t, 7, LV && LV.t[t].solo ? 0 : 1), 'sm grn', 'solo', id + '.solo');
   const ms = el('div', 'row'); ms.append(m, so);
@@ -198,9 +198,10 @@ function drawLive() {
     const d = el('div', 'pad', n); d.style.setProperty('--c', TCOL[DRUM_T]); let roll = 0;
     const dn = vel => {
       d.classList.add('cur');
-      if (LIVE.padMode === 2) { padErase(p); return; }
-      noteOut(DRUM_T, p, vel, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 80);
-      if (LIVE.padMode === 1) { const every = () => 60000 / ((LV ? LV.bpm : 120) * LIVE.rollRate); const go = () => { noteOut(DRUM_T, p, vel, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 40); roll = setTimeout(go, every()); }; roll = setTimeout(go, every()); }
+      const kit = activeKit();
+      if (LIVE.padMode === 2) { padErase(p, kit); return; }
+      noteOut(kit, p, vel, 1); setTimeout(() => noteOut(kit, p, 0, 0), 80);
+      if (LIVE.padMode === 1) { const every = () => 60000 / ((LV ? LV.bpm : 120) * LIVE.rollRate); const go = () => { noteOut(kit, p, vel, 1); setTimeout(() => noteOut(kit, p, 0, 0), 40); roll = setTimeout(go, every()); }; roll = setTimeout(go, every()); }
     };
     const up = () => { d.classList.remove('cur'); clearTimeout(roll); roll = 0; };
     d.addEventListener('pointerdown', ev => { if (learnMode) return; d.setPointerCapture(ev.pointerId); const rc = d.getBoundingClientRect(); dn(clamp(Math.round(127 - (ev.clientY - rc.top) / rc.height * 90), 30, 127)); });
@@ -276,9 +277,9 @@ function morph() {
   sceneApply(s, morphLast); morphLast = s;
 }
 /* a pad held in ERASE: its hits out of the drum pattern playing */
-async function padErase(p) {
-  try { const P = await patRead(DRUM_T, 255); const n = P.notes.length; P.notes = P.notes.filter(x => (x.note & 15) !== p);
-    if (P.notes.length !== n) { await patWrite(DRUM_T, P.pt, P.steps, P.notes); log(PADS[p] + ': −' + (n - P.notes.length), 'ok'); } } catch (e) { fail(e); }
+async function padErase(p, kit) {
+  try { const P = await patRead(kit, 255); const n = P.notes.length; P.notes = P.notes.filter(x => (x.note & 15) !== p);
+    if (P.notes.length !== n) { await patWrite(kit, P.pt, P.steps, P.notes); log(PADS[p] + ': −' + (n - P.notes.length), 'ok'); } } catch (e) { fail(e); }
 }
 /* the set list: a project into its place, opened, at its tempo */
 async function setCue(s, go) {
@@ -338,7 +339,7 @@ function liveKey(ev, down) {
     const m = /^Digit([1-8])$/.exec(c); if (m) { act(6, 255, +m[1] - 1); ev.preventDefault(); return; }
   }
   if (c === 'KeyF') { act(15, down ? 1 : 0); return; }
-  if (down && (c === 'ArrowLeft' || c === 'ArrowRight')) { ev.preventDefault(); const i = SHOWN.indexOf(curTrk), j = clamp(i + (c === 'ArrowLeft' ? -1 : 1), 0, 4); act(9, SHOWN[j]); return; }
+  if (down && (c === 'ArrowLeft' || c === 'ArrowRight')) { ev.preventDefault(); const i = SHOWN.indexOf(curTrk), j = clamp(i + (c === 'ArrowLeft' ? -1 : 1), 0, NTRK - 1); act(9, SHOWN[j]); return; }
   if (c === 'ArrowUp' || c === 'ArrowDown') { ev.preventDefault(); btnDown(c === 'ArrowUp' ? BTN.OCTU : BTN.OCTD, down ? 1 : 0); return; }
   const k = PC_KEYS.indexOf(c);
   if (k >= 0 && !ev.shiftKey) { ev.preventDefault(); if (down) { if (pcHeld.has(k)) return; pcHeld.add(k); } else pcHeld.delete(k); const key = LIVE.kb && LIVE.kb.keys[k]; if (key) (down ? key.hold.d : key.hold.u)(); }

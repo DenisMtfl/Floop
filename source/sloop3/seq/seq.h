@@ -18,7 +18,7 @@
 #pragma once
 #include <stdint.h>
 
-#define SEQ_NTRK 5                       /* (RAM: each track is 18 KB of patterns) */
+#define SEQ_NTRK 6                       /* four synths and two kits */
 #define SEQ_NPAT 8                       /* SAVE + key 1-8 (3.0B9.1: 12 -> 8, the room for SLOOP's sounds; a file may hold 16:
                                             the others passed over) */
 #define SEQ_MAXSTEPS 128

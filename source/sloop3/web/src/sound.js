@@ -96,7 +96,7 @@ function randomize() {
   sendAll(v).catch(fail);
 }
 function drawBrowser() {
-  const L1 = SND.list; if (!L1) return; L1.innerHTML = ''; const f = SND.filter.trim().toUpperCase(), drum = SND.t === DRUM_T;
+  const L1 = SND.list; if (!L1) return; L1.innerHTML = ''; const f = SND.filter.trim().toUpperCase(), drum = isKitTrack(SND.t);
   const cur = LV ? LV.t[SND.t].preset & 0x7FFF : -1;
   const kindName = k => (NAMES.kinds[k] || {}).name || '';
   let last = -1;
@@ -117,7 +117,7 @@ async function choose(k) { try { await live(10, SND.t, k & 255, k >> 8); await s
 /* the sound into one of your places: your sounds' file read, that place rewritten, the file written back */
 async function keepSound(place, name, kind) {
   const s = SND.s; if (!s) return;
-  if (SND.t === DRUM_T) { log(L('drumNo'), 'bad'); return; }
+  if (isKitTrack(SND.t)) { log(L('drumNo'), 'bad'); return; }
   try {
     const f = await fileRead(1, 0); if (f[0] !== 0x53 || f[1] !== 0x33 || f[2] !== 0x55 || f[3] !== 0x53) throw new Error(L('err')[5]);
     const r = new Uint8Array(80), tk = LV ? LV.t[SND.t] : { cho: 0, dly: 0, rev: 0 };

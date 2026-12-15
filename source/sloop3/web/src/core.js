@@ -62,9 +62,12 @@ let ask = function (cmd, raw = []) {
 };
 const fail = e => log(L('bad') + (e && e.message || e), 'bad');
 /* ---------------------------------------------------------------- the device */
-const NTRK = 5, SHOWN = [0, 1, 2, 4, 3], DRUM_T = 3;               /* the tracks as the FM-1 shows them: synths 1-4, the drums 5th */
-const TCOL = ['var(--t1)', 'var(--t2)', 'var(--t3)', 'var(--t5)', 'var(--t4)'];   /* (by the track inside) */
-const trkName = t => t === DRUM_T ? L('drums') : L('track') + (SHOWN.indexOf(t) + 1);
+const NTRK = 6, SHOWN = [0, 1, 2, 4, 3, 5], DRUM_T = 3, DRUM_B = 5;
+const isKitTrack = t => t === DRUM_T || t === DRUM_B;
+const activeKit = () => curTrk === DRUM_B ? DRUM_B : DRUM_T;
+const trackChannel = t => t === DRUM_B ? 10 : t === DRUM_T ? 9 : SHOWN.indexOf(t);
+const TCOL = ['var(--t1)', 'var(--t2)', 'var(--t3)', 'var(--t5)', 'var(--t4)', '#28d3e0'];   /* (by the track inside) */
+const trkName = t => isKitTrack(t) ? L('drums') + (t === DRUM_B ? ' B' : ' A') : L('track') + (SHOWN.indexOf(t) + 1);
 const ENGINES = ['ANALOG', 'DRUM', 'DIGITAL', 'LOFI', 'PHASE', 'WHEEL', 'NOISE', 'VOICE', 'TRIO', 'PHYS', 'FM6', 'SAMPLE', 'GRAIN', 'SLICE'];
 const PADS = ['KICK', 'KICK2', 'SNARE', 'CLAP', 'HAT', 'OPEN', 'PEDAL', 'RIM', 'SNR 2', 'TOM L', 'TOM H', 'CRASH', 'RIDE', 'SHAKE', 'CONGA', 'BELL'];
 const GM_PAD = [36, 35, 38, 39, 42, 46, 44, 37, 40, 41, 48, 49, 51, 70, 63, 56];
@@ -110,8 +113,8 @@ async function layerKey(b, k) { await live(1, b, 1); await sleep(40); await live
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* notes to the FM-1 as MIDI: the synths on channels 1-4 (as shown), the drums on 10 (GM) */
 function noteOut(t, n, vel, on) {
-  if (!out) return; const ch = t === DRUM_T ? 9 : SHOWN.indexOf(t);
-  const k = t === DRUM_T ? GM_PAD[n & 15] : n;
+  if (!out) return; const ch = trackChannel(t);
+  const k = isKitTrack(t) ? GM_PAD[n & 15] : n;
   out.send(on ? [0x90 | ch, k & 127, clamp(vel, 1, 127)] : [0x80 | ch, k & 127, 0]);
 }
 function allNotesOff() { if (!out) return; for (let c = 0; c < 16; c++) out.send([0xB0 | c, 123, 0]); }

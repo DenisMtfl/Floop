@@ -96,11 +96,12 @@ int midi_track_of(const midi_cfg *c, int ch, int sel, int ntrk)
     if (c->in == MIDI_IN_OFF || ch < 0 || ch > 15) return -1;
     if (c->in == MIDI_IN_SEL) return sel;
     if (ch == 9) return MIDI_DRUM_TRACK;
+    if (ch == 10 && ntrk >= 6) return 5;
     if (ch < ntrk) return ch < 5 ? MIDI_SHOWN[ch] : ch;
     return sel;
 }
 /* the synths shown 1-4 on channels 1-4, the drums on 10 (and on 5, their place on the screen) */
-int midi_ch_of_track(int t) { return t == MIDI_DRUM_TRACK ? 9 : t < 5 ? MIDI_SHOWN[t] : t; }
+int midi_ch_of_track(int t) { return t == MIDI_DRUM_TRACK ? 9 : t == 5 ? 10 : t < 5 ? MIDI_SHOWN[t] : t; }
 
 /* the 16 sounds (fw/main.c PAD): KICK KICK2 SNARE CLAP HAT OPEN PEDAL RIM SNR2 TOM-L TOM-H CRASH RIDE SHAKE CONGA BELL */
 static const uint8_t GM_OUT[16] = { 36, 35, 38, 39, 42, 46, 44, 37, 40, 41, 48, 49, 51, 70, 63, 56 };

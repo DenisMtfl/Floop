@@ -143,7 +143,7 @@ function drawSamples() {
   c.appendChild(r2);
   if (SM.mode === 2) {                                    /* once sent */
     const r3 = el('div', 'tools'); const ck = (k, t) => { const l = el('label', 'dim'), i = el('input'); i.type = 'checkbox'; i.checked = SM[k]; i.onchange = () => SM[k] = i.checked; l.append(i, ' ' + t); return l; };
-    const ts = select(SHOWN.map(t => [t, trkName(t) + (t === DRUM_T ? L('padTag') : L('slcTag'))]), SM.tgt, v => SM.tgt = +v);   /* (3.3.6: a synth track: SLICE; the drums: a kit, a slice a pad) */
+    const ts = select(SHOWN.map(t => [t, trkName(t) + (isKitTrack(t) ? L('padTag') : L('slcTag'))]), SM.tgt, v => SM.tgt = +v);   /* (3.3.6: a synth track: SLICE; the drums: a kit, a slice a pad) */
     r3.append(el('span', 'dim', L('after')), ck('doTrack', L('onTrk')), ts, ck('doPat', L('patOn')), ck('doTempo', L('tempoOn')));
     c.appendChild(r3);
   }
@@ -276,7 +276,7 @@ async function uploadSamples() {
 /* the break sent: on a synth track, SLICE (USR SLICE, its SRC this slot); on the drum track, the slot as its kit (USR1-4:
  * slice k on pad k). Its tempo, its pattern (slice k where it was: key k for SLICE, pad k for the drums) */
 async function breakOnTrack(k, nz) {
-  const t = SM.tgt, bpm = bpmOf(), drums = t === DRUM_T;
+  const t = SM.tgt, bpm = bpmOf(), drums = isKitTrack(t);
   if (SM.doTrack && drums) {                               /* (one of YOUR KITS: named by the sample, found again in SOUNDS) */
     const v = UK_BASE + KIT_USR + k; await retryBusy(() => live(10, t, v & 255, v >> 8), 80);
   } else if (SM.doTrack) {

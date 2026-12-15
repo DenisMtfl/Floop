@@ -2,7 +2,7 @@
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Experimental R4.1 (main, 3.4.11):** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The archived FM-1 images checked into the repository are R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/Floop/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
+> **Experimental R4.1 (main, 3.5.0):** USB-MIDI host + Bluetooth audio coexistence with hardened MIDI disconnect handling and enhanced regression checks. The archived FM-1 images checked into the repository are R3. R4.1 candidates are built separately by [GitHub Actions](https://github.com/DenisMtfl/Floop/actions/workflows/r4-fm1-build.yml); read [the R4 test and recovery guide](docs/USB_BT_COEXISTENCE.md) before flashing. Physical validation is pending.
 
 **An experimental two-device music workflow for the M-VAVE FM-1 and ESP32-S3 N16R8.**
 
@@ -15,11 +15,21 @@ Bring your own samples to the FM-1 from a phone or tablet, keep a larger library
 > [!WARNING]
 > This independent project is **not endorsed by M-VAVE or SLOOP**. The firmware builds and host-side tests have passed, but physical USB, Bluetooth and headphone compatibility are not yet validated. Back up your devices and projects before flashing. Do not treat this as production-ready firmware.
 
+## Six tracks on FM-1 and RemoteFM1
+
+Turn **ALGORITHM** to choose a track and **PRESETS** to change its sound. Tracks 1–4 are synths. Tracks 5 (orange) and 6 (cyan) are separate drum kits. Each has 16 pads, eight patterns, its own level, pan, sends, mute and solo. All tracks share the existing 32 voices.
+
+Hold **GLO** and tap white keys 1–6 to mute or 7–12 to solo. Key 13 holds a fill, 14 queues a fill bar and 16 sets tap tempo. Select the kit before opening its drum settings.
+
+In MIDI Tracks mode, inputs 1–6 follow the display order. Channels 10 and 11 also address kits A and B. MIDI output uses channels 1–4 for synths and 10–11 for drums.
+
+Back up projects before upgrading. Floop 3.5 reads five-track projects and adds an empty second kit. Saving writes project format 18, which older firmware cannot open. Use the matching editor in the FM-1 release ZIP for six-track songs.
+
 ## What it does
 
 | Feature | Implementation | Status |
 |---|---|---|
-| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.4.11 | Compiled |
+| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.5.0 | Compiled |
 | Sample library | ESP32-S3 LittleFS; approximately 13.875 MiB reserved | Compiled |
 | Mobile control | English web UI over the ESP32's local Wi-Fi access point | Software tested |
 | Sample import | WAV to FSMP/IMA-ADPCM, including drumkits | Software tested |
@@ -97,7 +107,7 @@ The checked-in files below are the previously verified R3/FM-1 and ESP32 release
 |---|---|
 | [FM-1 browser installer](firmware/fm1/SLOOP-3.4.4-BT-USB-installer.html) | Modified SLOOP 3 R3 installation via m-bootloader |
 | [FM-1 application area](firmware/fm1/SLOOP-3.4.4-BT-USB.area) | Developer artifact, not a universal flash image |
-| [SLOOP web editor](firmware/fm1/SLOOP-editor.html) | Standard wired editor |
+| [SLOOP web editor](firmware/fm1/SLOOP-editor.html) | Archived five-track editor |
 | [ESP32-S3 full first-install image](firmware/esp32/ESP32-S3-N16R8-first-install.bin) | 16 MiB image, offset `0x0`; overwrites existing flash |
 | [ESP32-S3 application update](firmware/esp32/app.bin) | Offset `0x10000`, only with the matching partition layout |
 | [Bootloader](firmware/esp32/bootloader.bin) / [Partitions](firmware/esp32/partitions.bin) | Individual components |

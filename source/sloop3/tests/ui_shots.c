@@ -98,7 +98,7 @@ static void splash_shots(void)
     static const uint16_t ms[7] = { 200, 500, 800, 1200, 1700, 2500, 2600 };
     uint32_t previous = 0;
     for (int i = 0; i < 7; i++) {
-        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.4.11-BT-USB-R4.1-exp", c); }
+        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.5.0-BT-USB-R4.1-exp", c); }
         gfx_target(whole, 0, 0, GFX_W, GFX_H);
         gfx_audit_begin("startup"); vis_splash_draw();
         CHECK(gfx_audit_end() == 0, "startup %u: text layout", ms[i]);
@@ -132,6 +132,7 @@ int main(void)
     v.cells[0][5] |= UC_LOCK; v.mute[4] = 1; v.solo[2] = 0; v.edited[1] = 1;
     knob(&v, 0, "SWING", "0", 0, 0); knob(&v, 1, "LEVEL", "81", 81, 0); knob(&v, 2, "STEPS", "16", 12, 0); knob(&v, 3, "PAN", "0", 50, 0);
     v.batt = 72;                                   /* (3.3.6) the battery's line along the bottom */
+    v.ntrk = 6; v.kind[5] = "DRUMS"; v.sound[5] = "SECOND KIT"; v.col[5] = RGB(40, 211, 224); v.level[5] = 65;
     v.page = UI_TRACKS; shoot(&v, "01-tracks");
     { ui_view u = v; u.batt = 22; shoot(&u, "01b-batt-22"); u.batt = 5; shoot(&u, "01c-batt-5"); u.batt_usb = 3; shoot(&u, "01d-batt-usb"); }
     v.recording = 1; v.rec[0] = 1; snprintf(v.status, sizeof v.status, "REC"); v.status_col = RGB(255, 80, 80);
@@ -350,7 +351,7 @@ int main(void)
     shoot(&v, "49b-usb-emulator");
     v.page = UI_MENU; v.dpage = 4;
     knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
-    knob(&v, 1, "FIRMWARE VERSION", "3.4.11-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.5.0-BT-USB-R4.1-EXP", -1, 0);
     knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
     knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
     shoot(&v, "50-menu-long");

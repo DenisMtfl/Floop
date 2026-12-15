@@ -18,14 +18,14 @@ static const uint8_t EDGE[NB + 1] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 
 typedef struct {
     uint32_t magic, t;
-    uint8_t style, kick, hit[5], fl[5];
+    uint8_t style, kick, hit[6], fl[6];
     int16_t re[512], im[512];
     int8_t l[512], r[512];                  /* the ring, oldest first */
     uint8_t band[NB];
     uint8_t sc[240];                        /* the scope's rows */
-    int16_t cap[NB], capv[NB], vu[7], pk[7], pkt[7];
+    int16_t cap[NB], capv[NB], vu[8], pk[8], pkt[8];
     int32_t scale;
-    int16_t wa[5]; uint8_t wn[5], lv[5], mix;
+    int16_t wa[6]; uint8_t wn[6], lv[6], mix;
 } vis_mem;
 _Static_assert(sizeof(vis_mem) <= VIS_MEM, "the visualiser's memory");
 static vis_mem *M;
@@ -58,7 +58,7 @@ static uint16_t ramp(const uint16_t *st, int n, int v)   /* v 0..255 along n sto
     return gfx_mix(st[i], st[i + 1], (unsigned)((s & 255) >> 3));
 }
 static uint16_t hot(int v) { const uint16_t st[5] = { I.col[0], I.col[1], I.col[2], I.col[4], RGB(255, 70, 70) }; return ramp(st, 5, v); }
-static int amp(void) { int lv = 0; for (int i = 0; i < 5; i++) if (M->lv[i] > lv) lv = M->lv[i]; return lv > M->mix ? lv : M->mix; }
+static int amp(void) { int lv = 0; for (int i = 0; i < 6; i++) if (M->lv[i] > lv) lv = M->lv[i]; return lv > M->mix ? lv : M->mix; }
 
 /* ---------------------------------------------------------------- once a picture */
 static void fft(void)                       /* 512 points, in place, scaled by 1/512 */
@@ -84,7 +84,7 @@ static void reset(void)
 {
     uint8_t *p = (uint8_t *)M; for (uint32_t i = 0; i < sizeof *M; i++) p[i] = 0;
     M->magic = MAGIC; M->style = I.style; M->scale = 40;
-    for (int i = 0; i < 5; i++) M->hit[i] = I.hit[i];
+    for (int i = 0; i < 6; i++) M->hit[i] = I.hit[i];
     M->kick = I.kick;
 }
 void vis_frame(uint8_t *mem, const vis_in *in)
@@ -95,7 +95,7 @@ void vis_frame(uint8_t *mem, const vis_in *in)
     for (int i = 0; i < VIS_RING; i++) { int k = (I.w + i) & (VIS_RING - 1); m->l[i] = I.ring[k]; m->r[i] = I.ring[VIS_RING + k]; }
     int mx = 0; for (int i = 0; i < VIS_RING; i++) { int a = m->l[i] < 0 ? -m->l[i] : m->l[i], b = m->r[i] < 0 ? -m->r[i] : m->r[i]; if (a > mx) mx = a; if (b > mx) mx = b; }
     m->mix = (uint8_t)db8f((float)mx * (1.0f / 127.0f));
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         m->lv[i] = (uint8_t)db8f(I.lvl[i]);
         if (I.hit[i] != m->hit[i]) { m->hit[i] = I.hit[i]; m->fl[i] = 255; m->wa[i] = (int16_t)(400 + I.vel[i] * 5); m->wn[i] = (uint8_t)(1 + I.note[i] % 4); }
         else m->fl[i] = (uint8_t)(m->fl[i] * 7 / 8);
@@ -119,14 +119,14 @@ void vis_frame(uint8_t *mem, const vis_in *in)
         break; }
     case VS_VU: {                           /* the meters: each track, the mix's two sides */
         int l = 0, r = 0; for (int i = 0; i < VIS_RING; i++) { int a = m->l[i] < 0 ? -m->l[i] : m->l[i], b = m->r[i] < 0 ? -m->r[i] : m->r[i]; if (a > l) l = a; if (b > r) r = b; }
-        int v[7] = { m->lv[0], m->lv[1], m->lv[2], m->lv[3], m->lv[4], db8f((float)l / 127.0f), db8f((float)r / 127.0f) };
-        for (int i = 0; i < 7; i++) {
+        int v[8] = { m->lv[0], m->lv[1], m->lv[2], m->lv[3], m->lv[4], m->lv[5], db8f((float)l / 127.0f), db8f((float)r / 127.0f) };
+        for (int i = 0; i < 8; i++) {
             m->vu[i] = (int16_t)(v[i] > m->vu[i] ? v[i] : m->vu[i] - 9 > v[i] ? m->vu[i] - 9 : v[i]);
             if (v[i] >= m->pk[i]) { m->pk[i] = (int16_t)v[i]; m->pkt[i] = 40; } else if (m->pkt[i]) m->pkt[i]--; else if (m->pk[i] > 4) m->pk[i] -= 4; else m->pk[i] = 0;
         }
         break; }
     case VS_WIRES:                          /* WIRES: each string dies away */
-        for (int i = 0; i < 5; i++) m->wa[i] = (int16_t)(m->wa[i] * 29 / 32);
+        for (int i = 0; i < 6; i++) m->wa[i] = (int16_t)(m->wa[i] * 29 / 32);
         break;
     default: break;
     }
@@ -160,9 +160,9 @@ static void spectrum(void)
 }
 static void vu(void)
 {
-    static const char *const N[7] = { "1", "2", "3", "4", "D", "L", "R" };
-    for (int i = 0; i < 7; i++) {
-        int x = 6 + i * 29 + (i >= 5 ? 6 : 0), w = 22; uint16_t tc = i < 5 ? I.col[i] : TXT;
+    static const char *const N[8] = { "1", "2", "3", "4", "A", "B", "L", "R" };
+    for (int i = 0; i < 8; i++) {
+        int x = 4 + i * 25 + (i >= 6 ? 6 : 0), w = 20; uint16_t tc = i < 6 ? I.col[i] : TXT;
         if (!gfx_visible(x, 30, w, 210)) continue;
         int lit = M->vu[i] * 36 / 255, pk = M->pk[i] * 36 / 255;
         for (int s = 0; s < 36; s++) {
@@ -185,15 +185,15 @@ static void lcd(void)
     int bar = I.bar + 1; int bd[3] = { bar / 100 % 10, bar / 10 % 10, bar % 10 };
     for (int i = 0; i < 3; i++) seg7(120 + i * 22, 126, 16, 28, (i < 2 && bar < (i ? 10 : 100)) ? -1 : bd[i], on, off);
     seg7(192, 126, 16, 28, (I.beat & 3) + 1, on, off); gfx_rfill(186, 150, 4, 4, 1, on);
-    for (int t = 0; t < 5; t++) { int y = 166 + t * 13, lit = M->lv[t] * 24 / 255;
+    for (int t = 0; t < 6; t++) { int y = 164 + t * 11, lit = M->lv[t] * 24 / 255;
         gfx_rfill(16, y, 8, 8, 2, I.col[t]);
         for (int s = 0; s < 24; s++) gfx_fill(30 + s * 8, y, 6, 8, s < lit ? (s >= 21 ? RGB(255, 80, 60) : on) : off); }
 }
 static void wires(void)
 {
     int ph = (int)(M->t * 90);
-    for (int i = 0; i < 5; i++) {
-        int y0 = 52 + i * 40, a = M->wa[i], n = M->wn[i] ? M->wn[i] : 1, sw = a * icos(ph * (n + 1) / 2) >> 15;
+    for (int i = 0; i < 6; i++) {
+        int y0 = 46 + i * 33, a = M->wa[i], n = M->wn[i] ? M->wn[i] : 1, sw = a * icos(ph * (n + 1) / 2) >> 15;
         gfx_rfill(4, y0 - 4, 8, 8, 2, DIM); gfx_rfill(228, y0 - 4, 8, 8, 2, DIM);
         int px = 12 * 16, py = y0 * 16;
         for (int s = 1; s <= 32; s++) { int x = 12 * 16 + s * 216 * 16 / 32, y = y0 * 16 + (sw * isin(s * 512 * n / 32) >> 15) * 30 / 1000 * 16;

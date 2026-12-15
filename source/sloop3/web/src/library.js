@@ -81,7 +81,7 @@ function drawLibrary() {
       const kn = (NAMES.kinds[p.kind] || {}).name || ''; if (f && !p.name.includes(f) && !kn.includes(f)) continue;
       if (p.kind !== last) { last = p.kind; ll.appendChild(el('div', 'hd', kn)); }
       const d = el('div'); const n = el('span', '', p.name); n.style.flex = '1';
-      d.append(n, el('span', 'cat', ENGINES[p.eng] || ''), button('▶', () => act(10, kn === 'KIT' ? DRUM_T : curTrk === DRUM_T ? 0 : curTrk, p.i & 255, p.i >> 8), 'sm'), button('★', () => addFav(p.i), 'sm')); ll.appendChild(d);
+      d.append(n, el('span', 'cat', ENGINES[p.eng] || ''), button('▶', () => act(10, kn === 'KIT' ? activeKit() : isKitTrack(curTrk) ? 0 : curTrk, p.i & 255, p.i >> 8), 'sm'), button('★', () => addFav(p.i), 'sm')); ll.appendChild(d);
     }
   };
   q.oninput = draw; draw();
@@ -94,10 +94,10 @@ function drawKits() {
   const cards = el('div', 'cards'); P.appendChild(cards);
   const c = card(cards, L('kitsTitle'), '', L('kitsHelp'), 'wide');
   const kl = el('div', 'row'); c.appendChild(kl); KIT.btns = [];
-  for (const p of NAMES.presets.filter(p => (NAMES.kinds[p.kind] || {}).name === 'KIT')) { const b = button(p.name, () => act(10, DRUM_T, p.i & 255, p.i >> 8), 'sm'); b.dataset.i = p.i; kl.appendChild(b); KIT.btns.push(b); }
+  for (const p of NAMES.presets.filter(p => (NAMES.kinds[p.kind] || {}).name === 'KIT')) { const b = button(p.name, () => act(10, activeKit(), p.i & 255, p.i >> 8), 'sm'); b.dataset.i = p.i; kl.appendChild(b); KIT.btns.push(b); }
   /* (3.3.6) your kits: USR1-4 (a sample slot as a kit, by its sample's name) and SYN1-4, as on the FM-1 (SOUNDS, YOUR KITS) */
   const ul = el('div', 'row'); ul.style.marginTop = '8px'; ul.append(el('span', 'dim', L('yourKits'))); c.appendChild(ul);
-  const ukBtn = (kit, name, ok) => { const v = UK_BASE + kit, b = button(name, () => act(10, DRUM_T, v & 255, v >> 8), 'sm'); b.dataset.i = v; b.disabled = !ok; ul.appendChild(b); KIT.btns.push(b); };
+  const ukBtn = (kit, name, ok) => { const v = UK_BASE + kit, b = button(name, () => act(10, activeKit(), v & 255, v >> 8), 'sm'); b.dataset.i = v; b.disabled = !ok; ul.appendChild(b); KIT.btns.push(b); };
   (async () => { let sl = null; try { const b = await ask(ED.SAMPLE, [0]); sl = []; for (let i = 0; i < b[1]; i++) { const o = 3 + 11 * i; sl.push({ nz: b[o], name: str(b, o + 1, 8) }); } } catch (e) {}
     for (let k = 0; k < 4; k++) { const s = sl && sl[k]; ukBtn(KIT_USR + k, s && s.nz ? s.name + ' (USR' + (k + 1) + ')' : 'USR' + (k + 1) + ' · ' + L('empty'), !!(s && s.nz)); }
     { const a3 = sl && sl[2] && sl[2].nz, a4 = sl && sl[3] && sl[3].nz; ukBtn(KIT_USR + 4, 'USR3+4' + (a3 || a4 ? '' : ' · ' + L('empty')), !!(a3 || a4)); }   /* (4.0.3: one kit over two slots) */
@@ -106,10 +106,10 @@ function drawKits() {
   const g = el('div', 'drumpads'); g.style.marginTop = '12px'; c.appendChild(g); KIT.knobs = [];
   PADS.forEach((n, p) => {
     const w = el('div', 'pgroup'); w.style.textAlign = 'center';
-    const pl = button('▶ ' + n, () => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 200); }, 'sm'); pl.style.width = '100%';
-    const send = () => soon('pad' + p, () => act(11, p, KIT.knobs[p][0].get() & 255, KIT.knobs[p][1].get() & 255).then(() => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 150); }));
-    const t = knob({ label: L('tune'), min: -8, max: 7, value: 0, def: 0, bip: true, color: TCOL[DRUM_T], id: 'kit.' + n + '.tune', onChange: send });
-    const d = knob({ label: L('dec'), min: -4, max: 3, value: 0, def: 0, bip: true, color: TCOL[DRUM_T], id: 'kit.' + n + '.dec', onChange: send });
+    const pl = button('▶ ' + n, () => { noteOut(activeKit(), p, 110, 1); setTimeout(() => noteOut(activeKit(), p, 0, 0), 200); }, 'sm'); pl.style.width = '100%';
+    const send = () => soon('pad' + p, () => act(11, p, KIT.knobs[p][0].get() & 255, KIT.knobs[p][1].get() & 255).then(() => { noteOut(activeKit(), p, 110, 1); setTimeout(() => noteOut(activeKit(), p, 0, 0), 150); }));
+    const t = knob({ label: L('tune'), min: -8, max: 7, value: 0, def: 0, bip: true, color: TCOL[activeKit()], id: 'kit.' + n + '.tune', onChange: send });
+    const d = knob({ label: L('dec'), min: -4, max: 3, value: 0, def: 0, bip: true, color: TCOL[activeKit()], id: 'kit.' + n + '.dec', onChange: send });
     KIT.knobs.push([t, d]); const ks = el('div', 'knobs'); ks.style.justifyContent = 'center'; ks.append(t, d); w.append(pl, ks); g.appendChild(w);
   });
   c.appendChild(button(L('resetPads'), async () => { for (let p = 0; p < 16; p++) await live(11, p, 0, 0); }, 'sm'));
@@ -118,6 +118,6 @@ function drawKits() {
 KIT.upd = st => {
   if (!$('tab_kits').classList.contains('on') || !KIT.knobs.length) return;
   st.pads.forEach((x, p) => { KIT.knobs[p][0].set(x.tune); KIT.knobs[p][1].set(x.dec); });
-  const cur = st.t[DRUM_T].preset & 0x7FFF; for (const b of KIT.btns) b.classList.toggle('on', +b.dataset.i === cur);
+  const cur = st.t[activeKit()].preset & 0x7FFF; for (const b of KIT.btns) b.classList.toggle('on', +b.dataset.i === cur);
 };
 liveHooks.push(st => KIT.upd(st));

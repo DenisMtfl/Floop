@@ -209,8 +209,8 @@ async function kSend() {
 }
 async function kUse() {
   const v = UK_BASE + KIT_USR + KD.dest;
-  try { await retryBusy(() => live(10, DRUM_T, v & 255, v >> 8), 80); await sleep(150);
-    const st = await live(0); if (KD.dest === KPAIR && st && st.t && (st.t[DRUM_T].preset & 0x7FFF) !== v) { log(L('mkOld'), 'bad'); return; }
+  try { await retryBusy(() => live(10, activeKit(), v & 255, v >> 8), 80); await sleep(150);
+    const st = await live(0); if (KD.dest === KPAIR && st && st.t && (st.t[activeKit()].preset & 0x7FFF) !== v) { log(L('mkOld'), 'bad'); return; }
     log(L('mkUsing').replace('{x}', kDest()), 'ok'); } catch (e) { fail(e); }
 }
 async function kZip() {

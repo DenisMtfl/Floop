@@ -505,7 +505,7 @@ static void page_tracks(const ui_view *v)
         if (!gfx_visible(0, y, GFX_W, rh)) continue;
         uint16_t col = v->col[i], dm = dimc(col);
         char b[24], e[24], nm[2] = { (char)('1' + i), 0 };
-        int big = rh >= 34, th = big ? 30 : rh - 4, sy = big ? 21 : rh - 11, sh = big ? 9 : 6;
+        int big = rh >= 34, th = big ? 30 : rh - 4, sy = big ? 21 : 16, sh = big ? 9 : rh - 19;
         rect(2, y + 2, 26, th, sel ? col : dm);
         ts(11, y + 2 + (th - 16) / 2, nm, sel ? RGB(0, 0, 0) : col);
         cut(b, v->sound[i] ? v->sound[i] : "", 13, 160); { int pn = pend;
@@ -524,8 +524,8 @@ static void page_tracks(const ui_view *v)
             if ((f & UC_NOTE) && !sel && !silent) rect(x, y + sy, 8, 2, col);
             if (f & UC_PLAY) rect(x, y + sy + sh + 1, 8, 2, WHITE);
         }
-        rect(198, y + sy + 2, 38, 5, G1);
-        if (!silent) rect(198, y + sy + 2, v->level[i] * 38 / 100, 5, sel ? col : G3);
+        rect(198, y + sy, 38, 5, G1);
+        if (!silent) rect(198, y + sy, v->level[i] * 38 / 100, 5, sel ? col : G3);
     }
     dials(v, 184, v->toast ? v->toast : v->info, v->toast && v->toast_kind);
 }
@@ -561,14 +561,14 @@ static void page_drums(const ui_view *v)
 /* ---------------------------------------------------------------- REC: armed, its count-in, a free take */
 static void rec_rows(const ui_view *v, int y0)
 {
-    int n = v->ntrk ? v->ntrk : 4, rh = n > 4 ? 15 : 19;
+    int n = v->ntrk ? v->ntrk : 4, rh = 76 / n;
     for (int i = 0; i < n; i++) {
         int y = y0 + i * rh, armed = i == v->trk;
         char b[24];
         if (!gfx_visible(0, y, GFX_W, rh)) continue;
         if (armed) { rect(0, y, 240, rh - 1, TE_RED); rect(1, y + 1, 238, rh - 3, BG); }
         rect(4, y + 2, 11, rh - 5, armed ? v->col[i] : dimc(v->col[i]));
-        ts(22, y + (rh - 16) / 2, cut(b, v->sound[i], 10, 80), armed ? WHITE : G3);
+        fit3(&font_s, 22, y, 80, rh, cut(b, v->sound[i], 10, 80), armed ? WHITE : G3, 0);
         for (int j = 0; j < 16; j++) {
             uint8_t f = v->cells[i][j];
             rect(106 + j * 8, y + 4, 6, rh - 8, (f & UC_NOTE) ? (armed ? v->col[i] : dimc(v->col[i])) : (f & UC_OUT) ? BG : G1);
@@ -896,7 +896,7 @@ static void layer_title3(const ui_view *v)
 }
 static void tiles3(const ui_view *v)
 {
-    int nc = v->cols == 5 ? 5 : 4, pitch = nc == 5 ? 47 : 59, tw = nc == 5 ? 44 : 56;
+    int nc = v->cols == 6 ? 6 : 5, pitch = nc == 6 ? 39 : 47, tw = pitch - 3;
     for (int i = 0; i < 16; i++) {
         const ui_tile *t = &v->tile[i];
         int x = 3 + (i % nc) * pitch, y = 48 + (i / nc) * 33, w = tw, h = 30;
@@ -937,7 +937,7 @@ static void page_drums3(const ui_view *v)
 {
     /* every sound of the kit, its 16 steps: the sound the keys write on in its colour, the others dim */
     if (gfx_visible(0, 0, GFX_W, 46)) {
-        fit3(&font_l, 4, 8, 134, font_l.cap, v->drum_sheet ? v->page_name : "DRUMS", v->col[v->trk], 0);
+        fit3(&font_l, 4, 8, 134, font_l.cap, v->drum_sheet ? v->page_name : v->trk == 5 ? "DRUM B" : "DRUM A", v->col[v->trk], 0);
         if (v->pad_names) fit3(&font_m, 142, 8, 94, font_l.cap, v->pad_names[v->drum_sel & 15], TXT, 2);
         gfx_fill(4, 41, 232, 1, LINE);
     }
@@ -1056,7 +1056,7 @@ void ui_draw(const ui_view *v)
     gfx_fill(0, 0, GFX_W, GFX_H, BG);
     switch (v->page) {
     case UI_TRACKS: page_tracks(v); break;
-    case UI_LAYER: if (v->cols == 5) { layer_title3(v); tiles3(v); footer3(v); } else { layer_title(v); tiles(v); dials(v, 184, 0, 0); } break;
+    case UI_LAYER: if (v->cols >= 5) { layer_title3(v); tiles3(v); footer3(v); } else { layer_title(v); tiles(v); dials(v, 184, 0, 0); } break;
     case UI_PUNCH: layer_title(v); punch_tiles(v); dials(v, 184, 0, 0); break;
     case UI_DRUMS: page_drums3(v); footer3(v); if ((v->toast || v->info) && gfx_visible(0, 0, GFX_W, 40)) info_line3(v->toast ? v->toast : v->info, 0, 2, GFX_W, 36); break;
     case UI_NOTES: page_notes3(v); footer3(v); if ((v->toast || v->info) && gfx_visible(0, 0, GFX_W, 40)) info_line3(v->toast ? v->toast : v->info, 0, 2, GFX_W, 36); break;

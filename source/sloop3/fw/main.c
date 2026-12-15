@@ -2,8 +2,7 @@
  * SLOOP 3.0. SLOOP's way of playing, which its players know, on a firmware written from scratch for the FM-1:
  * float sound, 32 voices on two cores, a sequencer of 128 steps, undo, the screen in big smooth type.
  *
- * As on SLOOP: tracks 1-3 synths (blue, green, yellow), 4 the drums (orange, one sound per white key, in SLOOP's
- * order), and a fifth synth track (pink). ALGORITHM picks the track, PRESETS its sound, SELECT the tempo.
+ * Floop: four synths followed by two independent drum kits. ALGORITHM picks the track, PRESETS its sound, SELECT the tempo.
  * A button TAPPED opens its pages (tapped again: the next page; SELECT walks them); HELD it opens its layer: the 16
  * white keys become 16 tiles on the screen (rows of four) and KNOB 1-4 the four dials. A layer held and HOME
  * tapped: the layer stays open (LOCK), both hands free; any other button lets it go.
@@ -15,8 +14,8 @@
  *          PRESETS a lock, ALGORITHM which parameter; OCT+ its condition, OCT- clears it) · drums: black keys
  *          pick the sound, as on SLOOP
  *   GLO    tap: GLOBAL (tempo, swing, click, level), again: TEXTURE 2/6 and 3/6, MIDI 4/6 (IN, OUT, SYNC, CLK),
- *          5/6 (the drums' notes, REMOTE, FX CH, BEND; USB, what came) and REC 6/6 (a track changed while recording: REC stops or goes on; START) · GLO + F#3: MIDI LEARN · hold: MIX (1-5 mute, 6-10 solo, the tracks in order; 11 fill,
- *          12 fill bar, 16 tap tempo; KNOB 1-4 the levels, PRESETS track 5's)
+ *          5/6 (the drums' notes, REMOTE, FX CH, BEND; USB, what came) and REC 6/6 (a track changed while recording: REC stops or goes on; START) · GLO + F#3: MIDI LEARN · hold: MIX (1-6 mute, 7-12 solo, the tracks in order; 13 fill,
+ *          14 fill bar, 16 tap tempo; KNOB 1-4 level, pan, delay, reverb)
  *   SAVE   tap: SONG, its keys free (again: SONG 2/2, the song's lines by hand: KNOB LINE PAT BARS LINES; again: back) · tapped twice: the project saved · hold: SONG (1-8 the pattern at the next bar, 15 CHAIN: the patterns touched next play in turn, 13 loop / song, 14 SONG REC, 16 every track / this)
  *   EDIT   tap: the engine's pages (OSC, FILTER, VOICE, PLUS: POLY / MONO / LEGATO, GLIDE, PRIO; USER SOUNDS: your 32;
  *          FAVS: your 16 favourites, first in PRESETS; drums: the kit, its sounds)
@@ -76,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.4.11-BT-USB-R4.1-exp"
+#define VERSION "3.5.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -87,7 +86,7 @@
 /* RAMCONST: a table the audio block reads (main.o's other constants are in the window: fw/ram.ld) */
 #define RAMCONST __attribute__((section(".data.ramconst")))
 #define HALF_FRAMES 256u
-#define NTRK 5
+#define NTRK SEQ_NTRK
 
 static int16_t fxmem[GB_FX_MEM - GB_REV_LOW];   /* (the reverb's first lines: in pmem, low RAM) */
 static gb_sound S __attribute__((section(".lowbss")));   /* (snd_init clears it) */
@@ -95,7 +94,7 @@ static gb_sound S __attribute__((section(".lowbss")));   /* (snd_init clears it)
 static gb_bus busA __attribute__((section(".bootbss"))), busB __attribute__((section(".bootbss")));
 static int32_t abuf[2 * HALF_FRAMES * 2] __attribute__((aligned(32), section(".bootbss")));
 static seq_t Q __attribute__((section(".lowbss")));
-static seq_hist HIST __attribute__((section(".lowbss")));         /* (seq_init clears what is read) */
+static seq_hist HIST __attribute__((section(".bootbss")));         /* (seq_init clears what is read) */
 static int16_t pmem[GB_PUNCH_MEM] __attribute__((section(".lowbss")));   /* the master bus's lines (master_init clears) */
 static float base[NTRK][GB_NPARAM];          /* each sound's own values (a step's locks change the live ones) */
 static uint32_t bt_selected;
@@ -172,12 +171,9 @@ static uint32_t proj_used, saved_crc, saved_len;   /* proj_used: 1 when a saved 
 enum { HK_OPEN = 0, HK_NEW = 2, HK_SAVE = 4 };      /* (3.3.6) HOME held: the white keys of OPEN, NEW, SAVE (were 1, 8, 16): 1, 3, 5, a key between */
 static uint32_t proj_at, saving_len, save_retry, home_arm_t; static int home_arm;          /* (3.3.5) the saved copy's data in the flash; the length being saved; saves begun again */
 
-/* the tracks, as on SLOOP: 1 blue, 2 green, 3 yellow, 4 orange (the drums); 5 pink */
-/* the tracks as the player sees them (3.0.1): the four synths 1-4, the drums 5th. Inside, the drums stay track 3 (as
- * SLOOP 2.8's: its projects, ours, the import and the per-pattern drum sounds keep that order): POS[t] is where track t
- * is shown, and since it is a swap, POS[p] is also the track shown at p */
-static const uint8_t POS[NTRK] = { 0, 1, 2, 4, 3 };
-static uint16_t TRK_COL[NTRK] = { RGB(40, 124, 255), RGB(30, 204, 112), RGB(255, 198, 24), RGB(255, 98, 26), RGB(240, 110, 200) };   /* (4.0: SLOOP 2.8.5's) */
+/* Keep legacy project IDs. Swap the first kit and fourth synth on the panel. */
+static const uint8_t POS[NTRK] = { 0, 1, 2, 4, 3, 5 };
+static uint16_t TRK_COL[NTRK] = { RGB(40, 124, 255), RGB(30, 204, 112), RGB(255, 198, 24), RGB(255, 98, 26), RGB(240, 110, 200), RGB(40, 211, 224) };   /* (4.0: SLOOP 2.8.5's) */
 /* HOME > SCREEN > COLOR: the built-in palettes (app/ui.h), then your theme (UI_NTHEMES, when there is one: SLOOP 2.7's
  * theme, or the web editor's) with its tracks' colours */
 static uint8_t scr_color;
@@ -188,7 +184,7 @@ static int theme_ok(void)
 }
 COLD static void color_apply(void)
 {
-    static const uint16_t DEF[NTRK] = { RGB(40, 124, 255), RGB(30, 204, 112), RGB(255, 198, 24), RGB(255, 98, 26), RGB(240, 110, 200) };
+    static const uint16_t DEF[NTRK] = { RGB(40, 124, 255), RGB(30, 204, 112), RGB(255, 198, 24), RGB(255, 98, 26), RGB(240, 110, 200), RGB(40, 211, 224) };
     for (int k = 0; k < NTRK; k++) TRK_COL[k] = DEF[k];
     if (scr_color >= UI_NTHEMES && theme_ok()) {         /* (no theme (yet): the first palette meanwhile) */
         const uint8_t *t = us_theme; uint16_t c[5];
@@ -669,12 +665,13 @@ COLD static void new_project(int with_loop)
     seq_init(&Q, rate_hz, 92.0f, &HIST);
     Q.note_on = sq_on; Q.note_off = sq_off; Q.locks = sq_locks; Q.switched = sq_switched;
     for (int t = 0; t < NTRK; t++) Q.t[t].quant = 100;   /* (3.3.7) a take on the steps, as SLOOP 2.8 recorded (QUANT OFF: as played) */
-    static const float LVL[NTRK] = { 0.45f, 0.45f, 0.45f, 0.45f, 0.45f };   /* (4.0.11, Sam: the 4 synths at the same level; 3.4.0: the drums too, their kits louder (engine/drum.c); the sounds' own levels: presets.c) */
+    static const float LVL[NTRK] = { 0.45f, 0.45f, 0.45f, 0.45f, 0.45f, 0.45f };   /* (4.0.11, Sam: the 4 synths at the same level; 3.4.0: the drums too, their kits louder (engine/drum.c); the sounds' own levels: presets.c) */
     /* SLOOP's: 808 BOOM, RHODES, LOFI FLUTE (SAMPLE); the kit; a pad on track 5 (SLOOP's engine order, place) */
-    static const uint8_t SOUND0[NTRK][2] = { { 0, 0 }, { 1, 0 }, { 4, 5 }, { 0xFF, 0 }, { 0, 13 } };
+    static const uint8_t SOUND0[NTRK][2] = { { 0, 0 }, { 1, 0 }, { 4, 5 }, { 0xFF, 0 }, { 0, 13 }, { 0xFF, 0 } };
     snd_all_off(&S);
     for (int t = 0; t < NTRK; t++) {
         int np = SOUND0[t][0] == 0xFF ? preset_step(-1, 1, 0) : preset_of_sloop(SOUND0[t][0], SOUND0[t][1]);
+        if (t == PS_DRUM2) np = preset_step(np, 1, 1);
         if (np < 0) np = preset_of_sloop(0, 13);                           /* (an engine not here yet) */
         preset_of[t] = np;
         S.trk[t].patch.engine = gb_presets[np].engine;
@@ -733,7 +730,7 @@ static void sq_mark(int t, int n, int on)
     if (!on) { lit_on &= ~(1u << k); return; }
     lit_on |= 1u << k; lit_hit |= 1u << k; lit_t[k] = (uint8_t)(time_ticks() / lsb >> 13);
 }
-static int last_notes[NTRK] = { 45, 57, 69, 0, 57 };   /* each track's last note (what a step writes; drums: the pad) */
+static int last_notes[NTRK] = { 45, 57, 69, 0, 57, 0 };   /* each track's last note (what a step writes; drums: the pad) */
 #define last_note last_notes[trk]
 static int drum_note_of_key(int k) { while (k > 0 && white_of[k] < 0) k--; return white_of[k] < 0 ? 0 : white_of[k]; }
 static int is_slice(int t) { return S.trk[t].patch.engine == ENG_SLICE; }
@@ -1482,16 +1479,16 @@ COLD static void fill_view(ui_view *v)
             knob_n(v, 3, "STEPS", k->pat[k->cur].steps, k->pat[k->cur].steps * 100 / SEQ_MAXSTEPS);
         } else if (layer == BTN_GLO) {                       /* (4.0.2, Sam: SLOOP 3's MIX back) */
             put_s(v->title, "MIX")[0] = 0;
-            put_s(v->sub, "1-5 MUTE · 6-10 SOLO · ALGO: TRACK")[0] = 0; v->cols = 5;   /* (a track a column: mute above, solo below) */
-            for (int t = 0; t < NTRK; t++) {                 /* the tracks in their places: 1-5 mute, 6-10 solo */
+            put_s(v->sub, "1-6 MUTE · 7-12 SOLO")[0] = 0; v->cols = NTRK;   /* (a track a column: mute above, solo below) */
+            for (int t = 0; t < NTRK; t++) {                 /* the tracks in their places: 1-6 mute, 7-12 solo */
                 int tm = POS[t], ts = NTRK + POS[t];
                 char a[4] = { (char)('1' + POS[t]), 0, 0, 0 }, s2[4] = { 'S', (char)('1' + POS[t]), 0, 0 };
                 tile(v, tm, a, Q.t[t].mute ? T_EMPTY : T_ON, TF_LEVEL, TRK_COL[t]); v->tile[tm].lvl = (uint8_t)level_of(t);
                 tile(v, ts, s2, solo[t] ? T_ON : T_EMPTY, TF_BAR, solo[t] ? RGB(255, 210, 60) : TRK_COL[t]);
             }
-            tile(v, 10, "FILL", Q.fill ? T_WHITE : T_EMPTY, 0, 0);
-            tile(v, 11, "BAR", Q.fill_bar ? T_WHITE : T_EMPTY, 0, 0);
-            tile(v, 13, "TAP 16", T_EMPTY, 0, 0);
+            tile(v, 12, "FILL", Q.fill ? T_WHITE : T_EMPTY, 0, 0);
+            tile(v, 13, "BAR", Q.fill_bar ? T_WHITE : T_EMPTY, 0, 0);
+            tile(v, 15, "TAP", T_EMPTY, 0, 0);
             *put_u(b, v->bpm) = 0; tile(v, 14, b, T_DIM, 0, 0);
             v->tile[POS[trk]].flags |= TF_PLAY; v->tile[NTRK + POS[trk]].flags |= TF_PLAY;   /* (the track the knobs turn: framed) */
             static char LB[4][8]; static const char *const NM[4] = { "LVL ", "PAN ", "DLY ", "REV " };
@@ -1807,9 +1804,9 @@ COLD static void fill_view(ui_view *v)
             { int pan = (int)(S.trk[trk].pan.tgt * 100.0f + 0.5f) - 50; *put_i(b, pan) = 0; knob(v, 3, "PAN", b, pan + 50, 0); }
         } else if (pg == PG_GDRUM) {                             /* (4.0) GLO > DRUMS: CH LVL REV DLY */
             v->page = UI_GENERIC;
-            int dt = 0; while (dt < NTRK - 1 && !is_drum(dt)) dt++;
+            int dt = trk == PS_DRUM2 ? PS_DRUM2 : PS_DRUM;
             const gb_track *mk = &S.trk[dt];
-            knob(v, 0, "CH", "10", -1, 0);
+            knob(v, 0, "CH", dt == PS_DRUM2 ? "11" : "10", -1, 0);
             knob_n(v, 1, "LVL", level_of(dt), level_of(dt));
             int rv = (int)(mk->send_rev.tgt * 100.0f + 0.5f), dl = (int)(mk->send_dly.tgt * 100.0f + 0.5f);
             knob_n(v, 2, "REV", rv, rv); knob_n(v, 3, "DLY", dl, dl);
@@ -1918,7 +1915,7 @@ COLD static int ui_step(void)
         uint8_t *z = (uint8_t *)&W; for (uint32_t i = 0; i < sizeof W; i++) z[i] = 0;   /* (the padding too) */
         TWP("fill_view", fill_view(&W)); audio_yield();
         if (W.page == UI_SPLASH) {                           /* the start's logo: a picture each pass */
-            { uint16_t c[5]; for (int t = 0; t < NTRK; t++) c[POS[t]] = TRK_COL[t]; vis_splash((now - splash_t0) / lsb / 1000u, 0, c);   /* (3.3: the logo alone; the version is in HOME) */ } V = W; gen_drawn = msg_gen; tile_i = 0;
+            { uint16_t c[NTRK]; for (int t = 0; t < NTRK; t++) c[POS[t]] = TRK_COL[t]; vis_splash((now - splash_t0) / lsb / 1000u, 0, c);   /* (3.3: the logo alone; the version is in HOME) */ } V = W; gen_drawn = msg_gen; tile_i = 0;
         } else if (W.page == UI_VIS) {                       /* the visualiser: a new picture each pass, in sbuf when free */
             if (vis_busy()) return 0;
             vis_pass(); V = W; gen_drawn = msg_gen; tile_i = 0;
@@ -2156,7 +2153,7 @@ COLD static void proj_feed(void)
 /* each key's notes sounding (a chord: up to 5), its track; the last chord each track played (what a step writes) */
 static uint8_t key_notes[27][5], key_nn[27], key_vel[27];
 static int8_t key_trk[27];
-static uint8_t last_chord[NTRK][5] = { { 45 }, { 57 }, { 69 }, { 0 }, { 57 } }, last_chord_n[NTRK] = { 1, 1, 1, 1, 1 };   /* (3.3.7: as last_notes, not note 0) */
+static uint8_t last_chord[NTRK][5] = { { 45 }, { 57 }, { 69 }, { 0 }, { 57 }, { 0 } }, last_chord_n[NTRK] = { 1, 1, 1, 1, 1, 1 };   /* (3.3.7: as last_notes, not note 0) */
 /* (3.3.7, issue #3) the sound shown changed by hand (KNOB 1, a drum's black key, a note edited): it is also what a
  * step will be written with (the last chord played was, whatever the screen showed) */
 static void shown_note(int n) { last_notes[trk] = n; last_chord[trk][0] = (uint8_t)n; last_chord_n[trk] = 1; }
@@ -2164,7 +2161,7 @@ static struct { uint8_t on; uint32_t next; } roll[27];      /* ARP + a key: it r
 /* the free take (REC on an empty project, then play freely): the notes as played, in microseconds from the first;
  * REC on the "1" after the last bar closes it: 1, 2 or 4 bars at the tempo nearest the one set (kept within 3 %) */
 #define FT_MAX 256
-static struct { uint32_t on, off; uint8_t note, vel, trk, open; } ft_ev[FT_MAX] __attribute__((section(".lowbss")));   /* (written before read) */
+static struct { uint32_t on, off; uint8_t note, vel, trk, open; } ft_ev[FT_MAX] __attribute__((section(".bootbss")));   /* (written before read) */
 static int ft_on, ft_n;
 static uint32_t ft_t0, ft_said;
 static uint32_t ft_us(void) { return (uint32_t)(time_ticks() - ft_t0) / lsb; }   /* since the take began (< 72 s) */
@@ -3068,20 +3065,20 @@ COLD static void ed_request(void)
     case ED_SONG: {                                           /* the song: read (first), or written (first, total, entries) */
         if (n < 1) { ed_err(ED_ERR_BAD); return; }
         int first = r[0];
-        if (n >= 4) {                                         /* write: first, total, len (bars, u16), then 8 bytes an entry */
-            int total = r[1], cnt = (int)(n - 4) / 8;
-            if (total > SEQ_SONG || first + cnt > SEQ_SONG) { ed_err(ED_ERR_BAD); return; }
+        if (n >= 4) {                                         /* write: first, total, len (bars, u16), then 9 bytes an entry */
+            int total = r[1], cnt = (int)(n - 4) / 9;
+            if ((n - 4) % 9 || total > SEQ_SONG || first + cnt > SEQ_SONG) { ed_err(ED_ERR_BAD); return; }
             for (int i = 0; i < cnt; i++) {
-                const uint8_t *o = r + 4 + 8 * i; seq_song_ev *e = &Q.song[first + i];
+                const uint8_t *o = r + 4 + 9 * i; seq_song_ev *e = &Q.song[first + i];
                 e->bar = (uint16_t)(o[0] | o[1] << 8); e->mute = o[2];
                 for (int k = 0; k < SEQ_NTRK; k++) e->pat[k] = (uint8_t)(o[3 + k] < SEQ_NPAT ? o[3 + k] : 0);
             }
             Q.song_n = (uint16_t)total; Q.song_len = (uint16_t)(r[2] | r[3] << 8);
         }
-        int cnt = Q.song_n - first; cnt = cnt < 0 ? 0 : cnt > 60 ? 60 : cnt;
+        int cnt = Q.song_n - first; cnt = cnt < 0 ? 0 : cnt > 54 ? 54 : cnt;
         r[0] = (uint8_t)first; r[1] = (uint8_t)Q.song_n; ed_w16(r + 2, Q.song_len); r[4] = Q.song_play; r[5] = Q.song_rec; r[6] = (uint8_t)cnt;
-        for (int i = 0; i < cnt; i++) { const seq_song_ev *e = &Q.song[first + i]; uint8_t *o = r + 7 + 8 * i; ed_w16(o, e->bar); o[2] = e->mute; for (int k = 0; k < SEQ_NTRK; k++) o[3 + k] = e->pat[k]; }
-        ed_send(cmd, 7 + 8 * (uint32_t)cnt); return;
+        for (int i = 0; i < cnt; i++) { const seq_song_ev *e = &Q.song[first + i]; uint8_t *o = r + 7 + 9 * i; ed_w16(o, e->bar); o[2] = e->mute; for (int k = 0; k < SEQ_NTRK; k++) o[3 + k] = e->pat[k]; }
+        ed_send(cmd, 7 + 9 * (uint32_t)cnt); return;
     }
     case ED_HOME: {                                           /* the device's settings: read, or one set (id, value) */
         if (n >= 2) {
@@ -3147,7 +3144,7 @@ COLD static void ed_request(void)
         case 8: ed_mst = a < 127 ? a : -1; break;                                                         /* the master */
         case 9: if (a < NTRK && a != trk) select_track(a); break;
         case 10: if (a < NTRK) { int k = b | c << 8; if (k >= UK_BASE) apply_ukit(a, k - UK_BASE); else if (k >= FB_BASE) apply_bank(a, k - FB_BASE); else if (k >= US_BASE) { if (!is_drum(a)) apply_user(a, k - US_BASE); } else if (k < gb_npresets && (gb_presets[k].kind == K_KIT) == is_drum(a)) apply_preset(a, k); } break;
-        case 11: { int dt = -1; for (int t = 0; t < NTRK; t++) if (is_drum(t)) dt = t;      /* a drum pad's TUNE, DECAY */
+        case 11: { int dt = trk == PS_DRUM2 ? PS_DRUM2 : PS_DRUM;      /* a drum pad's TUNE, DECAY */
                  if (dt >= 0 && a < 16) { gb_patch *p = &S.trk[dt].patch; int tu = (int8_t)b, de = (int8_t)c; p->dtune[a] = (int8_t)(tu < -8 ? -8 : tu > 7 ? 7 : tu); p->ddec[a] = gb_dpack(de, gb_dlev(p->ddec[a])); } } break;   /* (3.4.2: its level kept) */
         case 12: ed_thr = (uint8_t)(a & 3u); break;                                                        /* the throws */
         case 13: { int bp = a | b << 8; if (bp >= 300 && bp <= 3000) seq_set_bpm(&Q, (float)bp * 0.1f); if (c <= 100) Q.swing = (uint8_t)c; } break;
@@ -3183,7 +3180,7 @@ COLD static void ed_request(void)
             q[18] = st->div; q[19] = st->gate; q[20] = st->swing; q[21] = st->quant;
         }
         {   /* the drum pads' TUNE (+8) and DECAY (+4), a nibble each */
-            int dt = -1; for (int t = 0; t < NTRK; t++) if (is_drum(t)) dt = t;
+            int dt = trk == PS_DRUM2 ? PS_DRUM2 : PS_DRUM;
             for (int i = 0; i < 16; i++) q[i] = dt < 0 ? 0x84 : (uint8_t)((S.trk[dt].patch.dtune[i] + 8) << 4 | (GB_DDEC(S.trk[dt].patch.ddec[i]) + 4));
         }
         r[0] = (uint8_t)op;
@@ -3295,7 +3292,7 @@ COLD static void leds(void)
     } else if (L & (1u << BTN_GLO)) {
         for (int t = 0; t < NTRK; t++) led_(14 + white_key[POS[t]], !Q.t[t].mute);
         for (int t = 0; t < NTRK; t++) led_(14 + white_key[NTRK + POS[t]], solo[t]);
-        led_(14 + white_key[10], Q.fill); led_(14 + white_key[11], Q.fill_bar != 0);
+        led_(14 + white_key[12], Q.fill); led_(14 + white_key[13], Q.fill_bar != 0);
         for (int w = 0; w < 16; w += 4) panel_glow(14 + white_key[w]);
     } else if (L & (1u << BTN_FX)) {                    /* PUNCH: the effect held */
         if (punch_key >= 0) led_(14 + punch_key, 1);
@@ -3512,7 +3509,7 @@ COLD static void keys(void)
             if (hold_erase) step_write(hold_step, 0);
             hold_step = -1; hold_more = 0; Q.batch = 0;
         }
-        if ((rel & (1u << k)) && (L & (1u << BTN_GLO)) && white_of[k] == 10) seq_fill(&Q, 0);
+        if ((rel & (1u << k)) && (L & (1u << BTN_GLO)) && white_of[k] == 12) seq_fill(&Q, 0);
         if ((rel & (1u << k)) && k == punch_key) {          /* the punch-in let go: another still held, or none */
             uint32_t still = (L & (1u << BTN_FX)) ? (panel_keys() | ek_held) & ~(1u << k) : 0u;
             punch_key = -1;
@@ -3559,8 +3556,8 @@ COLD static void keys(void)
             if (k == 1) { ml_on = (uint8_t)!ml_on; ml_pick = 0; say(ml_on ? "MIDI LEARN: TURN A KNOB" : "MIDI LEARN DONE"); continue; }   /* (F#3, as SLOOP) */
             if (w >= 0 && w < NTRK) seq_mute(&Q, POS[w], !Q.t[POS[w]].mute);
             if (w >= NTRK && w < 2 * NTRK) solo[POS[w - NTRK]] = (uint8_t)!solo[POS[w - NTRK]];
-            if (w == 10) seq_fill(&Q, 1);
-            if (w == 11) { if (Q.fill_bar) Q.fill_bar = 0; else seq_fill_next_bar(&Q); }
+            if (w == 12) seq_fill(&Q, 1);
+            if (w == 13) { if (Q.fill_bar) Q.fill_bar = 0; else seq_fill_next_bar(&Q); }
             if (w == 15) tap_tempo();
             continue;
         }
@@ -4517,7 +4514,7 @@ COLD static void encoders(void)
             int f = pg == PG_SYS ? (kn == 0 ? 1 : kn == 1 ? 2 : kn == 2 ? 0 : -1) : pg == PG_MIDI ? (kn == 0 ? 0 : kn == 2 ? 1 : kn == 3 ? 7 : -1)
                                  : (kn == 0 ? 6 : kn == 1 ? 4 : kn == 2 ? 5 : kn == 3 ? 3 : -1);
             if (f == 0) { int x = MC.in + d; MC.in = (uint8_t)(x < 0 ? 0 : x >= MIDI_IN_N ? MIDI_IN_N - 1 : x);
-                say(MC.in == MIDI_IN_TRACKS ? "CHANNEL 1-5: TRACKS · 10: DRUMS" : MC.in == MIDI_IN_SEL ? "ALL CHANNELS: THE TRACK SELECTED" : "MIDI IN OFF"); }
+                say(MC.in == MIDI_IN_TRACKS ? "1-6 TRACKS · 10/11 DRUMS" : MC.in == MIDI_IN_SEL ? "ALL CHANNELS: THE TRACK SELECTED" : "MIDI IN OFF"); }
             if (f == 1) { int x = MC.out + d; MC.out = (uint8_t)(x < 0 ? 0 : x >= MIDI_OUT_N ? MIDI_OUT_N - 1 : x);
                 say(MC.out == MIDI_OUT_KEYS ? "OUT: THE KEYS" : MC.out == MIDI_OUT_SEQ ? "OUT: KEYS, SEQUENCER, ARP" : "MIDI OUT OFF"); }
             if (f == 2) { MC.sync = (uint8_t)(d > 0 ? MIDI_SYNC_EXT : MIDI_SYNC_INT);
@@ -4586,7 +4583,7 @@ COLD static void encoders(void)
             continue;
         }
         if (pg == PG_GDRUM) {                                  /* (4.0) GLO > DRUMS: CH, LVL, REV, DLY of the drum track */
-            int dt = 0; while (dt < NTRK - 1 && !is_drum(dt)) dt++;
+            int dt = trk == PS_DRUM2 ? PS_DRUM2 : PS_DRUM;
             gb_track *mk = &S.trk[dt];
             if (kn == 1) sm_set(&mk->level, clamp01(mk->level.tgt + 0.01f * (float)da));
             if (kn == 2) sm_set(&mk->send_rev, clamp01(mk->send_rev.tgt + 0.01f * (float)da));
