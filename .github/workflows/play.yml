@@ -1,0 +1,58 @@
+name: Floop browser player
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'play/**'
+      - 'scripts/build-play.py'
+      - 'scripts/test-play.cjs'
+      - '.github/workflows/play.yml'
+  workflow_run:
+    workflows: ['Release Floop for FM-1 and RemoteFM1']
+    types: [completed]
+    branches: [main]
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+  public:
+
+permissions:
+  contents: read
+concurrency:
+  group: floop-browser
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Fetch and verify published modules
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/build-play.py
+      - name: Boot and play each release
+        run: |
+          node --check play/player.js
+          node scripts/test-play.cjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

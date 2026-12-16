@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-only
+'use strict';
+const $=id=>document.getElementById(id);
+const display=document.querySelector('canvas').getContext('2d',{alpha:false});
+const device=document.querySelector('.device'), select=$('version');
+const pads=[], keys=[], held=new Map();
+let worker, context, gain, next=0, pending=0, ready=false, muted=true, epoch=0;
+let releases=[], watchdog;
+function status(text,state='') {
+  $('status').textContent=text;
+  $('status').className=state;
+}
+function post(type,id,value) {
+  if(!ready)return;
+  if(type==='button'&&id===10&&value)$('listen').textContent='▶ / ■  Play';
+  worker.postMessage({type,id,value});
+}
+function audioLabel() {
+  $('sound').textContent=muted?'Enable audio':'Mute';
+  $('sound').setAttribute('aria-pressed',String(!muted));
+}
+function audio(enable=true) {
+  try {
+    if(!context) {
+      const Context=window.AudioContext||window.webkitAudioContext;
+      context=new Context({latencyHint:'interactive'});
+      gain=context.createGain();
+      gain.gain.value=0;
+      gain.connect(context.destination);
+    }
+    if(context.state!=='running') context.resume().catch(()=>status('Tap Enable audio to resume.','error'));
+    muted=!enable;
+    gain.gain.setTargetAtTime(muted?0:.55,context.currentTime,.009);
+    audioLabel();
+  } catch { status('Audio unavailable. Try a current browser.','error'); }
+}
+function gesture() { if(!context||context.state!=='running') audio(!context||!muted); }
+function togglePlay() {
+  if(!ready)return;
+  audio(true);
+  post('button',10,1);
+  post('button',10,0);
+}
+$('sound').onclick=()=>audio(muted);
+$('listen').onclick=togglePlay;
+$('guide').onclick=()=>$('help').showModal();
+$('close').onclick=()=>$('help').close();
+
+// Schedule short buffers at the native 44.1 kHz rate. The audio context
+// resamples to the output device. Avoid queuing seconds of stale input.
+let silentAt=0;
+function pump(){
+  if(!ready || document.hidden)return;
+  const running=context?.state==='running';
+  const now=running?context.currentTime:performance.now()/1000;
+  if(!running && now<silentAt)return;
+  if(running && next-now+pending*512/44100>.046)return;
+  if(pending>=4)return;
+  const batches=running?1:3;
+  if(!running)silentAt=now+1536/44100;
+  for(let i=0;i<batches;i++) {
+    pending++;
+    worker.postMessage({type:'render',blocks:4});
+  }
+}
+setInterval(pump,7);
+function schedule(data) {
+  pending--;
+  if(context?.state!=='running'||document.hidden)return;
+  const buffer=context.createBuffer(2,data.length/2,44100);
+  for(let c=0;c<2;c++) {
+    const out=buffer.getChannelData(c);
+    for(let i=0;i<out.length;i++)out[i]=data[i*2+c]/32768;
+  }
+  const src=context.createBufferSource();
+  src.buffer=buffer;
+  src.connect(gain);
+  next=Math.max(next,context.currentTime+.006);
+  src.start(next);
+  next+=buffer.duration;
+}
+
+function stop() {
+  clearTimeout(watchdog);
+  clearInputs();
+  ready=false;
+  pending=next=0;
+  worker?.terminate();
+  worker=null;
+  if(context) {
+    context.close().catch(()=>{});
+    context=gain=null;
+  }
+  muted=true;
+  audioLabel();
+  $('listen').textContent='▶  Play demo';
+  pads[10].classList.remove('pulse');
+  device.setAttribute('aria-busy','true');
+  $('sound').disabled=$('listen').disabled=true;
+  display.clearRect(0,0,240,240);
+}
+function fail(message) {
+  stop();
+  status(message+' Choose another release or restart.','error');
+}
+async function loadRelease(){
+  const item=releases[select.selectedIndex];
+  if(!item)return;
+  const seq=++epoch;
+  stop();
+  $('restart').disabled=false;
+  $('download').href='https://github.com/DenisMtfl/Floop/releases/tag/'+encodeURIComponent(item.tag);
+  history.replaceState(null,'','#'+encodeURIComponent(item.tag));
+  status('Loading '+item.tag+'…');
+  try {
+    const res=await fetch('./modules/'+item.file,{signal:AbortSignal.timeout(30000)});
+    if(!res.ok)throw Error('Release unavailable.');
+    const bytes=await res.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    if(seq!==epoch)return;
+    const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+    if(hex!==item.sha256)throw Error('Firmware checksum failed.');
+    worker=new Worker('./engine.js');
+    worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
+    worker.onmessage=({data})=>{
+      if(seq!==epoch)return;
+      if(data.type==='error')return fail(data.message);
+      if(data.type==='ready') {
+        clearTimeout(watchdog);
+        ready=true;
+        device.setAttribute('aria-busy','false');
+        $('sound').disabled=$('listen').disabled=false;
+        master=Math.max(0,Math.min(1023,data.master));
+        knobs[7].label(master);
+        status('Ready · Play a key or start the demo.','on');
+        pump();
+      } else if(data.type==='screen'){
+        display.putImageData(new ImageData(data.pixels,240,240),0,0);
+        pads[10].classList.toggle('pulse',!!data.led);
+      } else if(data.type==='audio')schedule(data.audio);
+    };
+    watchdog=setTimeout(()=>fail('Startup timed out.'),10000);
+    worker.postMessage({type:'load',bytes},[bytes]);
+  }catch(e){if(seq===epoch)fail(e.message);}
+}
+select.onchange=loadRelease;
+$('restart').onclick=loadRelease;
+
+function hold(node,source){
+  if(!ready||held.has(source))return;
+  gesture();
+  const id=Number(node.dataset.id);
+  if(!node.classList.contains('down'))post(node.dataset.kind,id,1);
+  held.set(source,node);
+  node.classList.add('down');
+}
+function release(source) {
+  const node=held.get(source);
+  if(!node)return;
+  held.delete(source);
+  if(Array.from(held.values()).includes(node))return;
+  node.classList.remove('down');
+  post(node.dataset.kind,Number(node.dataset.id),0);
+}
+function clearInputs() {
+  for(const src of [...held.keys()])release(src);
+  post('clear');
+}
+window.addEventListener('blur',clearInputs);
+document.addEventListener('visibilitychange',()=>{
+  clearInputs();
+  if(document.hidden&&context)audio(false);
+  if(!document.hidden&&ready)pump();
+});
+function control(parent,kind,id,name,title) {
+  const el=document.createElement('button');
+  el.type='button';
+  el.textContent=name;
+  el.setAttribute('aria-label',title);
+  el.className=kind==='button'?'pad':'key';
+  el.dataset.kind=kind;
+  el.dataset.id=id;
+  el.onpointerdown=e=>{
+    if(e.button!==0)return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    hold(el,e.pointerId);
+  };
+  if(kind==='note')el.onpointermove=e=>{
+    if(!el.hasPointerCapture(e.pointerId))return;
+    const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key');
+    if(held.get(e.pointerId)!==key){
+      release(e.pointerId);
+      if(key)hold(key,e.pointerId);
+    }
+  };
+  el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>release(e.pointerId);
+  el.onclick=e=>{if(e.detail===0){hold(el,el);release(el);}};
+  el.oncontextmenu=e=>e.preventDefault();
+  $(parent).append(el);
+  return el;
+}
+const names=['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','▶','●','OCT−','OCT+'];
+for(const i of [0,1,2,3,4,5,6,7,8,9,12,13,10,11]){
+  pads[i]=control(i<6?'modes':'actions','button',i,names[i],i===10?'Play / stop':i===11?'Record':names[i]);
+}
+const whiteKeys='ASDFGHJKL;', blackKeys='WERTYIO';
+const shortcuts=new Map();
+let whites=0,blacks=0;
+for(let i=0;i<27;i++) {
+  const midi=i+53, pitch=midi%12;
+  const sharp=[1,3,6,8,10].includes(pitch);
+  const letter=(sharp?blackKeys[blacks++]:whiteKeys[whites++])||'';
+  const name=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][pitch]+(Math.floor(midi/12)-1);
+  const el=control('keyboard','note',i,letter,name);
+  if(sharp) {
+    el.classList.add('sharp');
+    el.style.left=whites*100/16+'%';
+  }
+  if(letter)shortcuts.set(letter,el);
+  keys.push(el);
+}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||$('help').open||e.target===select)return;
+  const key=shortcuts.get(e.key.toUpperCase());
+  if(e.code==='Space'||key) {
+    e.preventDefault();
+    if(e.repeat)return;
+    if(key)hold(key,e.code);else togglePlay();
+  }
+});
+document.addEventListener('keyup',e=>release(e.code));
+let master=600;
+const knobs=[];
+for(const [id,title] of [[7,'MASTER'],[0,'SELECT'],[2,'PRESETS'],[1,'ALGORITHM'],[3,'K1'],[4,'K2'],[5,'K3'],[6,'K4']]){
+  const label=document.createElement('label');
+  label.textContent=title;
+  const el=document.createElement('button');
+  el.className='dial';
+  el.setAttribute('aria-label',title);
+  el.title=title+' · Drag vertically or use arrow keys';
+  el.append(document.createElement('b'));
+  label.append(el);
+  $(id>=3&&id<=6?'params':'primary').append(label);
+  let angle=0, y=0, moved=false;
+  const draw=v=>el.style.setProperty('--turn',(id===7?v*270/1023-135:angle)+'deg');
+  knobs[id]={label:draw};
+  const turn=steps=>{
+    if(!ready||!steps)return;
+    gesture();
+    if(id===7){
+      master=Math.max(0,Math.min(1023,master+steps*16));
+      post('master',id,master);
+    }else{
+      angle+=steps*9;
+      post('knob',id,steps);
+    }
+    draw(master);
+  };
+  el.onwheel=e=>{e.preventDefault();turn(-Math.sign(e.deltaY));};
+  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);y=e.clientY;moved=false;};
+  el.onpointermove=e=>{
+    if(!el.hasPointerCapture(e.pointerId))return;
+    const steps=Math.trunc((y-e.clientY)/5);
+    if(steps){turn(steps);moved=true;y-=steps*5;}
+  };
+  el.onkeydown=e=>{
+    if(['ArrowRight','ArrowUp','ArrowLeft','ArrowDown'].includes(e.key)){
+      e.preventDefault();turn(['ArrowRight','ArrowUp'].includes(e.key)?1:-1);
+    }
+  };
+  el.onclick=e=>{if(!moved||e.detail===0)turn(e.shiftKey?-1:1);};
+}
+fetch('./releases.json',{cache:'no-cache'}).then(r=>r.json()).then(items=>{
+  if(!items.length)throw Error('No releases');
+  releases=items;
+  select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-BT-USB-.*/,''),x.tag)));
+  select.disabled=false;
+  const requested=decodeURIComponent(location.hash.slice(1));
+  if(items.some(x=>x.tag===requested))select.value=requested;
+  loadRelease();
+}).catch(()=>status('Cannot load releases. Reload the page or open Release files.','error'));

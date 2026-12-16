@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eeeae1">
+<title>Floop · Play in your browser</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./player.js" defer></script>
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 56 32" width="50" height="32" fill="none" stroke="currentColor" stroke-width="5.6" aria-hidden="true"><path d="M27 16C20 6 18 4 13 4a12 12 0 0 0 0 24c10 0 20-24 29-24a12 12 0 0 1 0 24c-5 0-8-4-10-6"/></svg> Floop</h1>
+  <span class="edition">BROWSER EDITION</span>
+  <nav><button id="guide">How to play</button><a href="https://github.com/DenisMtfl/Floop" target="_blank" rel="noopener">GitHub ↗</a></nav>
+</header>
+<main>
+  <section class="toolbar" aria-label="Session">
+    <label for="version">RELEASE</label>
+    <select id="version" disabled aria-label="Firmware release"><option>Loading…</option></select>
+    <button id="restart" title="Restart this release" aria-label="Restart this release" disabled>↻</button>
+    <div class="space"></div>
+    <button id="listen" disabled>▶ &nbsp; Play demo</button>
+    <button id="sound" disabled>Enable audio</button>
+  </section>
+  <section class="device" aria-label="Virtual Floop FM-1" aria-busy="true">
+    <div class="stamp"><span>FLOOP</span><i></i><small>FM–1 &nbsp; / &nbsp; GROOVEBOX</small></div>
+    <div class="panel">
+      <div class="side left"><div class="knobs" id="primary"></div><div class="buttons" id="modes"></div></div>
+      <div class="bezel"><canvas width="240" height="240" aria-label="Live firmware display"></canvas></div>
+      <div class="side right"><div class="knobs" id="params"></div><div class="buttons" id="actions"></div></div>
+    </div>
+    <div class="keyboard" aria-label="27 note keyboard" id="keyboard"></div>
+  </section>
+  <div class="statusline"><span id="status" role="status">Connecting to release library…</span><span class="tip">Drag knobs ↕ &nbsp; · &nbsp; Space to play</span></div>
+</main>
+<footer><span>Based on <a href="https://github.com/isod89/sloop3-fm1">SLOOP 3</a> &amp; <a href="https://github.com/Quixotic7/FM1VST">FM1VST</a></span><a id="download" href="https://github.com/DenisMtfl/Floop/releases" target="_blank" rel="noopener">Release files ↗</a></footer>
+<dialog id="help">
+  <button id="close" aria-label="Close instructions">×</button>
+  <h2>Play Floop</h2>
+  <p>Pick a release, then press <b>Play demo</b> or touch a piano key. Start at low volume. Press <b>Space</b> to toggle playback.</p>
+  <p>Use the letters printed on the keys for chords. Drag a knob up or down, scroll over it, or focus it and use the arrow keys.</p>
+  <p><b>Algorithm</b> selects a track. <b>Presets</b> changes the sound. Hold <b>Home</b> to see shortcuts. K1–K4 follow the display.</p>
+  <p>Each session runs the real RemoteFM1 module in your browser. Restarting, reloading or switching versions clears changes. Physical USB, Wi-Fi and Bluetooth require an FM-1.</p>
+  <a href="https://github.com/DenisMtfl/Floop#quick-controls" target="_blank" rel="noopener">Open full controls ↗</a>
+</dialog>
+</body></html>
