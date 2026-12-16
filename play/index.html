@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eeeae1">
 <title>Floop · Play in your browser</title>
-<link rel="stylesheet" href="./style.css">
-<script src="./player.js" defer></script>
+<link rel="stylesheet" href="./style.css?v=370">
+<script src="./player.js?v=370" defer></script>
 </head>
 <body>
 <header>
@@ -24,12 +24,21 @@
     <button id="sound" disabled>Enable audio</button>
   </section>
   <section class="device" aria-label="Virtual Floop FM-1" aria-busy="true">
-    <div class="stamp"><span>FLOOP</span><i></i><small>FM–1 &nbsp; / &nbsp; GROOVEBOX</small></div>
+    <div class="stamp"><span>FLOOP</span><i></i><button type="button" id="stepMode" hidden>Step sequencer</button><small>FM–1 &nbsp; / &nbsp; GROOVEBOX</small></div>
     <div class="panel">
       <div class="side left"><div class="knobs" id="primary"></div><div class="buttons" id="modes"></div></div>
       <div class="bezel"><canvas width="240" height="240" aria-label="Live firmware display"></canvas></div>
       <div class="side right"><div class="knobs" id="params"></div><div class="buttons" id="actions"></div></div>
     </div>
+    <section id="steps" aria-label="Step sequencer" hidden>
+      <div class="stepTools">
+        <div><button id="prevTrack" aria-label="Previous track">&#8249;</button><b id="track"></b><button id="nextTrack" aria-label="Next track">&#8250;</button></div>
+        <div><button id="lower" aria-label="Previous note or pad">&#8722;</button><b id="pitch"></b><button id="higher" aria-label="Next note or pad">+</button></div>
+        <span>Tap a step to turn it on or off</span>
+        <button id="undoStep" aria-label="Undo last edit">Undo</button>
+      </div>
+      <div id="switches"></div>
+    </section>
     <div class="keyboard" aria-label="27 note keyboard" id="keyboard"></div>
   </section>
   <div class="statusline"><span id="status" role="status">Connecting to release library…</span><span class="tip">Drag knobs ↕ &nbsp; · &nbsp; Space to play</span></div>
@@ -41,6 +50,8 @@
   <p>Pick a release, then press <b>Play demo</b> or touch a piano key. Start at low volume. Press <b>Space</b> to toggle playback.</p>
   <p>Use the letters printed on the keys for chords. Drag a knob up or down, scroll over it, or focus it and use the arrow keys.</p>
   <p><b>Algorithm</b> selects a track. <b>Presets</b> changes the sound. Hold <b>Home</b> to see shortcuts. K1–K4 follow the display.</p>
+  <p>From Home in v3.7 or later, press <b>SEQ</b>. Tap numbered steps to add or remove them. Use the arrows to switch tracks and + or &minus; to change the next note or drum sound. Try a kick on 1, 5, 9 and 13 on track 6. Use OCT&minus; / OCT+ for longer patterns.</p>
+  <p>A synth step includes its whole chord. Drum steps affect only the selected sound. Hold <b>EDIT</b> and tap <b>OCT&minus;</b> to undo. Press <b>SEQ</b> again for detailed editing or <b>HOME</b> to return to the keyboard.</p>
   <p>Each session runs the real RemoteFM1 module in your browser. Restarting, reloading or switching versions clears changes. Physical USB, Wi-Fi and Bluetooth require an FM-1.</p>
   <a href="https://github.com/DenisMtfl/Floop#quick-controls" target="_blank" rel="noopener">Open full controls ↗</a>
 </dialog>

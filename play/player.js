@@ -82,6 +82,8 @@ function schedule(data) {
 
 function stop() {
   clearTimeout(watchdog);
+  showSteps(null);
+  $('stepMode').hidden=true;
   clearInputs();
   ready=false;
   pending=next=0;
@@ -120,7 +122,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js');
+    worker=new Worker('./engine.js?v=370');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -128,6 +130,7 @@ async function loadRelease(){
       if(data.type==='ready') {
         clearTimeout(watchdog);
         ready=true;
+        $('stepMode').hidden=!data.easy;
         device.setAttribute('aria-busy','false');
         $('sound').disabled=$('listen').disabled=false;
         master=Math.max(0,Math.min(1023,data.master));
@@ -136,6 +139,7 @@ async function loadRelease(){
         pump();
       } else if(data.type==='screen'){
         display.putImageData(new ImageData(data.pixels,240,240),0,0);
+        showSteps(data.steps);
         pads[10].classList.toggle('pulse',!!data.led);
       } else if(data.type==='audio')schedule(data.audio);
     };
@@ -220,8 +224,77 @@ for(let i=0;i<27;i++) {
   if(letter)shortcuts.set(letter,el);
   keys.push(el);
 }
+// The large switches and LCD send exactly the same white-key events as
+// the panel. Never infer a pattern from clicks or change historical builds.
+const white=keys.filter(key=>!key.classList.contains('sharp'));
+let grid=null;
+const switches=white.map((key,i)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.onclick=()=>tapStep(i);
+  $('switches').append(button);
+  return button;
+});
+function tapStep(i){
+  if(!grid||i<0||i>=grid.count)return;
+  hold(white[i],switches[i]);
+  release(switches[i]);
+}
+function showSteps(state){
+  if(!state&&!grid)return;
+  if(!!state!==!!grid){
+    if(!$('status').classList.contains('error')){
+      status(state?'Tap steps to edit. Use + or - to change the note or pad.':'Ready to play.','on');
+    }
+    $('keyboard').hidden=!!state;
+    $('steps').hidden=!state;
+    $('stepMode').textContent=state?'Back to keys':'Step sequencer';
+    pads[9].classList.toggle('selected',!!state);
+    display.canvas.classList.toggle('editable',!!state);
+  }
+  const prev=grid;
+  grid=state;
+  if(!state)return;
+  if(state.track!==prev?.track){
+    $('track').textContent='Track '+state.track;
+    $('pitch').textContent=state.drum?'Pad':'Note';
+    $('prevTrack').disabled=state.track===1;
+    $('nextTrack').disabled=state.track===6;
+  }
+  if(prev&&prev.first===state.first&&prev.count===state.count&&
+     prev.hits===state.hits&&prev.cursor===state.cursor)return;
+  switches.forEach((button,i)=>{
+    const step=state.first+i+1;
+    button.disabled=i>=state.count;
+    button.textContent=button.disabled?'':String(step);
+    button.setAttribute('aria-label','Step '+step);
+    button.setAttribute('aria-pressed',String(!!(state.hits&(1<<i))));
+    button.classList.toggle('current',state.cursor===i);
+  });
+}
+$('stepMode').onclick=()=>{
+  if(held.size)return;
+  if(!grid){gesture();post('openSteps');}
+  else {hold(pads[6],pads[6]);release(pads[6]);}
+};
+$('undoStep').onclick=()=>{
+  if(!grid||held.size)return;
+  for(const id of [4,12]){post('button',id,1);post('button',id,0);}
+};
+$('prevTrack').onclick=()=>post('knob',1,-1);
+$('nextTrack').onclick=()=>post('knob',1,1);
+$('lower').onclick=()=>post('knob',3,-1);
+$('higher').onclick=()=>post('knob',3,1);
+display.canvas.onclick=e=>{
+  if(!grid)return;
+  const r=display.canvas.getBoundingClientRect();
+  const x=(e.clientX-r.left)*240/r.width;
+  const y=(e.clientY-r.top)*240/r.height-40;
+  if(y>=0&&y<144&&x>=0&&x<240)tapStep(Math.floor(y/36)*4+Math.floor(x/60));
+};
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||$('help').open||e.target===select)return;
+  // Space always controls transport. Enter activates a focused step.
   const key=shortcuts.get(e.key.toUpperCase());
   if(e.code==='Space'||key) {
     e.preventDefault();

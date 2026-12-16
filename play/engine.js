@@ -33,12 +33,18 @@ class Instrument {
 
   input(type,id,value) {
     const {mem:m,p}=this;
-    if (type==='master') {
+    if(type==='openSteps' && this.e.floop_steps) {
+      // Start from Home even if SEQ was last on the advanced editor.
+      this.input('button',6,1);
+      this.input('button',6,0);
+      this.seqAt=this.ms+60;
+    } else if (type==='master') {
       m.setInt32(p[6],Math.max(0,Math.min(1023,value)),true);
     } else if (type==='knob') {
       const addr=p[5]+4*m.getUint8(p[14]+id);
       m.setInt32(addr,m.getInt32(addr,true)+value*m.getInt8(p[15]+id),true);
     } else if (type==='clear') {
+      this.seqAt=null;
       this.release.clear();
       for (let i=1;i<=4;i++) m.setUint32(p[i],0,true);
     } else if (type==='note'||type==='button') {
@@ -67,6 +73,11 @@ class Instrument {
           mem.setUint32(r.addr,mem.getUint32(r.addr,true)&~r.mask,true);
           this.release.delete(tag);
         }
+        if(this.seqAt!=null && this.ms>=this.seqAt){
+          this.seqAt=null;
+          this.input('button',9,1);
+          this.input('button',9,0);
+        }
         e.rfm1_tick(this.ms);
         if (this.ms%15===0) e.rfm1_frame();
         else e.rfm1_idle();
@@ -78,6 +89,17 @@ class Instrument {
     }
     if (e.rfm1_halted()) throw Error('Firmware halted. Restart to try again.');
     return samples;
+  }
+
+  // Optional read-only snapshot provided by Floop 3.7+. The firmware
+  // remains the only sequencer, including for edits during playback.
+  steps() {
+    const read=this.e.floop_steps;
+    const state=read?.(0);
+    if(!state)return null;
+    const details=read(1);
+    return {hits:state&65535, count:(state>>>16)&31, cursor:((state>>>21)&31)-1,
+      first:(details&15)*16, track:1+((details>>>4)&15), drum:!!(details&256)};
   }
 
   screen() {
@@ -102,7 +124,7 @@ else {
         synth=new Instrument(data.bytes);
         // Let the input matrix settle before the first user gesture.
         synth.render(90);
-        self.postMessage({type:'ready',master:synth.mem.getInt32(synth.p[6],true)});
+        self.postMessage({type:'ready',easy:!!synth.e.floop_steps,master:synth.mem.getInt32(synth.p[6],true)});
       } else if(data.type==='render') {
         const audio=synth.render(data.blocks);
         self.postMessage({type:'audio',audio},[audio.buffer]);
@@ -113,7 +135,7 @@ else {
       if(synth.ms-last>=30) {
         last=synth.ms;
         const pixels=synth.screen();
-        self.postMessage({type:'screen',pixels,led:synth.mem.getUint8(synth.p[10])},[pixels.buffer]);
+        self.postMessage({type:'screen',pixels,steps:synth.steps(),led:synth.mem.getUint8(synth.p[10])},[pixels.buffer]);
       }
     } catch (error) { self.postMessage({type:'error',message:error.message}); }
   };

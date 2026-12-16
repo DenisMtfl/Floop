@@ -76,3 +76,35 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
 }
 .toolbar #listen{min-width:120px}.toolbar #sound{min-width:115px}
 @media(max-width:780px){.toolbar #listen,.toolbar #sound{min-width:0}}
+
+.keyboard[hidden],#steps[hidden]{display:none}
+#stepMode{border:1px solid #6b3017;border-radius:20px;padding:7px 14px;font:700 13px var(--mono);background:#ffead0;box-shadow:0 2px #8e3b18}
+#stepMode:hover,.pad.selected{background:#241f1b;color:#fff4db}
+canvas.editable{cursor:pointer;touch-action:manipulation}
+#steps{margin-top:2.2%;background:#211e1c;border-radius:14px;padding:10px 12px 14px;box-shadow:0 2px #ffb789;color:#fff3dd;font:600 14px var(--mono)}
+.stepTools,.stepTools div{display:flex;align-items:center}
+.stepTools{gap:20px;margin-bottom:10px}
+.stepTools div{gap:10px}
+.stepTools span{margin-left:auto;color:#dfd3bf;font-weight:400;font-size:13px}
+.stepTools button{background:#453e37;color:white;width:38px;height:34px;border-radius:7px;font:23px Arial}
+.stepTools #undoStep{width:auto;padding:0 12px;font:600 13px var(--mono);color:#ffd29e}
+@media(max-width:370px){.stepTools button{width:30px}.stepTools #undoStep{padding:0 6px}}
+.stepTools button:disabled,#switches button:disabled{opacity:.35;cursor:default}
+#switches{display:grid;grid-template-columns:repeat(16,1fr);gap:clamp(3px,.6cqw,7px)}
+#switches button{position:relative;min-width:0;height:clamp(50px,7cqw,72px);border-radius:7px;background:#48433e;color:#fff8e4;box-shadow:inset 0 -4px #302c29;font-size:17px}
+#switches button:nth-child(4n+1){background:#665d52}
+#switches button[aria-pressed=true]{background:#ff9b55;color:#251a0d;box-shadow:inset 0 -4px #b15a2a}
+#switches button.current:before{content:'';position:absolute;inset:5px 15% auto;height:5px;background:#fff;border-radius:3px;box-shadow:0 0 5px #fff}
+#steps button:enabled:hover{filter:brightness(1.17)}
+#steps button:enabled:active{transform:translateY(2px)}
+#steps :focus-visible{outline-color:#fff}
+@media(max-width:780px){
+  .stamp small,.stepTools span{display:none}
+  #steps{margin-top:18px;padding:8px 8px 11px;font-size:12px}
+  .stepTools{justify-content:space-between;gap:4px;margin-bottom:8px}
+  .stepTools div{gap:6px}
+  #switches{grid-template-columns:repeat(8,1fr);gap:5px}
+  #switches button{font-size:14px;height:44px}
+  #stepMode{font-size:11px;padding:6px 10px}
+}
+@media(max-width:480px){#switches{grid-template-columns:repeat(4,1fr)}}

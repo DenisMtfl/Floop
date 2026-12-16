@@ -10,7 +10,7 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.6.2 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.7.0 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
 The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal changes as a musical control and pair Bluetooth headphones. The ESP32-S3 is optional for a larger library and multi-pad kit conversion. The new hardware paths still need a physical test.
 
@@ -26,6 +26,18 @@ The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal ch
 Both builds use the exact factory samples from Floop 3.5.0. All nine sets and 50 zones are included. The [sample rate comparison](docs/DIRECT.md#factory-samples) shows which sounds changed since 3.6.0. User samples and synth engines are unchanged.
 
 Floop 3.6.2 speeds up the startup decoder and reduces the stack used by the mixer and reverb. The decoder runs once at power-up. A physical cold boot test is still needed. See [measurements and limitations](docs/DIRECT.md#startup-and-audio-tests).
+
+## Step sequencer
+
+From **HOME**, tap **SEQ** once. In the [browser player](https://denismtfl.github.io/Floop/), choose **Step sequencer**. Available from v3.7.0.
+
+1. Choose a track with **ALGORITHM** or the browser arrows. Try track **6** for an empty drum kit pattern in the demo.
+2. Pick a drum or pitch with **K1**. Tap white keys **1, 5, 9, 13** for a steady beat. In the browser, tap the numbered pads or the display.
+3. Press **PLAY**. Tap any step again to remove it. Select a snare with **K1** and add it on **5** and **13**.
+
+Each drum sound has its own row. Switching off a synth step removes its whole chord. To undo, press **Undo** in the browser or hold **EDIT** and tap **OCT-**. **K2** sets velocity for new hits, **K3** swing and **K4** tempo. **OCT- / OCT+** move through longer patterns in groups of 16.
+
+**HOME** returns to the keyboard. Tap **SEQ** a second time for the piano roll or detailed drum grid. Hold **SEQ** with a step for fine edits. When recording is armed or running, the keys play notes.
 
 ## Quick controls
 
@@ -54,7 +66,7 @@ Back up projects before upgrading. Floop 3.5 and 3.6 read five-track projects an
 
 | Feature | Implementation | Status |
 |---|---|---|
-| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.6.2 | Compiled |
+| Floop groovebox | FM-1 firmware based on SLOOP 3.4.4-beta, updated to Floop 3.7.0 | Compiled |
 | FM-1 hotspot | One phone, WPA2, local browser upload to a free USR slot | Experimental |
 | USB stick | Direct FAT32 root import, read-only on the stick | Experimental |
 | Ghost | Wi-Fi signal strength controls synth notes or the master filter | Experimental |
@@ -109,7 +121,7 @@ The ESP32-S3 is an optional sample-library companion. Samples are loaded into FM
 ## Get started
 
 1. Read the [installation guide](docs/INSTALLATION.md), especially the backup and wiring warnings.
-2. Download the [paired release](https://github.com/DenisMtfl/Floop/releases/tag/v3.6.2-BT-USB-R4.1-exp) and verify your download against its `SHA256SUMS.txt`.
+2. Download the [paired release](https://github.com/DenisMtfl/Floop/releases/tag/v3.7.0-BT-USB-R4.1-exp) and verify your download against its `SHA256SUMS.txt`.
 3. Install the latest Floop FM-1 candidate using its browser installer. To use the optional sample-library bridge, flash the ESP32-S3 **N16R8** using its COM/UART USB port.
 4. For the optional bridge, connect the ESP32's native USB/OTG port to the FM-1 in USB device mode, join the ESP32's Wi-Fi network and open `http://192.168.4.1`.
 5. Follow the [hardware validation plan](docs/HARDWARE_TEST_PLAN.md) before using important samples or projects.

@@ -30,6 +30,40 @@ for(const {file,sha256,tag} of catalog){
   synth.render(30);
   assert(sound.some(x=>Math.abs(x)>100),'silent key');
   synth.input('clear');
+  if(tag.startsWith('v3.7.0-'))assert(synth.e.floop_steps,'missing step readout');
+  if(synth.e.floop_steps){
+    function tap(kind,id,value=1){
+      synth.input(kind,id,value);
+      if(kind==='button'||kind==='note')synth.input(kind,id,0);
+      synth.render(90);
+    }
+    tap('openSteps');
+    assert.equal(synth.steps().track,2);
+    tap('knob',1,4);
+    const kit=synth.steps();
+    assert.equal(kit.track,6);
+    assert(kit.drum && kit.count===16);
+    tap('note',7); // white key 5
+    assert.equal(synth.steps().hits,kit.hits^16);
+    tap('button',10);
+    assert(synth.steps().cursor>=0);
+    tap('note',7);
+    assert.equal(synth.steps().hits,kit.hits);
+    for(const id of [4,12]){
+      synth.input('button',id,1);
+      synth.input('button',id,0);
+    }
+    synth.render(90);
+    assert.equal(synth.steps().hits,kit.hits^16,'undo');
+    tap('button',10);
+    tap('button',9);
+    assert.equal(synth.steps(),null,'advanced editor');
+    tap('openSteps');
+    assert.equal(synth.steps().track,6);
+    tap('button',6);
+    assert.equal(synth.steps(),null,'home');
+    console.log(tag,'step sequencer, playhead and undo passed');
+  }
   synth.e.rfm1_shutdown();
   console.log(tag,'display, demo, encoder and note passed');
 }

@@ -1,5 +1,6 @@
 # Local build products and temporary test output
 /build/
+/_site/
 /tmp/
 *.o
 *.elf
