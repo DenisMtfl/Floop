@@ -53,7 +53,7 @@ For Floop 3.6 on the FM-1 alone, skip the ESP32 installation and use the [direct
 
 - First back up the original firmware and all data with [M-Flasher](https://github.com/jvitkauskas/m-flasher). Save the full 1 MB dump and export projects separately using the normal editor.
 - SLOOP 3 uses [m-bootloader](https://github.com/jvitkauskas/m-bootloader). Understand recovery before modifying the device. Do not blindly flash further firmware if it fails to start.
-- Download `Floop-3.6.1-BT-USB-R4.1-exp-installer.html` from the [3.6.1 release](https://github.com/DenisMtfl/Floop/releases/tag/v3.6.1-BT-USB-R4.1-exp). The checked-in installer above is for older firmware.
+- Download `Floop-3.6.2-BT-USB-R4.1-exp-installer.html` from the [3.6.2 release](https://github.com/DenisMtfl/Floop/releases/tag/v3.6.2-BT-USB-R4.1-exp). The checked-in installer above is for older firmware.
 - Connect the FM-1 directly to the computer over USB. Open the HTML installer in Chrome or Edge. Follow the MIDI MODE, backup and installation steps. Keep power and the USB connection stable.
 - This is experimental firmware. If you need a reliably hardware-tested device, do not flash it yet.
 

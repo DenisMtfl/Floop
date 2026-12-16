@@ -1,6 +1,6 @@
 # RemoteFM1 (iPhone and iPad)
 
-The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.6.1-BT-USB-R4.1-exp` and display name **Floop**.
+The `main` branch builds both the FM-1 hardware firmware and a separate RemoteFM1 module. The RemoteFM1 module retains its existing compatibility ID, `sloop_studio_link`, version `3.6.2-BT-USB-R4.1-exp` and display name **Floop**.
 
 1. Open [Floop Releases](https://github.com/DenisMtfl/Floop/releases) and select the newest version.
 2. Download the `sloop_studio_link-<version>.rfm1` file directly, or extract it from the RemoteFM1 ZIP in the iOS Files app.

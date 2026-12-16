@@ -29,9 +29,9 @@ Both inputs accept uncompressed 16-bit PCM WAV, mono or stereo, 8–96 kHz. Keep
 
 ## Factory samples
 
-Floop 3.6.1 uses the same 142,348-byte factory bank as 3.5.0 on both targets. This restores all nine sets and 50 zones, including the original loop points and tuning from 3.5.0. These rates are for stored samples. They do not set the overall audio output rate.
+Floop 3.6.1 and 3.6.2 use the same 142,348-byte factory bank as 3.5.0 on both targets. This restores all nine sets and 50 zones, including the original loop points and tuning from 3.5.0. These rates are for stored samples. They do not set the overall audio output rate.
 
-| Set | Floop 3.6.0 | Floop 3.6.1 and 3.5.0 |
+| Set | Floop 3.6.0 | Floop 3.5.0, 3.6.1 and 3.6.2 |
 |---|---:|---:|
 | PIANO, VIBES, HORNS, STRGS, FLUTE, SCRCH, PERC | 9,600 Hz | 12,000 Hz |
 | BASS | 8,820 Hz | 11,025 Hz |
@@ -41,7 +41,22 @@ The FM-1 compresses its RAM image at build time. The startup code expands the im
 
 The two build jobs check the factory asset against SHA-256 `eb36a733c29430dfa707d16e5c776c52f1e8d0209fcf10365f2962d7ffe45410`. The hardware build also verifies the embedded bank at application offset `0x51000`. The project and user sample partitions stay in place.
 
-In [the 3.6.1 build](https://github.com/DenisMtfl/Floop/actions/runs/49619272216), the FM-1 program uses 312,500 of the 331,488 bytes before the bank. This leaves 18,988 bytes for code growth. The bank ends 1,012 bytes before the next partition. The two gaps are separate. The 3.6.1 RemoteFM1 simulator also reproduced the 3.5.0 demo WAV byte for byte.
+### Startup and audio tests
+
+[The 3.6.2 build](https://github.com/DenisMtfl/Floop/actions/runs/49751198711) keeps the 3.6.1 LZMA format. It spends 184 extra bytes of flash to streamline decoding. The mixer saves the dry FREEZE signal in a local track buffer once the mix is complete. Reverb reuses the two line input buffers for intermediate sums.
+
+| FM-1 build metric | 3.6.1 | 3.6.2 |
+|---|---:|---:|
+| Program bytes before factory bank | 312,500 | 312,684 |
+| Space remaining before bank | 18,988 | 18,804 |
+| Estimated peak main stack usage (7,168 bytes available) | 6,508 | 5,476 |
+| Main stack headroom | 660 | 1,692 |
+
+The bank ends 1,012 bytes before the next partition. That gap is separate from the space for program code.
+
+On an x86-64 host with GCC `-Os`, the median decoder CPU time fell from 15.06 ms to 10.68 ms. Each decoder ran 500 times on the same 186,976-byte 3.6.1 RAM image. Every result was checked against the unpacked program. This benchmark excludes bootloader, display and peripheral startup. The physical FM-1 still needs a timed cold boot.
+
+The release test checked 40,940 probability updates and rejected 20,000 damaged images. The 3.6.1 and 3.6.2 RemoteFM1 modules produced identical PCM in the demo and in a 30-second test with 1,696 MIDI messages. A separate comparison of the delay and reverb processed 30,000 blocks with identical output, including freeze and feedback changes.
 
 ## Ghost
 
