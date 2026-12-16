@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.6.2-BT-USB-R4.1-exp"
+#define VERSION "3.7.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -238,7 +238,7 @@ enum { PG_TRACKS, PG_STEPS, PG_OSC, PG_FILTER, PG_VOICE, PG_ENV, PG_ENVDEST, PG_
        PG_LFO, PG_SEL, PG_ARP, PG_LFODEST, PG_MASTER, PG_PLAY, PG_ARP2, PG_FX2, PG_DSOUND, PG_SEL2, PG_MIDI, PG_MIDI2, PG_NOTES,
        PG_LFO3, PG_INS, PG_INSMIX, PG_SLC, PG_USER, PG_TEX1, PG_TEX2, PG_SONG2, PG_SND, PG_FX3, PG_GREC,
        /* (4.0, as SLOOP 2.8.5) */
-       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_WIFI, PG_DISK, PG_NPG };
+       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_WIFI, PG_DISK, PG_EASY, PG_NPG };
 /* (4.0) each button's pages, in SLOOP 2.8.5's order: tapped again, the next; SELECT, the previous / next (it stops at
  * the ends). PG_PLAY (3.x's PLUS) is gone: its values went where SLOOP 2.8.5 has them (GLMOD to VOICE, TYPE to
  * FILTER, DST to FX, TRIM to VOICE 2). (PG_PLAY PG_SONG PG_SND: kept, no button opens them) */
@@ -248,12 +248,12 @@ static const uint8_t GRP_EDIT[6] = { PG_OSC, PG_FILTER, PG_AFLT, PG_VOICE, PG_VO
                      GRP_SEL[2] = { PG_SEL, PG_SEL2 }, GRP_ARP[2] = { PG_ARP, PG_ARP2 },
                      GRP_GLO[13] = { PG_GLOBAL, PG_MASTER, PG_SYS, PG_GDRUM, PG_TEX1, PG_TEX2, PG_MIDI, PG_MIDI2, PG_GREC, PG_BT, PG_WIFI, PG_DISK, PG_USB_HOST },
                      GRP_SAVE[4] = { PG_PRESETS, PG_USER, PG_SAVEPAT, PG_TOOLS },   /* (as SLOOP 2.8.5; 4.0.7: PROJECT only after SONG) */
-                     GRP_SEQ[3] = { PG_NOTES, PG_PAT, PG_SONG2 },                    /* a synth track (SONG: a screen of its own) */
-                     GRP_DSEQ[5] = { PG_STEPS, PG_KIT, PG_DSOUND, PG_PAT, PG_SONG2 };   /* the drums: GRID, KIT, SOUND, then PATTERN, SONG */
+                     GRP_SEQ[4] = { PG_EASY, PG_NOTES, PG_PAT, PG_SONG2 },                    /* a synth track (SONG: a screen of its own) */
+                     GRP_DSEQ[6] = { PG_EASY, PG_STEPS, PG_KIT, PG_DSOUND, PG_PAT, PG_SONG2 };   /* the drums: GRID, KIT, SOUND, then PATTERN, SONG */
 static const char *const PG_NAME[PG_NPG] = { "TRACKS", "GRID", "", "", "VOICE", "ENV", "ENV DEST", "FX", "KIT", "GLOBAL", "SONG",
     "LFO", "SEL", "ARP", "LFO DEST", "MASTER", "PLUS", "ARP 2", "DLY", "SOUND", "SEL 2", "MIDI", "MIDI 2", "NOTES",
     "LFO 2", "INSERT", "INSERT 2", "SLICER", "USER", "TEXTURE", "TEXTURE 2", "SONG", "SOUNDS", "REV/CHO", "REC",
-    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "HEADPHONES", "USB HOST", "WI-FI", "USB STICK" };
+    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "HEADPHONES", "USB HOST", "WI-FI", "USB STICK", "STEPS" };
 /* the sound's pages (SLOOP's model, engine.h SP_*): EDIT 1/4 and 2/4 the engine's eight (its own names, engdesc.c),
  * 3/4 how it plays, 4/4 the rest; ENV, ENV DEST; LFO, its depths, its trigger */
 static const int8_t P_OSC[4] = { SP_E0, SP_E1, SP_E2, SP_E3 }, P_FLT[4] = { SP_E4, SP_E5, SP_E6, SP_E7 },
@@ -885,7 +885,7 @@ static int grp_of(int b, const uint8_t **l)  /* (4.0) a button's pages */
     case BTN_ARP: *l = GRP_ARP; return 2;
     case BTN_GLO: *l = GRP_GLO; return sizeof GRP_GLO;
     case BTN_SAVE: *l = GRP_SAVE; return 4;
-    case BTN_SEQ: if (is_drum(trk)) { *l = GRP_DSEQ; return 5; } *l = GRP_SEQ; return 3;
+    case BTN_SEQ: if (is_drum(trk)) { *l = GRP_DSEQ; return sizeof GRP_DSEQ; } *l = GRP_SEQ; return sizeof GRP_SEQ;
     default: *l = 0; return 0;
     }
 }
@@ -1125,6 +1125,39 @@ static int dg_cur, dg_sheet, dg_row = 0;
 static const char *const DG_ROW[6] = { "RATCHET", "NUDGE", "FILL", "MOVE", "COPY", "DELETE" };
 COLD static int grid_on(void) { return sticky == PG_STEPS && is_drum(trk) && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin; }
 COLD static int dg_steps(void) { return Q.t[trk].pat[Q.t[trk].cur].steps; }
+/* One tap opens the same 16 switches on every track. Live recording
+ * takes precedence so playing a take can never erase existing steps. */
+static int step_velocity = 100;
+COLD static int easy_on(void)
+{
+    return sticky == PG_EASY && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin;
+}
+COLD static void easy_view(ui_view *v)
+{
+    const int drum = is_drum(trk), steps = dg_steps();
+    if (page * 16 >= steps) page = 0;
+    int first = page * 16, at = Q.playing ? (int)seq_step_of(&Q, trk) : -1;
+    seq_cells sc;
+    seq_cells_get(&Q, trk, first, drum ? last_note & 15 : -1, &sc);
+    v->page = UI_EASY;
+    v->title_col = TRK_COL[trk];
+    *put_u(put_s(v->title, "TRACK "), POS[trk] + 1u) = 0;
+    char *p = put_u(put_s(v->head_r, "PAGE "), (uint32_t)page + 1u);
+    *p++ = '/'; *put_u(p, (uint32_t)(steps + 15) / 16) = 0;
+    char b[16];
+    note_name(b, trk, last_note);
+    *put_s(put_s(v->sub, b), "  /  WHITE KEYS ON/OFF") = 0;
+    knob(v, 0, drum ? "PAD" : "NOTE", b, drum ? (last_note & 15) * 100 / 15 : last_note * 100 / 127, 0);
+    knob_n(v, 1, "VEL", step_velocity, step_velocity * 100 / 127);
+    knob_n(v, 2, "SWING", Q.t[trk].swing, Q.t[trk].swing);
+    knob_n(v, 3, "BPM", v->bpm, v->bpm / 3);
+    for (int i = 0; i < 16; i++) {
+        int st = first + i;
+        *put_u(b, (uint32_t)st + 1u) = 0;
+        tile(v, i, b, st >= steps ? T_NONE : (sc.hit & (1u << i)) ? T_ON : T_DIM,
+             st == at ? TF_PLAY : 0, TRK_COL[trk]);
+    }
+}
 COLD static void dg_fix(void) { int n = dg_steps(); if (dg_cur >= n) dg_cur = n - 1; if (dg_cur < 0) dg_cur = 0; page = dg_cur / 16; }
 static const int DG_LV[4] = { 40, 70, 100, 127 };
 COLD static int dg_lvl(int v) { return v < 50 ? 0 : v < 85 ? 1 : v < 115 ? 2 : 3; }
@@ -1355,6 +1388,7 @@ COLD static void fill_view(ui_view *v)
      * the knobs are theirs: SAVE > PROJECT > KNOB 1 changed the loop's length and saved nothing) */
     int rec_screen = (recording_armed || countin) && !Q.playing && !ft_on && layer < 0 && sticky == armed_page;
     if ((pg == PG_DSOUND || pg == PG_KIT) && !is_drum(trk)) pg = PG_OSC;   /* (a synth track: its own pages) */
+    if (pg == PG_EASY && !easy_on()) pg = PG_TRACKS;
     if (layer < 0 && pg == PG_STEPS) layer = BTN_SEQ;                 /* (these pages are tiles too) */
     if (layer < 0 && pg == PG_SONG) layer = BTN_SAVE;
     if (rescue) {                                           /* RESCUE (OCT- at power-on): what each key does */
@@ -1392,6 +1426,8 @@ COLD static void fill_view(ui_view *v)
         int qv = k->quant; if (qv == 100) put_s(b, "ON")[0] = 0; else if (!qv) put_s(b, "OFF")[0] = 0; else { *put_s(put_u(b, (uint32_t)qv), "%") = 0; }
         knob(v, 3, "QUANT", b, qv, 0);
         if (countin) for (int i = 0; i < 4; i++) v->knob[i].label = 0;
+    } else if (layer < 0 && easy_on()) {
+        easy_view(v);
     } else if (layer < 0 && pg == PG_SONG2) {              /* SONG 2/2: the song's entries (as SLOOP's SONG screen) */
         v->page = UI_SONG; v->title_col = RGB(80, 220, 255);
         put_s(v->title, "SONG")[0] = 0;
@@ -1962,6 +1998,23 @@ static uint8_t tile_sent[NTILES];
 static int tile_i = -1;
 static uint32_t t_pass, gen_drawn = 0xFFFFFFFFu;
 static ui_view V GB_LOWRAM, W GB_LOWRAM;   /* (W: zeroed and filled each pass; V: copied from it before use) */
+#if defined(__wasm__) && defined(S3_RFM1)
+/* Optional browser readout. Use the same snapshot as the LCD, without
+ * exposing addresses or giving the host a second pattern to maintain. */
+__attribute__((export_name("floop_steps")))
+uint32_t floop_steps(int details)
+{
+    if (!easy_on() || V.page != UI_EASY || V.trk != POS[trk]) return 0;
+    uint32_t hits = 0, count = 0, cursor = 0;
+    for (int i = 0; i < 16; i++) {
+        if (V.tile[i].style == T_ON) hits |= 1u << i;
+        if (V.tile[i].style != T_NONE) count++;
+        if (V.tile[i].flags & TF_PLAY) cursor = (uint32_t)i + 1u;
+    }
+    if (details) return (uint32_t)page | ((uint32_t)V.trk << 4) | ((uint32_t)is_drum(trk) << 8);
+    return hits | (count << 16) | (cursor << 21);
+}
+#endif
 COLD static int vis_busy(void);
 _Static_assert(sizeof sbuf >= VIS_MEM, "the visualiser's memory in sbuf");
 /* the visualiser's picture: what the sound left for it, worked out in sbuf (lent: the editor's read starts again) */
@@ -3341,7 +3394,7 @@ static uint32_t latency_frames(void)
     uint32_t el_f = el * 441u / 10000u; if (el_f > HALF_FRAMES) el_f = HALF_FRAMES;
     return 2u * HALF_FRAMES - el_f + 90u;
 }
-COLD static int steps_on_keys(void) { return lay_on(BTN_SEQ); }
+COLD static int steps_on_keys(void) { return lay_on(BTN_SEQ) || easy_on(); }
 /* a column's lights: the faint ones glow_us of its turn, the full ones all of it (hal/fm1/panel.c, from the interrupt) */
 static uint8_t glow_us = 5;
 static void led_dwell(void) { }                       /* (3.3: the timer's interrupt keeps the lights: panel_tick) */
@@ -3609,6 +3662,24 @@ COLD static void keys(void)
             layer_used = 1; punch_key = k; snd_punch(&S, punch_of_key(k));
             continue;
         }
+        if (!L && easy_on()) {
+            int drum = is_drum(trk);
+            if (w < 0) {
+                if (drum) {
+                    int pad = drum_black(k, last_note & 15);
+                    if (pad >= 0) shown_note(pad);
+                }
+                continue;
+            }
+            int st = page * 16 + w;
+            if (st >= dg_steps()) { say_bad("OUTSIDE PATTERN"); continue; }
+            uint8_t note = (uint8_t)(drum ? last_note & 15 : last_note);
+            Q.batch = 0;
+            int added = seq_switch(&Q, trk, st, note, step_velocity, drum);
+            if (added < 0) say_bad("PATTERN FULL");
+            else if (added && !Q.playing) key_on(k, trk, &note, 1, (float)step_velocity / 127.0f, latency_frames());
+            continue;
+        }
         if (L & (1u << BTN_SEQ)) {                           /* STEPS: a step placed now, or held to edit */
             layer_used = 1;
             if (w < 0) {
@@ -3777,8 +3848,9 @@ COLD static void open_page(int b)
     int at = -1;
     for (int i = 0; i < n; i++) if (l[i] == sticky) at = i;
     if (at >= 0) { do at = (at + 1) % n; while (!pg_shown(l[at])); }   /* tapped again: the next page */
-    else { at = grp_last[b] < n ? grp_last[b] : 0; if (!pg_shown(l[at])) at = 0; }   /* the page it showed last */
-    if (b == BTN_SEQ && at == 0 && !is_drum(trk)) { ne_step = page * 16; ne_sub = 0; }
+    else { at = b == BTN_SEQ ? 0 : grp_last[b] < n ? grp_last[b] : 0; if (!pg_shown(l[at])) at = 0; }   /* the page it showed last */
+    if (b == BTN_SEQ && l[at] == PG_STEPS) dg_cur = page * 16;
+    if (b == BTN_SEQ && l[at] == PG_NOTES) { ne_step = page * 16; ne_sub = 0; }
     grp_last[b] = (uint8_t)at;
     sticky = l[at];
 }
@@ -4113,7 +4185,7 @@ COLD static void choose_preset(int d)
         if (!snd_load(o[i & 15])) return;
         sb_cat = (uint8_t)c; sb_pg = (uint8_t)(i / 16); sb_trk = (int8_t)trk; sb_t = time_ticks();
         int plain = !L && hold_step < 0 && !Q.recording && !recording_armed && !countin && !ft_on &&
-                    sticky != PG_STEPS && sticky != PG_NOTES && sticky != PG_SONG && sticky != PG_SONG2 && sticky != PG_SEL;
+                    sticky != PG_EASY && sticky != PG_STEPS && sticky != PG_NOTES && sticky != PG_SONG && sticky != PG_SONG2 && sticky != PG_SEL;
         if (sticky != PG_SND && plain && !vis_on) { sb_back = (int8_t)sticky; sticky = PG_SND; sb_was = 1; }   /* (4.0.1, as SLOOP 3 (Sam): SOUNDS shows where PRESETS is, 4 s) */
         if (sticky == PG_SND && !L) { sb_n = (uint8_t)sb_list(sb_cat, sb_pg * 16, sb_o); return; }
         char b[48], *p = put_s(b, sb_cat_name(c)); p = put_s(p, " · "); p = put_s(p, snd_name(o[i & 15]));
@@ -4320,6 +4392,15 @@ COLD static void encoders(void)
             if (L) layer_used = 1;
             if (e == ENC_SELECT) tempo(Q.bpm + (float)da);
             if (kn == 0) { roll_rate += d; roll_rate = roll_rate < 0 ? 0 : roll_rate > 4 ? 4 : roll_rate; }
+            continue;
+        }
+        if (!L && easy_on()) {
+            if (e == ENC_SELECT) pg_walk(d);
+            if (e == ENC_PRESETS) choose_preset(d);
+            if (kn == 0) shown_note(clampi(last_note + d, 0, is_drum(trk) ? 15 : 127));
+            if (kn == 1) step_velocity = clampi(step_velocity + d, 1, 127);
+            if (kn == 2) seq_set_swing(&Q, trk, Q.t[trk].swing + d);
+            if (kn == 3) tempo(Q.bpm + (float)d);
             continue;
         }
         if (!L && grid_on()) {                               /* (3.3.8) the DRUMS grid: SOUND, STEP, HIT, LEVEL; the sheet */

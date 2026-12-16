@@ -54,11 +54,11 @@ jobs:
           make -j2 build/twin
           mkdir -p build/tw/usb_loss
           ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin usb_loss build/tw/usb_loss - 2>&1 | tee "$RUNNER_TEMP/fm1-r41-usb-loss.log"
-      - name: Exercise all six MIDI tracks and song editing
+      - name: Exercise all six MIDI tracks, step switches and song editing
         working-directory: source/sloop3
         run: |
           set -euo pipefail
-          for scenario in midi editor2 transfer; do
+          for scenario in midi editor2 transfer easy_steps; do
             mkdir -p "build/tw/$scenario"
             ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build/twin "$scenario" "build/tw/$scenario" -
           done

@@ -126,6 +126,29 @@ static void locks_drop(seq_pat *p, int step)
     for (int i = p->nlock - 1; i >= 0; i--)
         if (p->lk[i].step == step) { memmove(&p->lk[i], &p->lk[i + 1], sizeof(seq_lock) * (size_t)(p->nlock - i - 1)); p->nlock--; }
 }
+SEQ_COLD int seq_switch(seq_t *s, int trk, int step, int note, int vel, int drum)
+{
+    if (trk < 0 || trk >= SEQ_NTRK) return -1;
+    seq_pat *p = cur(s, trk);
+    if (step < 0 || step >= p->steps) return -1;
+    if (!seq_step_has(s, trk, step, drum ? note : -1)) {
+        if (p->n >= SEQ_PATEV) return -1;
+        seq_step_toggle(s, trk, step, note, vel);
+        return 1;
+    }
+    /* A recorded chord or repeated drum stroke is one visible switch.
+     * Compact in one pass and keep locks shared with other drum sounds. */
+    edit(s, trk, s->t[trk].cur);
+    int n = 0;
+    for (int i = 0; i < p->n; i++) {
+        if ((!drum || p->ev[i].note == note) && step_of(p, p->ev[i].tick) == step) continue;
+        if (n != i) p->ev[n] = p->ev[i];
+        n++;
+    }
+    p->n = (uint16_t)n;
+    if (!seq_step_has(s, trk, step, -1)) locks_drop(p, step);
+    return 0;
+}
 SEQ_COLD void seq_step_toggle(seq_t *s, int trk, int step, int note, int vel)
 {
     seq_pat *p = cur(s, trk);

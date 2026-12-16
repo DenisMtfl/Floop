@@ -1785,7 +1785,7 @@ static void sc_selwalk(void)
         if (pass) { for (int t = 0; t < NTRK; t++) if (is_drum(t)) trk = t; }
         else { set_sound(0, "SAW BASS"); trk = 0; }
         for (unsigned g = 0; g < sizeof BT; g++) {
-            const uint8_t *l; int n = grp_of(BT[g], &l), want[12], m = 0;
+            const uint8_t *l; int n = grp_of(BT[g], &l), want[PG_NPG], m = 0;
             for (int i = 0; i < n; i++) if (pg_shown(l[i]) && l[i] != PG_SONG2 && !(is_drum(trk) && (l[i] == PG_STEPS || l[i] == PG_KIT || l[i] == PG_DSOUND))) want[m++] = l[i];
             if (is_drum(trk) && (BT[g] == BTN_EDIT || BT[g] == BTN_SEQ)) continue;          /* (the drums' own screen: drums285) */
             tap(B_HOME); wait_ms(150); tap(BT[g]); wait_ms(150);
@@ -2857,6 +2857,55 @@ static void sc_savepat(void)
         tap(B_PLAY); wait_ms(6000);                                   /* (stopped: the other bank prepared meanwhile) */
     }
 }
+static void sc_easy_steps(void)
+{
+    boot_wait();
+    new_project(0); wait_ms(300);
+    select_track(0); sticky = PG_TRACKS;
+    tap(B_SEQ);
+    for (int i = 0; i < NTRK; i++) {
+        if (i) turn(ENC_ALGORITHM, 1);
+        wait_ms(250);
+        EXPECT(sticky == PG_EASY && V.page == UI_EASY && V.trk == i, "step entry on track %d", i + 1);
+        seq_clear(&Q, trk); seq_set_len(&Q, trk, 17);
+        shown_note(is_drum(trk) ? 0 : 60);
+        tapkey(white_key[4]);
+        EXPECT(seq_step_has(&Q, trk, 4, last_note) && V.tile[4].style == T_ON, "step 5 not lit on track %d", i + 1);
+        if (is_drum(trk)) {
+            tapkey(3);
+            EXPECT(last_note == 2 && V.tile[4].style != T_ON, "select snare");
+            tapkey(white_key[4]); tapkey(white_key[4]);
+            EXPECT(seq_count(&Q, trk) == 1 && seq_step_has(&Q, trk, 4, 0), "snare changed kick");
+        } else {
+            seq_step_toggle(&Q, trk, 4, 64, 80);
+            turn(ENC_KNOB1, 1); wait_ms(100);
+            EXPECT(last_note == 61, "K1 pitch");
+            tapkey(white_key[4]);
+            EXPECT(!seq_count(&Q, trk), "toggle left part of chord");
+            EXPECT(seq_undo(&Q) && seq_count(&Q, trk) == 2, "undo chord");
+        }
+        tap(B_OCTU); wait_ms(150);
+        EXPECT(page == 1 && V.tile[1].style == T_NONE, "partial page");
+        int before = seq_count(&Q, trk);
+        tapkey(white_key[1]); tapkey(white_key[0]);
+        EXPECT(seq_count(&Q, trk) == before + 1 && seq_step_has(&Q, trk, 16, last_note), "step bounds");
+        tap(B_OCTD); wait_ms(100);
+        EXPECT(page == 0, "back to first page");
+    }
+    tap(B_SEQ);
+    EXPECT(sticky == PG_STEPS, "advanced drums");
+    tap(B_HOME); turn(ENC_ALGORITHM, -1); wait_ms(150);
+    turn(ENC_ALGORITHM, -1); wait_ms(150);
+    tap(B_SEQ); tap(B_SEQ);
+    EXPECT(sticky == PG_NOTES, "advanced notes");
+    tap(B_HOME); tap(B_SEQ);
+    EXPECT(easy_on(), "easy page must always open first");
+    tap(B_PLAY); wait_ms(200);
+    tapkey(white_key[7]);
+    EXPECT(Q.playing && seq_step_has(&Q, trk, 7, last_note), "edit while playing");
+    tap(B_PLAY); tap(B_HOME);
+    EXPECT(sticky == PG_TRACKS && !easy_on(), "leave step mode");
+}
 static void sc_drums285(void)
 {
     boot_wait();
@@ -2864,7 +2913,7 @@ static void sc_drums285(void)
     int dt = -1; for (int t = 0; t < NTRK; t++) if (is_drum(t)) dt = t;
     while (trk != dt) { turn(ENC_ALGORITHM, POS[dt] > POS[trk] ? 1 : -1); wait_ms(100); }
     seq_clear(&Q, dt); wait_ms(100);
-    tap(B_SEQ); wait_ms(300);
+    tap(B_SEQ); tap(B_SEQ); wait_ms(300);
     EXPECT(sticky == PG_STEPS && V.page == UI_DRUMS, "SEQ on the drums: not the DRUMS grid (page %d, view %d)", sticky, V.page);
     /* the grid: a black key picks SNARE (G#3: SNARE / SNARE 2), white key 5 sets step 5, silently; again clears it */
     tapkey(3); wait_ms(150);
@@ -2971,8 +3020,8 @@ static void sc_drums285(void)
         EXPECT(sticky == PG_TRACKS && Q.t[trk].swing == s0 && S.trk[trk].pan.tgt > p0 && V.knob[3].label && !strcmp(V.knob[3].label, "PAN"), "TRACKS KNOB 4: track swing %d -> %d, pan %.2f -> %.2f", s0, Q.t[trk].swing, p0, S.trk[trk].pan.tgt);
         shot("tracks-pan");
         turn(ENC_KNOB4, -5); wait_ms(100);
-        tap(B_SEQ); wait_ms(150); tap(B_SEQ); wait_ms(150);   /* SEQ > PATTERN: KNOB 3 SWG */
-        EXPECT(sticky == PG_PAT || is_drum(trk), "SEQ twice: not PATTERN (%d)", sticky);
+        tap(B_SEQ); tap(B_SEQ); tap(B_SEQ); wait_ms(150);   /* SEQ > PATTERN: KNOB 3 SWG */
+        EXPECT(sticky == PG_PAT || is_drum(trk), "SEQ three times: not PATTERN (%d)", sticky);
         if (sticky == PG_PAT) { turn(ENC_KNOB3, 5); wait_ms(150); EXPECT(Q.t[trk].swing > s0, "PATTERN KNOB 3: the track's swing %d -> %d", s0, Q.t[trk].swing); shot("pattern-swg"); turn(ENC_KNOB3, -5); }
         tap(B_HOME); wait_ms(150);
     }
@@ -3006,7 +3055,7 @@ static void sc_freetake(void)
     {
         new_project(0); trk = 0; wait_ms(200);
         seq_add(&Q, 0, 4 * SEQ_TPS + SEQ_TPS / 3, SEQ_TPS, 60, 100);
-        Q.t[0].quant = 100; tap(B_SEQ); wait_ms(300);          /* (4.0, as SLOOP 2.8.5: SEQ tapped, NOTES) */
+        Q.t[0].quant = 100; tap(B_SEQ); tap(B_SEQ); wait_ms(300);
         EXPECT(sticky == PG_NOTES && V.page == UI_NOTES && V.nr_n == 1 && V.nr[0].x == 16, "NOTES, QUANT ON: page %d, %d notes, x %d (16: step 5)", sticky, V.nr_n, V.nr[0].x);
         Q.t[0].quant = 0; wait_ms(300);
         EXPECT(V.nr_n == 1 && V.nr[0].x == 17, "NOTES, QUANT OFF: x %d (17: as played)", V.nr[0].x);
@@ -3159,7 +3208,7 @@ static void sc_text_fit(void)
     EXPECT(!errors, "text fit: %u violations in %u views", errors, n);
 }
 static const struct { const char *name; void (*fn)(void); } SC[] = {
-    { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
+    { "easy_steps", sc_easy_steps }, { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
     { "transfer", sc_transfer }, { "text_fit", sc_text_fit }, { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
     { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };

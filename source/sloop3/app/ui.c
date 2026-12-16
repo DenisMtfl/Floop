@@ -669,6 +669,11 @@ static void tiles(const ui_view *v)
         if (t->flags & TF_BAR) top = t->style == T_ON ? WHITE : col;
         if (t->flags & TF_PLAY) top = WHITE;
         rect(x, y, 56, 32, bg);
+        if (v->page == UI_EASY) {
+            if (t->flags & TF_PLAY) gfx_rframe(x, y, 56, 32, 3, 3, WHITE);
+            fit3(&font_l, x + 3, y + 3, 50, 26, t->text, fg, 1);
+            continue;
+        }
         if (t->style == T_GAUGE) rect(x, y, 56 * t->lvl / 100, 32, col);
         if (t->flags & TF_LEVEL) { rect(x + 4, y + 26, 48, 3, G2); rect(x + 4, y + 26, 48 * t->lvl / 100, 3, t->style == T_ON ? RGB(0, 0, 0) : col); }
         if (top) rect(x, y, 56, 3, top);
@@ -1062,6 +1067,7 @@ void ui_draw(const ui_view *v)
     gfx_fill(0, 0, GFX_W, GFX_H, BG);
     switch (v->page) {
     case UI_TRACKS: page_tracks(v); break;
+    case UI_EASY: layer_title(v); tiles(v); dials(v, 184, 0, 0); break;
     case UI_LAYER: if (v->cols >= 5) { layer_title3(v); tiles3(v); footer3(v); } else { layer_title(v); tiles(v); dials(v, 184, 0, 0); } break;
     case UI_PUNCH: layer_title(v); punch_tiles(v); dials(v, 184, 0, 0); break;
     case UI_DRUMS: page_drums3(v); footer3(v); if ((v->toast || v->info) && gfx_visible(0, 0, GFX_W, 40)) info_line3(v->toast ? v->toast : v->info, 0, 2, GFX_W, 36); break;

@@ -120,6 +120,8 @@ void seq_set_gate(seq_t *s, int trk, int gate);
 /* patterns */
 void seq_queue(seq_t *s, int trk, int pat);              /* trk < 0: every track; at the next change point */
 void seq_set_len(seq_t *s, int trk, int steps);          /* the current pattern's length (an undoable edit) */
+/* One synth step or a single drum lane. Returns 1 added, 0 removed, -1 refused. */
+int seq_switch(seq_t *s, int trk, int step, int note, int vel, int drum);
 void seq_step_toggle(seq_t *s, int trk, int step, int note, int vel);   /* a step written / erased (undoable) */
 int seq_step_has(const seq_t *s, int trk, int step, int note);         /* note < 0: any note */
 void seq_clear(seq_t *s, int trk);                       /* the current pattern emptied (undoable) */
