@@ -4,7 +4,7 @@
 
 **[Launch the live player](https://denismtfl.github.io/Floop/)** · [Download firmware](https://github.com/DenisMtfl/Floop/releases)
 
-Choose a release and press **Play demo**, or play the keys with your mouse, touchscreen or computer keyboard. Drag a knob vertically to turn it. Press **Space** to start or stop playback.
+Choose a release and press **Play demo**, or play the keys with your mouse, touchscreen or computer keyboard. The orange panel follows the FM-1 layout. The 16 lower keys are the white keys, the 11 upper keys are the black keys. Drag a knob vertically to turn it. Press **Space** to start or stop playback.
 
 The player runs the published RemoteFM1 WebAssembly modules locally in your browser. Changes last until you restart or change versions. Physical USB, Wi-Fi and Bluetooth require an FM-1. Hardware-only releases are listed under Downloads.
 

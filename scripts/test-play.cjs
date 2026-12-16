@@ -26,6 +26,7 @@ for(const {file,sha256,tag} of catalog){
   assert(!Buffer.from(before).equals(Buffer.from(synth.screen())),'unchanged LCD');
   synth.input('note',7,1);
   const sound=synth.render(90);
+  assert(synth.lights()[14+7]>0,'C4 panel light');
   synth.input('note',7,0);
   synth.render(30);
   assert(sound.some(x=>Math.abs(x)>100),'silent key');
@@ -45,6 +46,7 @@ for(const {file,sha256,tag} of catalog){
     assert(kit.drum && kit.count===16);
     tap('note',7); // white key 5
     assert.equal(synth.steps().hits,kit.hits^16);
+    assert.equal(synth.lights()[14+7]===255,!!(synth.steps().hits&16),'step light');
     tap('button',10);
     assert(synth.steps().cursor>=0);
     tap('note',7);

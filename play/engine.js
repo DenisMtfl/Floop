@@ -2,6 +2,10 @@
 // Floop browser host for the RemoteFM1 WebAssembly ABI. Also used by the
 // Node smoke test. Each instance owns its virtual flash for one session.
 'use strict';
+const ledIndex=[
+  3,7,24,16,8,0,37,33,28,20,12,4,41,29,
+  15,11,23,19,31,27,35,39,43,2,6,10,14,18,22,26,30,34,38,42,1,5,9,13,17,25,21
+];
 class Instrument {
   constructor(bytes) {
     const wasi = {proc_exit() { throw Error('Firmware stopped'); },
@@ -102,6 +106,18 @@ class Instrument {
       first:(details&15)*16, track:1+((details>>>4)&15), drum:!!(details&256)};
   }
 
+  // FM-1 PANEL_MAP (hal/fm1/fm1.h), PA5..PA8. The RemoteFM1 panel
+  // stores the four LED levels of each column in consecutive bytes.
+  lights() {
+    const {mem,p}=this;
+    const lights=new Uint8Array(41);
+    if(p[10]-p[9]!==44)return lights;
+    for(let i=0;i<14;i++)lights[i]=mem.getUint8(p[9]+ledIndex[mem.getUint8(p[13]+i)]);
+    for(let k=14;k<41;k++)lights[k]=mem.getUint8(p[9]+ledIndex[k]);
+    lights[10]=Math.max(lights[10],mem.getUint8(p[10]));
+    return lights;
+  }
+
   screen() {
     const pixels=new Uint8ClampedArray(240*240*4);
     for(let i=0,k=0;i<this.lcd.length;i+=2) {
@@ -135,7 +151,7 @@ else {
       if(synth.ms-last>=30) {
         last=synth.ms;
         const pixels=synth.screen();
-        self.postMessage({type:'screen',pixels,steps:synth.steps(),led:synth.mem.getUint8(synth.p[10])},[pixels.buffer]);
+        self.postMessage({type:'screen',pixels,steps:synth.steps(),lights:synth.lights()},[pixels.buffer]);
       }
     } catch (error) { self.postMessage({type:'error',message:error.message}); }
   };

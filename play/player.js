@@ -96,7 +96,7 @@ function stop() {
   muted=true;
   audioLabel();
   $('listen').textContent='▶  Play demo';
-  pads[10].classList.remove('pulse');
+  drawLights(new Uint8Array(41));
   device.setAttribute('aria-busy','true');
   $('sound').disabled=$('listen').disabled=true;
   display.clearRect(0,0,240,240);
@@ -122,7 +122,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=370');
+    worker=new Worker('./engine.js?v=371');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -140,7 +140,7 @@ async function loadRelease(){
       } else if(data.type==='screen'){
         display.putImageData(new ImageData(data.pixels,240,240),0,0);
         showSteps(data.steps);
-        pads[10].classList.toggle('pulse',!!data.led);
+        drawLights(data.lights);
       } else if(data.type==='audio')schedule(data.audio);
     };
     watchdog=setTimeout(()=>fail('Startup timed out.'),10000);
@@ -150,7 +150,7 @@ async function loadRelease(){
 $('restart').onclick=loadRelease;
 
 function hold(node,source){
-  if(!ready||held.has(source))return;
+  if(!ready||held.has(source)||node.disabled)return;
   if(node.dataset.kind==='button'&&node.dataset.id==='10')audio(true);
   else gesture();
   const id=Number(node.dataset.id);
@@ -204,10 +204,15 @@ function control(parent,kind,id,name,title) {
   $(parent).append(el);
   return el;
 }
-const names=['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','▶','●','OCT−','OCT+'];
-for(const i of [0,1,2,3,4,5,6,7,8,9,12,13,10,11]){
-  pads[i]=control(i<6?'modes':'actions','button',i,names[i],i===10?'Play / stop':i===11?'Record':names[i]);
+// Order on the faceplate differs from the RemoteFM1 button IDs.
+const names=['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY','REC','OCT-','OCT+'];
+for(const i of [12,13,0,1,2,3,4,5,6,7,8,9,10,11]){
+  pads[i]=control(i>=12?'octaves':'modes','button',i,names[i],i===10?'Play / stop':i===11?'Record':names[i]);
 }
+const stopLabel=document.createElement('span');
+stopLabel.textContent='STOP';
+pads[10].append(stopLabel);
+const upperLabels=['OP1','OP2','OP3','OP4','OP5','OP6','PIT','GLO','MONO','POLY',''];
 const whiteKeys='ASDFGHJKL;', blackKeys='WERTYIO';
 const shortcuts=new Map();
 let whites=0,blacks=0;
@@ -216,29 +221,34 @@ for(let i=0;i<27;i++) {
   const sharp=[1,3,6,8,10].includes(pitch);
   const letter=(sharp?blackKeys[blacks++]:whiteKeys[whites++])||'';
   const name=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][pitch]+(Math.floor(midi/12)-1);
-  const el=control('keyboard','note',i,letter,name);
-  if(sharp) {
-    el.classList.add('sharp');
-    el.style.left=whites*100/16+'%';
-  }
+  const el=control('keyboard','note',i,sharp?upperLabels[blacks-1]:'',name);
+  el.dataset.note=name;
+  el.title=el.dataset.hint=letter?name+' ('+letter+')':name;
+  if(letter)el.setAttribute('aria-keyshortcuts',letter);
+  el.style.gridColumn=(sharp?whites*2:whites*2-1)+' / span 2';
+  if(sharp)el.classList.add('sharp');
   if(letter)shortcuts.set(letter,el);
   keys.push(el);
 }
-// The large switches and LCD send exactly the same white-key events as
-// the panel. Never infer a pattern from clicks or change historical builds.
+// Leave both rows of physical keys available in SEQ. The lower keys
+// double as the 16 switches; the upper keys still select drum sounds.
 const white=keys.filter(key=>!key.classList.contains('sharp'));
+const panelLights=[...pads,...keys];
+const previousLevels=new Uint8Array(41);
+function drawLights(levels){
+  if(!levels)return;
+  levels.forEach((value,i)=>{
+    if(value===previousLevels[i])return;
+    previousLevels[i]=value;
+    panelLights[i].classList.toggle('lit',value>=128);
+    panelLights[i].classList.toggle('dim',value>0&&value<128);
+  });
+}
 let grid=null;
-const switches=white.map((key,i)=>{
-  const button=document.createElement('button');
-  button.type='button';
-  button.onclick=()=>tapStep(i);
-  $('switches').append(button);
-  return button;
-});
 function tapStep(i){
   if(!grid||i<0||i>=grid.count)return;
-  hold(white[i],switches[i]);
-  release(switches[i]);
+  hold(white[i],white[i]);
+  release(white[i]);
 }
 function showSteps(state){
   if(!state&&!grid)return;
@@ -246,7 +256,15 @@ function showSteps(state){
     if(!$('status').classList.contains('error')){
       status(state?'Tap steps to edit. Use + or - to change the note or pad.':'Ready to play.','on');
     }
-    $('keyboard').hidden=!!state;
+    $('keyboard').classList.toggle('sequencing',!!state);
+    if(!state)for(const button of white){
+      button.title=button.dataset.hint;
+      button.removeAttribute('aria-pressed');
+      button.setAttribute('aria-label',button.dataset.note);
+      button.textContent='';
+      button.classList.remove('current');
+      button.disabled=false;
+    }
     $('steps').hidden=!state;
     $('stepMode').textContent=state?'Back to keys':'Step sequencer';
     pads[9].classList.toggle('selected',!!state);
@@ -263,10 +281,11 @@ function showSteps(state){
   }
   if(prev&&prev.first===state.first&&prev.count===state.count&&
      prev.hits===state.hits&&prev.cursor===state.cursor)return;
-  switches.forEach((button,i)=>{
+  white.forEach((button,i)=>{
     const step=state.first+i+1;
     button.disabled=i>=state.count;
     button.textContent=button.disabled?'':String(step);
+    button.title='Step '+step;
     button.setAttribute('aria-label','Step '+step);
     button.setAttribute('aria-pressed',String(!!(state.hits&(1<<i))));
     button.classList.toggle('current',state.cursor===i);
@@ -307,7 +326,7 @@ let master=600;
 const knobs=[];
 for(const [id,title] of [[7,'MASTER'],[0,'SELECT'],[2,'PRESETS'],[1,'ALGORITHM'],[3,'K1'],[4,'K2'],[5,'K3'],[6,'K4']]){
   const label=document.createElement('label');
-  label.textContent=title;
+  label.textContent=title.startsWith('K')?'KNOB'+title.slice(1):title;
   const el=document.createElement('button');
   el.className='dial';
   el.setAttribute('aria-label',title);
