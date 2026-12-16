@@ -1,5 +1,13 @@
 # Floop
 
+[![Play Floop in your browser](https://img.shields.io/badge/▶%20Play%20Floop-Live%20in%20your%20browser-ff8040?style=for-the-badge&labelColor=252521)](https://denismtfl.github.io/Floop/)
+
+**[Launch the live player](https://denismtfl.github.io/Floop/)** · [Download firmware](https://github.com/DenisMtfl/Floop/releases)
+
+Choose a release and press **Play demo**, or play the keys with your mouse, touchscreen or computer keyboard. Drag a knob vertically to turn it. Press **Space** to start or stop playback.
+
+The player runs the published RemoteFM1 WebAssembly modules locally in your browser. Changes last until you restart or change versions. Physical USB, Wi-Fi and Bluetooth require an FM-1. Hardware-only releases are listed under Downloads.
+
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
 > **Floop 3.6.2 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
@@ -15,7 +23,7 @@ The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal ch
 
 ## Sound quality in 3.6.2
 
-Both builds restore the exact factory samples from Floop 3.5.0. All nine sets and 50 zones are included. The [sample rate comparison](docs/DIRECT.md#factory-samples) shows which sounds changed since 3.6.0. User samples and synth engines are unchanged.
+Both builds use the exact factory samples from Floop 3.5.0. All nine sets and 50 zones are included. The [sample rate comparison](docs/DIRECT.md#factory-samples) shows which sounds changed since 3.6.0. User samples and synth engines are unchanged.
 
 Floop 3.6.2 speeds up the startup decoder and reduces the stack used by the mixer and reverb. The decoder runs once at power-up. A physical cold boot test is still needed. See [measurements and limitations](docs/DIRECT.md#startup-and-audio-tests).
 

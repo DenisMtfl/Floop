@@ -12,7 +12,7 @@ function status(text,state='') {
 }
 function post(type,id,value) {
   if(!ready)return;
-  if(type==='button'&&id===10&&value)$('listen').textContent='▶ / ■  Play';
+  if(type==='button'&&id===10&&value)$('listen').textContent='Play / Stop';
   worker.postMessage({type,id,value});
 }
 function audioLabel() {
@@ -143,12 +143,12 @@ async function loadRelease(){
     worker.postMessage({type:'load',bytes},[bytes]);
   }catch(e){if(seq===epoch)fail(e.message);}
 }
-select.onchange=loadRelease;
 $('restart').onclick=loadRelease;
 
 function hold(node,source){
   if(!ready||held.has(source))return;
-  gesture();
+  if(node.dataset.kind==='button'&&node.dataset.id==='10')audio(true);
+  else gesture();
   const id=Number(node.dataset.id);
   if(!node.classList.contains('down'))post(node.dataset.kind,id,1);
   held.set(source,node);
@@ -276,7 +276,8 @@ fetch('./releases.json',{cache:'no-cache'}).then(r=>r.json()).then(items=>{
   releases=items;
   select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-BT-USB-.*/,''),x.tag)));
   select.disabled=false;
-  const requested=decodeURIComponent(location.hash.slice(1));
+  select.onchange=()=>{select.blur();loadRelease();};
+  const requested=location.hash.slice(1);
   if(items.some(x=>x.tag===requested))select.value=requested;
   loadRelease();
 }).catch(()=>status('Cannot load releases. Reload the page or open Release files.','error'));
