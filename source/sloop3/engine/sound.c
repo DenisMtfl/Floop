@@ -680,7 +680,10 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
         sm_end(&k->level, sl); sm_end(&k->pan, sp); sm_end(&k->send_dly, sd); sm_end(&k->send_rev, sr); sm_end(&k->filt, sf); sm_end(&k->send_cho, sc);
     }
     sm_end(&s->throw_dly, std_); sm_end(&s->throw_rev, str_);
-    float dry_l[GB_BLOCK], dry_r[GB_BLOCK];
+    /* All strips have been consumed. FREEZE can save its dry signal in
+     * the first local strip until master_post. The other core owns a
+     * separate bus and snd_render_voices starts each block with live=0. */
+    float *dry_l = b->l[0], *dry_r = b->r[0];
     texture_mix(s, ml, mr, duck0, duck1);                              /* (the bed, dry) */
     master_pre(s, ml, mr, dl, dr, rl, rr, dry_l, dry_r);
     fx_render(s, dl, dr, rl, rr, ml, mr);

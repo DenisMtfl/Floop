@@ -14,6 +14,36 @@ static void *scratch;
 #define MODEL_AT scratch
 #include "../fw/unpack.c"
 
+/* Compare every model probability on both sides of the interval split
+ * against the branch-based LZMA update, including normalization. */
+static int test_bits(void)
+{
+    const uint8_t byte = 0x5a;
+    const uint32_t ranges[] = {0x10000u, 0x00ffffffu, 0x01000000u, 0x83467493u, UINT32_MAX};
+    for (unsigned i = 0; i < sizeof ranges / sizeof ranges[0]; ++i) {
+        uint32_t range = ranges[i];
+        unsigned shift = range < (1u << 24) ? 8 : 0;
+        uint32_t full = range << shift;
+        for (unsigned p = 1; p < 2048; ++p) {
+            uint32_t split = (full >> 11) * p;
+            uint32_t codes[] = {0, (split - 1) >> shift, split >> shift, range - 1};
+            for (unsigned j = 0; j < 4; ++j) {
+                Reader r = {&byte, &byte + 1, range, codes[j], 0};
+                uint32_t code = (codes[j] << shift) | (shift ? byte : 0);
+                unsigned expected = code >= split;
+                Prob model = (Prob)p;
+                if (bit(&r, &model) != expected || r.error ||
+                    r.code != (expected ? code - split : code) ||
+                    r.range != (expected ? full - split : split) ||
+                    model != (expected ? p - (p >> 5) : p + ((2048 - p) >> 5)) ||
+                    r.p != &byte + (shift != 0)) return 1;
+            }
+        }
+    }
+    puts("unpack: 40940 probability and range checks passed");
+    return 0;
+}
+
 static uint8_t *load(const char *fn, long *n)
 {
     FILE *f = fopen(fn, "rb"); if (!f) { printf("unpack: no %s\n", fn); exit(1); }
@@ -24,7 +54,7 @@ static uint8_t *load(const char *fn, long *n)
 }
 int main(int argc, char **argv)
 {
-    if (argc < 3) return 1;
+    if (argc < 3 || test_bits()) return 1;
     long np, nb; uint8_t *pk = load(argv[1], &np), *bin = load(argv[2], &nb);
     long len = (nb + 3) & ~3L; int fails = 0;
     image_size = (uint32_t)len;

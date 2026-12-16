@@ -120,17 +120,19 @@ GB_HOT __attribute__((noinline)) static void reverb_block(gb_sound *s, const flo
     if (s->freeze) { g = 0.995f; k = 0.85f; }                   /* FREEZE: held (a little damping: it never rings) */
     float sum[GB_BLOCK], inp[GB_BLOCK], inm[GB_BLOCK];
     for (int i = 0; i < 8; i++) rev_read(s->rev_line[i], s->rev_pos[i], s->rev_n[i], &s->rev_lp[i], k, rev_y[i]);
-    float ev[GB_BLOCK], od[GB_BLOCK];                         /* the even and the odd lines' sums */
+    /* Keep the short accumulation loops. The two input buffers first
+     * hold even/odd sums, consumed before writing the new line inputs. */
     GB_UNROLL4
-    for (int n = 0; n < GB_BLOCK; n++) ev[n] = rev_y[0][n] + rev_y[2][n] + rev_y[4][n] + rev_y[6][n];
+    for (int n = 0; n < GB_BLOCK; n++) inp[n] = rev_y[0][n] + rev_y[2][n] + rev_y[4][n] + rev_y[6][n];
     GB_UNROLL4
-    for (int n = 0; n < GB_BLOCK; n++) od[n] = rev_y[1][n] + rev_y[3][n] + rev_y[5][n] + rev_y[7][n];
+    for (int n = 0; n < GB_BLOCK; n++) inm[n] = rev_y[1][n] + rev_y[3][n] + rev_y[5][n] + rev_y[7][n];
     GB_UNROLL4
     for (int n = 0; n < GB_BLOCK; n++) {
-        sum[n] = (ev[n] + od[n]) * 0.25f;                      /* 2/N */
+        float even = inp[n], odd = inm[n];
+        sum[n] = (even + odd) * 0.25f;                      /* 2/N */
         float in = (rl[n] + rr[n]) * 0.35f;
         inp[n] = in; inm[n] = -in;
-        ol[n] += ev[n] * 0.5f; or_[n] += od[n] * 0.5f;
+        ol[n] += even * 0.5f; or_[n] += odd * 0.5f;
     }
     for (int i = 0; i < 8; i++)
         s->rev_pos[i] = rev_write(s->rev_line[i], s->rev_pos[i], s->rev_n[i], rev_y[i], sum, i & 1 ? inm : inp, g);

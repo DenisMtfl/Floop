@@ -9,6 +9,9 @@
 #define MODEL_AT (RAM_AT + RAM_BYTES)
 #endif
 
+/* Use the space between the boot entry and the fixed XIP window for
+ * shared helpers. The linker checks the size including the entry. */
+#define BOOT_HELPER __attribute__((noinline, section(".stubc")))
 typedef uint16_t Prob;
 typedef struct {
     Prob choice[2], low[2][8], mid[2][8], high[256];
@@ -25,7 +28,7 @@ typedef struct {
     uint32_t range, code, error;
 } Reader;
 
-static void normalize(Reader *r)
+static inline __attribute__((always_inline)) void normalize(Reader *r)
 {
     if (r->range < (1u << 24)) {
         if (r->p == r->end) { r->error = 1; return; }
@@ -34,22 +37,29 @@ static void normalize(Reader *r)
     }
 }
 
-static unsigned bit(Reader *r, Prob *p)
+static inline __attribute__((always_inline)) unsigned bit(Reader *r, Prob *p)
 {
     normalize(r);
     uint32_t split = (r->range >> 11) * *p;
-    if (r->code < split) {
-        r->range = split;
-        *p += (2048u - *p) >> 5;
-        return 0;
-    }
-    r->code -= split;
-    r->range -= split;
-    *p -= *p >> 5;
-    return 1;
+    /* Select the interval without branching on every compressed bit. */
+    unsigned one = r->code >= split;
+    uint32_t mask = 0u - one;
+    r->code -= split & mask;
+    r->range = (split & ~mask) | ((r->range - split) & mask);
+    unsigned pr = *p;
+    unsigned inc = (2048u - pr) >> 5, dec = pr >> 5;
+    *p = (Prob)(pr + (inc & ~mask) - (dec & mask));
+    return one;
 }
 
-static unsigned tree(Reader *r, Prob *p, unsigned depth)
+/* Keep the less frequent flags compact. The literal and tree loops
+ * use the inlined bit decoder directly. */
+static BOOT_HELPER unsigned flag(Reader *r, Prob *p)
+{
+    return bit(r, p);
+}
+
+static BOOT_HELPER unsigned tree(Reader *r, Prob *p, unsigned depth)
 {
     unsigned v = 1;
     while (v < (1u << depth)) v = 2 * v + bit(r, p + v);
@@ -69,8 +79,8 @@ static unsigned reverse_tree(Reader *r, Prob *p, unsigned depth)
 
 static unsigned length(Reader *r, Length *l, unsigned pos)
 {
-    if (!bit(r, l->choice)) return 2 + tree(r, l->low[pos], 3);
-    if (!bit(r, l->choice + 1)) return 10 + tree(r, l->mid[pos], 3);
+    if (!flag(r, l->choice)) return 2 + tree(r, l->low[pos], 3);
+    if (!flag(r, l->choice + 1)) return 10 + tree(r, l->mid[pos], 3);
     return 18 + tree(r, l->high, 8);
 }
 
@@ -86,7 +96,9 @@ static uint32_t distance(Reader *r, Model *m, unsigned len)
         normalize(r);
         r->range >>= 1;
         v <<= 1;
-        if (r->code >= r->range) { r->code -= r->range; ++v; }
+        unsigned one = r->code >= r->range;
+        r->code -= r->range & (0u - one);
+        v |= one;
     }
     return (v << 4) | reverse_tree(r, m->align, 4);
 }
@@ -101,7 +113,7 @@ static int decode(const uint8_t *s, const uint8_t *end, uint8_t *d, uint32_t n, 
     unsigned state = 0, at = 0;
     while (!r.error) {
         unsigned pos = at & 1;
-        if (!bit(&r, &m->match[state][pos])) {
+        if (!flag(&r, &m->match[state][pos])) {
             if (at == n) return 2;
             unsigned ctx = (pos << 2) + (at ? d[at - 1] >> 6 : 0);
             Prob *p = m->literal[ctx];
@@ -123,12 +135,12 @@ static int decode(const uint8_t *s, const uint8_t *end, uint8_t *d, uint32_t n, 
             continue;
         }
         unsigned len = 0;
-        if (bit(&r, m->rep + state)) {
+        if (flag(&r, m->rep + state)) {
             Prob *g = m->group[state];
-            if (!bit(&r, g)) {
-                if (!bit(&r, &m->shortrep[state][pos])) len = 1;
+            if (!flag(&r, g)) {
+                if (!flag(&r, &m->shortrep[state][pos])) len = 1;
             } else {
-                unsigned k = !bit(&r, g + 1) ? 1 : 2 + bit(&r, g + 2);
+                unsigned k = !flag(&r, g + 1) ? 1 : 2 + flag(&r, g + 2);
                 unsigned off = rep[k];
                 while (k) { rep[k] = rep[k - 1]; --k; }
                 rep[0] = off;
@@ -151,7 +163,7 @@ static int decode(const uint8_t *s, const uint8_t *end, uint8_t *d, uint32_t n, 
     return 5;
 }
 
-static uint32_t check(const uint32_t *p, uint32_t count, uint32_t *second)
+static BOOT_HELPER uint32_t check(const uint32_t *p, uint32_t count, uint32_t *second)
 {
     uint32_t a = 0, b = 0;
     while (count--) {

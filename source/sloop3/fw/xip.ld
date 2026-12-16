@@ -4,7 +4,7 @@
 ENTRY(_xip)
 MEMORY { xip (rx) : ORIGIN = 0x02000120, LENGTH = 0x80000 }
 SECTIONS {
-  .stub : { KEEP(*(.stub)) } > xip        /* Only the fixed entry precedes the window. */
+  .stub : { KEEP(*(.stub)) KEEP(*(.stubc)) } > xip  /* Entry first, then boot helpers. */
   ASSERT(. <= 0x02000400, "the stub runs into the window's code")
   .xcode 0x02000400 : { KEEP(*(.xcode)) } > xip                  /* the code run from the window (fw/ram.ld .xtext) */
   /* The cold-start decoder has no fixed address. Keep the existing .xcode mapping. */

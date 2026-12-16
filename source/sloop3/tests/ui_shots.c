@@ -98,7 +98,7 @@ static void splash_shots(void)
     static const uint16_t ms[7] = { 200, 500, 800, 1200, 1700, 2500, 2600 };
     uint32_t previous = 0;
     for (int i = 0; i < 7; i++) {
-        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.6.1-BT-USB-R4.1-exp", c); }
+        { const uint16_t c[5] = { C[0], C[1], C[2], C[4], C[3] }; vis_splash(ms[i], i == 6 ? 0 : "3.6.2-BT-USB-R4.1-exp", c); }
         gfx_target(whole, 0, 0, GFX_W, GFX_H);
         gfx_audit_begin("startup"); vis_splash_draw();
         CHECK(gfx_audit_end() == 0, "startup %u: text layout", ms[i]);
@@ -351,7 +351,7 @@ int main(void)
     shoot(&v, "49b-usb-emulator");
     v.page = UI_MENU; v.dpage = 4;
     knob(&v, 0, "HARDWARE CALIBRATION", "TURN RIGHT", -1, 0);
-    knob(&v, 1, "FIRMWARE VERSION", "3.6.1-BT-USB-R4.1-EXP", -1, 0);
+    knob(&v, 1, "FIRMWARE VERSION", "3.6.2-BT-USB-R4.1-EXP", -1, 0);
     knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
     knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
     shoot(&v, "50-menu-long");
