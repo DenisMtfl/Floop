@@ -1,0 +1,28 @@
+name: Check repository before publication
+on:
+  push:
+    paths: ['.github/workflows/publication.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inventory firmware images and backup candidates
+        run: |
+          git rev-list --count --all
+          git log --all --pretty=format: --name-only | sort -u | grep -Ei '([.]bin$|[.]dump|[.]bak|backup|[.]pem|[.]key$|[.]env|credential|secret|[.]pfx|[.]zip$)' || true
+          git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' | awk '$1=="blob" && $2==1048576'
+      - name: Check committed history for credentials
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact --no-banner --log-opts="--all" /repo
+      - name: List published modules
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft==false) | [.tag_name, (.assets[].name|select(endswith(".rfm1") or .=="SHA256SUMS.txt"))] | @tsv'
