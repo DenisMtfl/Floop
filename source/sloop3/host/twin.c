@@ -2900,6 +2900,26 @@ static void sc_easy_steps(void)
     EXPECT(sticky == PG_NOTES, "advanced notes");
     tap(B_HOME); tap(B_SEQ);
     EXPECT(easy_on(), "easy page must always open first");
+    tap(B_EDIT); wait_ms(150);
+    EXPECT(sticky == PG_QUICK && V.page == UI_LAYER, "EDIT opens tools");
+    for (int i = 0; i < NTRK; i++) {
+        tapkey(white_key[i]); wait_ms(100);
+        EXPECT(POS[trk] == i && V.tile[i].style == T_ON, "tool selects track %d", i + 1);
+    }
+    tapkey(white_key[6]); EXPECT(Q.t[trk].mute, "mute in tools");
+    tapkey(white_key[6]); tapkey(white_key[7]); EXPECT(solo[trk], "solo in tools");
+    tapkey(white_key[7]); tapkey(white_key[3]);
+    seq_clear(&Q, trk); seq_set_len(&Q, trk, 16);
+    seq_step_toggle(&Q, trk, 2, 60, 100);
+    tapkey(white_key[8]); EXPECT(seq_step_has(&Q, trk, 1, 60), "left");
+    tapkey(white_key[9]); EXPECT(seq_step_has(&Q, trk, 2, 60), "right");
+    tapkey(white_key[10]); EXPECT(seq_step_has(&Q, trk, 13, 60), "flip");
+    tapkey(white_key[14]); EXPECT(seq_step_has(&Q, trk, 2, 60), "undo flip");
+    tapkey(white_key[15]); EXPECT(seq_step_has(&Q, trk, 13, 60), "redo flip");
+    tapkey(white_key[13]); EXPECT(dg_steps() == 32 && seq_step_has(&Q, trk, 29, 60), "double");
+    tapkey(white_key[12]); EXPECT(dg_steps() == 16, "half");
+    tapkey(white_key[11]); EXPECT(sticky == PG_EASY, "back to steps");
+    tap(B_EDIT); tap(B_EDIT); EXPECT(sticky == PG_EASY, "EDIT closes tools");
     tap(B_PLAY); wait_ms(200);
     tapkey(white_key[7]);
     EXPECT(Q.playing && seq_step_has(&Q, trk, 7, last_note), "edit while playing");

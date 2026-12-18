@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.7.0-BT-USB-R4.1-exp"
+#define VERSION "3.8.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -238,7 +238,7 @@ enum { PG_TRACKS, PG_STEPS, PG_OSC, PG_FILTER, PG_VOICE, PG_ENV, PG_ENVDEST, PG_
        PG_LFO, PG_SEL, PG_ARP, PG_LFODEST, PG_MASTER, PG_PLAY, PG_ARP2, PG_FX2, PG_DSOUND, PG_SEL2, PG_MIDI, PG_MIDI2, PG_NOTES,
        PG_LFO3, PG_INS, PG_INSMIX, PG_SLC, PG_USER, PG_TEX1, PG_TEX2, PG_SONG2, PG_SND, PG_FX3, PG_GREC,
        /* (4.0, as SLOOP 2.8.5) */
-       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_WIFI, PG_DISK, PG_EASY, PG_NPG };
+       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_WIFI, PG_DISK, PG_EASY, PG_QUICK, PG_NPG };
 /* (4.0) each button's pages, in SLOOP 2.8.5's order: tapped again, the next; SELECT, the previous / next (it stops at
  * the ends). PG_PLAY (3.x's PLUS) is gone: its values went where SLOOP 2.8.5 has them (GLMOD to VOICE, TYPE to
  * FILTER, DST to FX, TRIM to VOICE 2). (PG_PLAY PG_SONG PG_SND: kept, no button opens them) */
@@ -253,7 +253,7 @@ static const uint8_t GRP_EDIT[6] = { PG_OSC, PG_FILTER, PG_AFLT, PG_VOICE, PG_VO
 static const char *const PG_NAME[PG_NPG] = { "TRACKS", "GRID", "", "", "VOICE", "ENV", "ENV DEST", "FX", "KIT", "GLOBAL", "SONG",
     "LFO", "SEL", "ARP", "LFO DEST", "MASTER", "PLUS", "ARP 2", "DLY", "SOUND", "SEL 2", "MIDI", "MIDI 2", "NOTES",
     "LFO 2", "INSERT", "INSERT 2", "SLICER", "USER", "TEXTURE", "TEXTURE 2", "SONG", "SOUNDS", "REV/CHO", "REC",
-    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "HEADPHONES", "USB HOST", "WI-FI", "USB STICK", "STEPS" };
+    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "HEADPHONES", "USB HOST", "WI-FI", "USB STICK", "STEPS", "QUICK" };
 /* the sound's pages (SLOOP's model, engine.h SP_*): EDIT 1/4 and 2/4 the engine's eight (its own names, engdesc.c),
  * 3/4 how it plays, 4/4 the rest; ENV, ENV DEST; LFO, its depths, its trigger */
 static const int8_t P_OSC[4] = { SP_E0, SP_E1, SP_E2, SP_E3 }, P_FLT[4] = { SP_E4, SP_E5, SP_E6, SP_E7 },
@@ -1130,7 +1130,7 @@ COLD static int dg_steps(void) { return Q.t[trk].pat[Q.t[trk].cur].steps; }
 static int step_velocity = 100;
 COLD static int easy_on(void)
 {
-    return sticky == PG_EASY && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin;
+    return (sticky == PG_EASY || sticky == PG_QUICK) && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin;
 }
 COLD static void easy_view(ui_view *v)
 {
@@ -1146,11 +1146,26 @@ COLD static void easy_view(ui_view *v)
     *p++ = '/'; *put_u(p, (uint32_t)(steps + 15) / 16) = 0;
     char b[16];
     note_name(b, trk, last_note);
-    *put_s(put_s(v->sub, b), "  /  WHITE KEYS ON/OFF") = 0;
+    *put_s(put_s(v->sub, b), "  /  EDIT: TOOLS") = 0;
     knob(v, 0, drum ? "PAD" : "NOTE", b, drum ? (last_note & 15) * 100 / 15 : last_note * 100 / 127, 0);
     knob_n(v, 1, "VEL", step_velocity, step_velocity * 100 / 127);
     knob_n(v, 2, "SWING", Q.t[trk].swing, Q.t[trk].swing);
     knob_n(v, 3, "BPM", v->bpm, v->bpm / 3);
+    if (sticky == PG_QUICK) {
+        static const char *const action[16] = {
+            "S1","S2","S3","S4","D1","D2","MUTE","SOLO",
+            "LEFT","RIGHT","FLIP","BACK","HALF","X2","UNDO","REDO"
+        };
+        v->page = UI_LAYER;
+        *put_s(put_u(v->head_r, (uint32_t)steps), " STEPS") = 0;
+        *put_s(v->sub, "TOOLS  /  EDIT: BACK") = 0;
+        for (int i = 0; i < 16; i++) {
+            int on = i < NTRK ? i == POS[trk] : i == 6 ? Q.t[trk].mute : i == 7 && solo[trk];
+            tile(v, i, action[i], on ? T_ON : i < NTRK ? T_FRAME : T_DIM, 0,
+                 TRK_COL[i < NTRK ? POS[i] : trk]);
+        }
+        return;
+    }
     for (int i = 0; i < 16; i++) {
         int st = first + i;
         *put_u(b, (uint32_t)st + 1u) = 0;
@@ -1388,7 +1403,7 @@ COLD static void fill_view(ui_view *v)
      * the knobs are theirs: SAVE > PROJECT > KNOB 1 changed the loop's length and saved nothing) */
     int rec_screen = (recording_armed || countin) && !Q.playing && !ft_on && layer < 0 && sticky == armed_page;
     if ((pg == PG_DSOUND || pg == PG_KIT) && !is_drum(trk)) pg = PG_OSC;   /* (a synth track: its own pages) */
-    if (pg == PG_EASY && !easy_on()) pg = PG_TRACKS;
+    if ((pg == PG_EASY || pg == PG_QUICK) && !easy_on()) pg = PG_TRACKS;
     if (layer < 0 && pg == PG_STEPS) layer = BTN_SEQ;                 /* (these pages are tiles too) */
     if (layer < 0 && pg == PG_SONG) layer = BTN_SAVE;
     if (rescue) {                                           /* RESCUE (OCT- at power-on): what each key does */
@@ -2004,14 +2019,17 @@ static ui_view V GB_LOWRAM, W GB_LOWRAM;   /* (W: zeroed and filled each pass; V
 __attribute__((export_name("floop_steps")))
 uint32_t floop_steps(int details)
 {
-    if (!easy_on() || V.page != UI_EASY || V.trk != POS[trk]) return 0;
+    int quick = sticky == PG_QUICK;
+    if (!easy_on() || V.page != (quick ? UI_LAYER : UI_EASY) || V.trk != POS[trk]) return 0;
     uint32_t hits = 0, count = 0, cursor = 0;
     for (int i = 0; i < 16; i++) {
         if (V.tile[i].style == T_ON) hits |= 1u << i;
         if (V.tile[i].style != T_NONE) count++;
         if (V.tile[i].flags & TF_PLAY) cursor = (uint32_t)i + 1u;
     }
-    if (details) return (uint32_t)page | ((uint32_t)V.trk << 4) | ((uint32_t)is_drum(trk) << 8);
+    /* Bits 9/10 advertise tools and distinguish action keys from step switches. */
+    if (details) return (quick ? 0u : (uint32_t)page) | ((uint32_t)V.trk << 4) |
+        ((uint32_t)is_drum(trk) << 8) | 512u | ((uint32_t)quick << 10);
     return hits | (count << 16) | (cursor << 21);
 }
 #endif
@@ -3408,7 +3426,12 @@ COLD static void leds(void)
     for (int k = 0; k < 27; k++) led_(14 + k, 0);
     uint32_t L = lay();
     if (!L && (sticky == PG_SONG || sticky == PG_SONG2)) L = 1u << BTN_SAVE;
-    if (steps_on_keys() || (!L && sticky == PG_STEPS)) {   /* the page's steps, the playhead */
+    if (sticky == PG_QUICK && easy_on()) {
+        led_(14 + white_key[POS[trk]], 1);
+        led_(14 + white_key[6], Q.t[trk].mute);
+        led_(14 + white_key[7], solo[trk]);
+        for (int i = 8; i < 16; i++) panel_glow(14 + white_key[i]);
+    } else if (steps_on_keys() || (!L && sticky == PG_STEPS)) {   /* the page's steps, the playhead */
         uint32_t now = Q.playing ? seq_step_of(&Q, trk) : 0xFFFF;
         seq_cells sc; seq_cells_get(&Q, trk, page * 16, is_drum(trk) ? last_note : -1, &sc);   /* (3.4.4: one pass, not 16) */
         for (int w = 0; w < 16; w++) {
@@ -3626,11 +3649,33 @@ COLD static void home_do(int w)
     if (!again) { home_arm = HK_NEW + 1; home_arm_t = now; say_imp("AGAIN FOR A NEW ONE"); return; }   /* NEW */
     new_project(0); recording_armed = 0; say("NEW PROJECT");
 }
+/* Pattern tools inspired by Felucca. One white-key press is one edit. */
+COLD static void quick_key(int w)
+{
+    Q.batch = 0;
+    if (w < NTRK) { select_track(POS[w]); return; }
+    switch (w) {
+    case 6: seq_mute(&Q, trk, !Q.t[trk].mute); break;
+    case 7: solo[trk] ^= 1u; break;
+    case 8: case 9: seq_shift(&Q, trk, w == 8 ? -1 : 1); say(w == 8 ? "SHIFT LEFT" : "SHIFT RIGHT"); break;
+    case 10: seq_reverse(&Q, trk); say("REVERSED"); break;
+    case 11: sticky = PG_EASY; break;
+    case 12: case 13:
+        if (!seq_resize(&Q, trk, w == 12 ? -1 : 1)) say_bad("PATTERN LIMIT");
+        break;
+    case 14: case 15:
+        if (w == 14 ? seq_undo(&Q) : seq_redo(&Q)) say(w == 14 ? "UNDONE" : "REDONE");
+        else say_bad(w == 14 ? "NOTHING TO UNDO" : "NOTHING TO REDO");
+        break;
+    }
+    if (page * 16 >= dg_steps()) page = 0;
+}
 COLD static void keys(void)
 {
     uint32_t rel, pr = panel_key_edges(&rel);
     pr |= ek_pr; rel |= ek_rel; ek_pr = ek_rel = 0;
     pat_tick(rel);
+    int tools = sticky == PG_QUICK && easy_on();
     if (pr | rel) t_input = time_ticks();
     uint32_t L = lay();
     if (!L && (sticky == PG_SONG || sticky == PG_SONG2)) L = 1u << BTN_SAVE;     /* the SONG pages (SAVE tapped): their keys, hands free */
@@ -3660,6 +3705,10 @@ COLD static void keys(void)
         int w = white_of[k];
         if (L & (1u << BTN_FX)) {                            /* PUNCH: this key's effect, while held */
             layer_used = 1; punch_key = k; snd_punch(&S, punch_of_key(k));
+            continue;
+        }
+        if (tools) {
+            if (tools == 1 && w >= 0) { quick_key(w); tools = 2; }  /* ignore chords on action keys */
             continue;
         }
         if (!L && easy_on()) {
@@ -3824,6 +3873,7 @@ COLD static void open_page(int b)
     if (b == BTN_HOME && sticky == PG_TRACKS && !vis_on) { vis_on = 1; vis_named = 25; S.vis_ring = vis_ring; return; }
     if (vis_on) { vis_on = 0; S.vis_ring = 0; if (b == BTN_HOME) return; }
     if (b == BTN_HOME) { sticky = PG_TRACKS; return; }
+    if (b == BTN_EDIT && easy_on()) { sticky = sticky == PG_QUICK ? PG_EASY : PG_QUICK; return; }
     if (b == BTN_EDIT && sticky == PG_SND && sb_back >= 0) { sb_back = -1; grp_last[BTN_EDIT] = 5; return; }   /* (PRESETS' SOUNDS: it stays, the keys choose) */
     if (b == BTN_EDIT && sticky == PG_NOTES && !is_drum(trk)) {   /* (NOTES: the note edited deleted) */
         int i = ne_sel();
@@ -4185,7 +4235,7 @@ COLD static void choose_preset(int d)
         if (!snd_load(o[i & 15])) return;
         sb_cat = (uint8_t)c; sb_pg = (uint8_t)(i / 16); sb_trk = (int8_t)trk; sb_t = time_ticks();
         int plain = !L && hold_step < 0 && !Q.recording && !recording_armed && !countin && !ft_on &&
-                    sticky != PG_EASY && sticky != PG_STEPS && sticky != PG_NOTES && sticky != PG_SONG && sticky != PG_SONG2 && sticky != PG_SEL;
+                    sticky != PG_EASY && sticky != PG_QUICK && sticky != PG_STEPS && sticky != PG_NOTES && sticky != PG_SONG && sticky != PG_SONG2 && sticky != PG_SEL;
         if (sticky != PG_SND && plain && !vis_on) { sb_back = (int8_t)sticky; sticky = PG_SND; sb_was = 1; }   /* (4.0.1, as SLOOP 3 (Sam): SOUNDS shows where PRESETS is, 4 s) */
         if (sticky == PG_SND && !L) { sb_n = (uint8_t)sb_list(sb_cat, sb_pg * 16, sb_o); return; }
         char b[48], *p = put_s(b, sb_cat_name(c)); p = put_s(p, " · "); p = put_s(p, snd_name(o[i & 15]));

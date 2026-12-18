@@ -363,6 +363,22 @@ static void sloop_test(void)
     seq_ev e = { (uint16_t)(8 * SEQ_TPS - 6), 40, 62, 90, SEQ_ALWAYS, 1 };
     S.t[3].pat[0].ev[0] = e; S.t[3].pat[0].n = 1;
     CHECK(seq_step_has(&S, 3, 8, 62) && !seq_step_has(&S, 3, 7, -1), "an early note is its step's");
+    /* Reverse keeps early notes with their step and leaves truncated data untouched. */
+    reset(120.0f);
+    seq_step_toggle(&S, 1, 0, 60, 100); seq_step_toggle(&S, 1, 0, 64, 80);
+    seq_step_nudge(&S, 1, 0, -7); seq_lock_set(&S, 1, 0, 4, 111);
+    seq_reverse(&S, 1);
+    CHECK(seq_step_has(&S, 1, 15, 60) && seq_step_has(&S, 1, 15, 64) &&
+          S.t[1].pat[0].ev[0].tick == 15 * SEQ_TPS - 7 && seq_lock_get(&S, 1, 15, 4) == 111, "reverse chord with nudge and lock");
+    seq_set_len(&S, 1, 8); seq_reverse(&S, 1); seq_shift(&S, 1, 1); seq_set_len(&S, 1, 16);
+    CHECK(seq_lock_get(&S, 1, 15, 4) == 111 && seq_step_has(&S, 1, 15, 60), "hidden tail preserved");
+    seq_reverse(&S, 1);
+    CHECK(seq_step_has(&S, 1, 0, 60) && seq_lock_get(&S, 1, 0, 4) == 111, "reverse twice");
+    { seq_pat *full = &S.t[1].pat[0];
+      full->n = SEQ_PATEV;
+      CHECK(!seq_resize(&S, 1, 1) && full->steps == 16 && full->n == SEQ_PATEV, "no partial note copies");
+      full->n = 2; full->nlock = SEQ_LOCKS;
+      CHECK(!seq_resize(&S, 1, 1) && full->steps == 16 && full->n == 2, "no partial lock copies"); }
     /* EDIT's knobs: shift, x2 / half, transpose */
     reset(120.0f);
     seq_step_toggle(&S, 1, 0, 40, 100); seq_step_toggle(&S, 1, 15, 47, 100); seq_lock_set(&S, 1, 15, 6, 10);

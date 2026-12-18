@@ -494,22 +494,46 @@ SEQ_COLD void seq_shift(seq_t *s, int trk, int dir)
     edit(s, trk, s->t[trk].cur);
     int32_t len = (int32_t)p->steps * SEQ_TPS, d = dir > 0 ? SEQ_TPS : -SEQ_TPS;
     for (int i = 0; i < p->n; i++) if (p->ev[i].tick < len) p->ev[i].tick = (uint16_t)(((int32_t)p->ev[i].tick + d + len) % len);
-    for (int i = 0; i < p->nlock; i++) p->lk[i].step = (uint8_t)(((int)p->lk[i].step + (dir > 0 ? 1 : -1) + p->steps) % p->steps);
+    for (int i = 0; i < p->nlock; i++) if (p->lk[i].step < p->steps)
+        p->lk[i].step = (uint8_t)(((int)p->lk[i].step + (dir > 0 ? 1 : -1) + p->steps) % p->steps);
     sort_ev(p);
 }
-SEQ_COLD void seq_resize(seq_t *s, int trk, int dir)
+SEQ_COLD void seq_reverse(seq_t *s, int trk)
+{
+    seq_pat *p = cur(s, trk);
+    if (p->steps < 2 || (!p->n && !p->nlock)) return;
+    edit(s, trk, s->t[trk].cur);
+    int len = p->steps * SEQ_TPS;
+    for (int i = 0; i < p->n; i++) {
+        int tick = p->ev[i].tick, st = step_of(p, (uint32_t)tick);
+        if (st < 0) continue;  /* preserve the hidden tail of a shortened pattern */
+        int delta = (p->steps - 1 - 2 * st) * SEQ_TPS;
+        p->ev[i].tick = (uint16_t)((tick + delta + len) % len);
+    }
+    for (int i = 0; i < p->nlock; i++) if (p->lk[i].step < p->steps)
+        p->lk[i].step = (uint8_t)(p->steps - 1 - p->lk[i].step);
+    sort_ev(p);
+}
+SEQ_COLD int seq_resize(seq_t *s, int trk, int dir)
 {
     seq_pat *p = cur(s, trk);
     if (dir > 0) {
-        if (p->steps * 2 > SEQ_MAXSTEPS) return;
-        edit(s, trk, s->t[trk].cur);
+        if (p->steps * 2 > SEQ_MAXSTEPS) return 0;
         int n = p->n, len = p->steps * SEQ_TPS;
         /* 3.1.8: a second half kept by a halving is found again as it was; only an empty one takes the copy. (Until
          * 3.1.7 the copy was laid over it: every note of the first half twice in the second; and the copies went
          * after the notes past the end, the pattern no longer in order until the project was loaded again.) */
-        int kept = 0;
-        for (int i = 0; i < n; i++) if (p->ev[i].tick >= len && p->ev[i].tick < 2 * len) kept = 1;
-        for (int i = 0; i < p->nlock; i++) if (p->lk[i].step >= p->steps && p->lk[i].step < 2 * p->steps) kept = 1;
+        int kept = 0, notes = n, locks = p->nlock;
+        for (int i = 0; i < n; i++) {
+            if (p->ev[i].tick < len) notes++;
+            else if (p->ev[i].tick < 2 * len) kept = 1;
+        }
+        for (int i = 0; i < p->nlock; i++) {
+            if (p->lk[i].step < p->steps) locks++;
+            else if (p->lk[i].step < 2 * p->steps) kept = 1;
+        }
+        if (!kept && (notes > SEQ_PATEV || locks > SEQ_LOCKS)) return 0;
+        edit(s, trk, s->t[trk].cur);
         if (!kept) {
             for (int i = 0; i < n && p->n < SEQ_PATEV; i++) if (p->ev[i].tick < len) { seq_ev e = p->ev[i]; e.tick = (uint16_t)(e.tick + len); p->ev[p->n++] = e; }
             int nl = p->nlock;
@@ -518,10 +542,11 @@ SEQ_COLD void seq_resize(seq_t *s, int trk, int dir)
         }
         p->steps = (uint16_t)(p->steps * 2);
     } else {
-        if (p->steps < 2) return;
+        if (p->steps < 2) return 0;
         edit(s, trk, s->t[trk].cur);
         p->steps = (uint16_t)(p->steps / 2);                 /* the second half stays, past the end: x2 finds it */
     }
+    return 1;
 }
 SEQ_COLD void seq_transpose(seq_t *s, int trk, int semis)
 {

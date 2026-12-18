@@ -167,7 +167,8 @@ void seq_step_vel(seq_t *s, int trk, int step, int vel);
 void seq_step_nudge(seq_t *s, int trk, int step, int nudge);  /* off the grid, in ticks (-47 .. +47) */
 void seq_set_swing(seq_t *s, int trk, int swing);             /* trk < 0: the global swing */
 void seq_shift(seq_t *s, int trk, int dir);                   /* every step one later (dir > 0) / earlier */
-void seq_resize(seq_t *s, int trk, int dir);                  /* x2 (a copy after itself) / half */
+void seq_reverse(seq_t *s, int trk);                          /* mirror steps, keeping each note's timing offset */
+int seq_resize(seq_t *s, int trk, int dir);                   /* x2 / half, 0 if outside length or capacity */
 void seq_transpose(seq_t *s, int trk, int semis);
 /* fills and the song */
 void seq_fill(seq_t *s, int on);
