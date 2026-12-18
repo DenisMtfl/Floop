@@ -65,10 +65,16 @@ typedef struct {
     /* a layer: its title, a line beside it, its tiles */
     char title[12], sub[40]; uint16_t title_col;
     ui_tile tile[16];
-    uint8_t step_span, step_offset, step_total;     /* LCD window within the 16 physical switches */
-    char step_detail[32];                         /* recorded sound and velocity at single-step zoom */
     uint8_t cols;                                  /* tiles a row: 0 or 4 (as the keys), 5 (MIX: a track a column) */
-    ui_tile btile[11];                             /* UI_PUNCH: the black keys, low to high */
+    /* UI_PUNCH and UI_EASY never render together. Share their scratch space
+     * in both display snapshots so zoom costs no additional low RAM. */
+    union {
+        ui_tile btile[11];
+        struct {
+            uint8_t step_span, step_offset, step_total;
+            char step_detail[32];
+        };
+    };
     /* the sound's pages */
     char page_name[32];                            /* "ENV 1/2", "MIDI 5/5 · USB OK · GOT 12" */
     uint8_t engine;                                /* 0 VA, 1 DRUM */
