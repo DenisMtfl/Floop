@@ -604,7 +604,14 @@ void snd_speaker(int32_t *pcm, int frames, float st[8])
             float x = (c ? r : l) + harmonic, *h = st + 2*c;
             h[0] += (x-h[0])*(1.0f/64); x -= h[0];
             h[1] += (x-h[1])*(1.0f/64); x -= h[1];
-            pcm[2*i+c] = (int32_t)(gb_clampf(x,-0.5f,0.5f)*8388607.0f);
+            /* The extra harmonics can overshoot even a limited mix.
+             * Round only these peaks into the DAC's 6 dB headroom. */
+            float excess = gb_absf(x) - 0.42f;
+            if (excess > 0) {
+                float y = 0.42f + excess / (1.0f + 12.5f * excess);
+                x = x < 0 ? -y : y;
+            }
+            pcm[2*i+c] = (int32_t)(x * 8388607.0f);
         }
     }
     st[4]=l1; st[5]=l2;

@@ -1063,6 +1063,10 @@ static void speaker_test(void)
     double harmonic = sqrt(real*real + imag*imag) * 4 / GB_SR / 8388607;
     printf("Speaker 55 Hz input, 110 Hz amplitude %.5f\n", harmonic);
     CHECK(!bad && harmonic > 0.005 && harmonic < 0.04, "speaker harmonic or stereo bounds");
+    memset(state, 0, sizeof state);
+    out[0] = 8388607; out[1] = -8388607;
+    snd_speaker(out, 1, state);
+    CHECK(out[0] > 3523214 && out[0] < 4194303 && out[1] == -out[0], "speaker soft ceiling");
     int32_t reference[2*GB_BLOCK];
     for (int mode = 0; mode <= 2; mode += 2) {
         reset(); S.lowcut = mode;
