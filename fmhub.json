@@ -1,0 +1,13 @@
+{
+  "displayname": "Floop",
+  "author": "Denis",
+  "verify": "hub-1e442bd9",
+  "what": "A six-track groovebox based on SLOOP 3. Sequence four synths and two drum kits, edit chords in a zoomable piano roll and follow the playhead down to one step.",
+  "kinds": [
+    "groove",
+    "synth",
+    "drums"
+  ],
+  "play": "https://denismtfl.github.io/Floop/",
+  "color": "#EA793E"
+}

@@ -140,7 +140,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=383');
+    worker=new Worker('./engine.js?v=384');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -160,6 +160,7 @@ async function loadRelease(){
         display.putImageData(new ImageData(data.pixels,240,240),0,0);
         showSteps(data.steps);
         showNotes(data.notes);
+        knobs[1].tempo(data.bpm);
         drawLights(data.lights);
       } else if(data.type==='audio')schedule(data.audio);
     };
@@ -219,7 +220,7 @@ function control(parent,kind,id,name,title) {
     }
   };
   el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>release(e.pointerId);
-  el.onclick=e=>{if(e.detail===0){hold(el,el);release(el);}};
+  el.onclick=e=>{if(e.detail===0&&!e.pointerType){hold(el,el);release(el);}};
   el.oncontextmenu=e=>e.preventDefault();
   $(parent).append(el);
   return el;
@@ -322,7 +323,7 @@ const trackButtons=actions.slice(0,6).map((label,i)=>{
   button.textContent=label;
   button.title=(i<4?'Synth ':'Drums ')+(i<4?i+1:i-3);
   button.setAttribute('aria-label','Track '+(i+1)+' · '+button.title);
-  button.onclick=()=>{if(grid&&!held.size)post('knob',1,i+1-grid.track);};
+  button.onclick=()=>{if(grid&&!held.size)post('track',1,i+1-grid.track);};
   $('tracks').append(button);
   return button;
 });
@@ -446,7 +447,13 @@ for(const [id,title] of [[7,'MASTER'],[0,'SELECT'],[2,'PRESETS'],[1,'ALGORITHM']
   $(id>=3&&id<=6?'params':'primary').append(label);
   let angle=0, y=0, moved=false;
   const draw=v=>el.style.setProperty('--turn',(id===7?v*270/1023-135:angle)+'deg');
-  knobs[id]={label:draw};
+  knobs[id]={label:draw,tempo(bpm){
+    const text=bpm?'BPM '+bpm:title;
+    if(label.firstChild.nodeValue===text)return;
+    label.firstChild.nodeValue=text;
+    el.setAttribute('aria-label',bpm?'BPM':title);
+    el.title=text+' · Drag vertically or use arrow keys';
+  }};
   const turn=steps=>{
     if(!ready||!steps)return;
     gesture();

@@ -21,7 +21,9 @@ for(const {file,sha256,tag} of catalog){
   synth.input('button',10,0);
   synth.render(140);
   const before=synth.screen();
-  synth.input('knob',1,1);
+  const bpm=synth.e.floop_bpm;
+  if(tag.startsWith('v3.8.4-'))assert(bpm&&synth.e.floop_track);
+  synth.input('knob',bpm?0:1,1);
   synth.render(80);
   assert(!Buffer.from(before).equals(Buffer.from(synth.screen())),'unchanged LCD');
   synth.input('note',7,1);
@@ -41,7 +43,7 @@ for(const {file,sha256,tag} of catalog){
     }
     tap('openSteps');
     assert.equal(synth.steps().track,2);
-    tap('knob',1,4);
+    tap('track',1,4);
     const kit=synth.steps();
     assert.equal(kit.track,6);
     assert(kit.drum && kit.count===16);
@@ -66,7 +68,7 @@ for(const {file,sha256,tag} of catalog){
       assert(synth.steps().tools,'EDIT opens tools');
       tap('note',0);
       assert.equal(synth.steps().track,1);
-      tap('knob',1,5);
+      tap('track',1,5);
       assert.equal(synth.steps().track,6);
       tap('button',4);
       assert.equal(synth.steps().hits,before.hits,'track selection changed kit');
@@ -99,10 +101,28 @@ for(const {file,sha256,tag} of catalog){
     assert.equal(synth.steps(),null,'home');
     assert.equal(synth.notes(),null);
     if(synth.e.floop_notes){
-      tap('knob',1,-4);
+      tap('track',1,-4);
       tap('openSteps');
       const start=synth.steps();
       assert.equal(start.track,2);
+      if(bpm){
+        const initial=bpm();
+        tap('knob',1,1);
+        assert.equal(bpm(),initial+1);
+        assert.equal(synth.steps().track,2);
+        tap('knob',1,-1);
+        for(const blocks of [1,8,35,74]){
+          synth.input('button',9,1);
+          synth.render(blocks);
+          assert.equal(synth.steps()?.track,2,'SEQ flashed another page');
+          synth.input('button',9,0);
+          synth.render(90);
+          assert(synth.notes(),'single SEQ tap must land on NOTES');
+          tap('openSteps');
+          assert.equal(synth.steps()?.track,2);
+        }
+        console.log(tag,'SEQ short taps and BPM passed');
+      }
       tap('button',9);
       assert.equal(synth.steps(),null);
       const first=synth.notes();

@@ -31,9 +31,9 @@ Floop 3.6.2 speeds up the startup decoder and reduces the stack used by the mixe
 
 ## Step sequencer
 
-From **HOME**, tap **SEQ** once. In the [browser player](https://denismtfl.github.io/Floop/), choose **Step sequencer**. Available from v3.7.0.
+From **HOME**, tap **SEQ** once. In the [browser player](https://denismtfl.github.io/Floop/), choose **Step sequencer**. Available from v3.7.0. In 3.8.4 a short SEQ tap advances once on release. Hold for 350 ms to preview the layer or use SEQ with a step immediately.
 
-1. Choose a track with **ALGORITHM** or the browser buttons **S1–S4** and **D1–D2**. Try track **6** (D2) for an empty drum kit pattern in the demo.
+1. Choose a track with **SEL + ALGORITHM** (v3.8.4+) or the browser buttons **S1–S4** and **D1–D2**. Try track **6** (D2) for an empty drum kit pattern in the demo.
 2. Pick a drum or pitch with **K1**. Tap white keys **1, 5, 9, 13** for a steady beat. In the browser, tap the numbered pads or the display.
 3. Press **PLAY**. Tap any step again to remove it. Select a snare with **K1** and add it on **5** and **13**.
 
@@ -85,7 +85,7 @@ Hold **HOME** and press a white key, counting from the left. You can also hold H
 
 ## Six tracks on FM-1 and RemoteFM1
 
-Turn **ALGORITHM** to choose a track and **PRESETS** to change its sound. Tracks 1–4 are synths. Tracks 5 (orange) and 6 (cyan) are separate drum kits. Each has 16 pads, eight patterns, its own level, pan, sends, mute and solo. All tracks share the existing 32 voices. To fit the sixth track, REWIND stores its history in 8-bit companded form at the same sample rate and duration. This can add noise during the reverse effect.
+From **3.8.4**, turn **ALGORITHM** for BPM, **SELECT** on HOME for the track and **PRESETS** for the sound. Hold **SEL** and turn **ALGORITHM** to change tracks while editing. Earlier releases use ALGORITHM alone for tracks. Tracks 1–4 are synths. Tracks 5 (orange) and 6 (cyan) are separate drum kits. Each has 16 pads, eight patterns, its own level, pan, sends, mute and solo. All tracks share the existing 32 voices. To fit the sixth track, REWIND stores its history in 8-bit companded form at the same sample rate and duration. This can add noise during the reverse effect.
 
 Hold **GLO** and tap white keys 1–6 to mute or 7–12 to solo. Key 13 holds a fill, 14 queues a fill bar and 16 sets tap tempo. Select the kit before opening its drum settings.
 

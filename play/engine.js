@@ -42,6 +42,9 @@ class Instrument {
       this.input('button',6,1);
       this.input('button',6,0);
       this.seqAt=this.ms+60;
+    } else if(type==='track'){
+      if(this.e.floop_track)this.e.floop_track(value);
+      else this.input('knob',1,value);
     } else if (type==='master') {
       m.setInt32(p[6],Math.max(0,Math.min(1023,value)),true);
     } else if (type==='knob') {
@@ -158,7 +161,7 @@ else {
       if(synth.ms-last>=30) {
         last=synth.ms;
         const pixels=synth.screen();
-        self.postMessage({type:'screen',pixels,steps:synth.steps(),notes:synth.notes(),lights:synth.lights()},[pixels.buffer]);
+        self.postMessage({type:'screen',pixels,bpm:synth.e.floop_bpm?.(),steps:synth.steps(),notes:synth.notes(),lights:synth.lights()},[pixels.buffer]);
       }
     } catch (error) { self.postMessage({type:'error',message:error.message}); }
   };
