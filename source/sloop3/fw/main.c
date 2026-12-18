@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.9.0-BT-USB-R4.1-exp"
+#define VERSION "3.10.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -704,6 +704,11 @@ COLD static void new_project(int with_loop)
     snd_all_off(&S);
     for (int t = 0; t < NTRK; t++) {
         int np = SOUND0[t][0] == 0xFF ? preset_step(-1, 1, 0) : preset_of_sloop(SOUND0[t][0], SOUND0[t][1]);
+        /* Audition PRISM in the starter loop only. Stored projects use their saved IDs. */
+        if (with_loop && t < 2) {
+            for (int j = 0; j < gb_npresets; ++j)
+                if (gb_presets[j].engine == ENG_PRISM) { np = j + t; break; }
+        }
         if (t == PS_DRUM2) np = preset_step(np, 1, 1);
         if (np < 0) np = preset_of_sloop(0, 13);                           /* (an engine not here yet) */
         preset_of[t] = np;

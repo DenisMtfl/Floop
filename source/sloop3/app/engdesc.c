@@ -42,4 +42,5 @@ const edesc gb_edesc[ENG_N] = {
     [ENG_SAMPLE] = { "SAMPLE", { "SET", "TONE" }, { { "SET", PF_LIST, 12, L19 }, { "TUNE", PF_SEMI, 0, 0 }, { "BITS", PF_NUM, 0, 0 }, { "LOOP", PF_LIST, 2, L20 }, { "CUT", PF_NUM, 0, 0 }, { "", PF_NUM, 0, 0 }, { "DRV", PF_PCT, 0, 0 }, { "", PF_NUM, 0, 0 } }, 4, -1 },
     [ENG_GRAIN] = { "GRAIN", { "GRAN", "SPRY" }, { { "SRC", PF_LIST, 12, L19 }, { "POS", PF_PCT, 0, 0 }, { "SIZE", PF_PCT, 0, 0 }, { "DENS", PF_PCT, 0, 0 }, { "PTCH", PF_SEMI, 0, 0 }, { "SPRD", PF_PCT, 0, 0 }, { "RAND", PF_PCT, 0, 0 }, { "TONE", PF_PCT, 0, 0 } }, 7, -1 },
     [ENG_SLICE] = { "SLICE", { "CUT", "PLAY" }, { { "SRC", PF_LIST, 5, L21 }, { "DIV", PF_LIST, 5, L22 }, { "STRT", PF_NUM, 0, 0 }, { "PTCH", PF_SEMI, 0, 0 }, { "MODE", PF_LIST, 3, L23 }, { "REV", PF_LIST, 2, L20 }, { "DCAY", PF_NUM, 0, 0 }, { "TONE", PF_NUM, 0, 0 } }, 7, -1 },
+    [ENG_PRISM] = { "PRISM", { "TONE", "BLOOM" }, { { "AIR", PF_PCT, 0, 0 }, { "ODD", PF_PCT, 0, 0 }, { "GLASS", PF_PCT, 0, 0 }, { "SUB", PF_PCT, 0, 0 }, { "TWIN", PF_PCT, 0, 0 }, { "DET", PF_PCT, 0, 0 }, { "HIT", PF_PCT, 0, 0 }, { "FADE", PF_PCT, 0, 0 } }, 0, -1 },
 };

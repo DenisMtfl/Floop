@@ -154,6 +154,7 @@ typedef struct gb_voice {
         struct { uint32_t ph[4]; float fb[2], menv, mdk; } fm;
         struct { uint32_t ph, lfsr, step, t; float hold, sweep, lp, vib, vamp; uint8_t arp; } lofi;
         struct { uint32_t ph[3]; float dcw, edec; uint8_t w; } pd;
+        struct { uint32_t ph[7]; float amp[7], bloom; } prism;
         struct { uint32_t ph[9], nz; float gp[9], perc, clk, hp; uint8_t gate; } wheel;
         struct { float ic1, ic2, b0, b1, b2, br, drift, dtg, dc, held; uint32_t ph, reg, rng; int16_t dcnt; uint8_t hold; } noise;
         struct { uint32_t ph; float y[8], lp, talk, rv; } voice;
@@ -205,7 +206,7 @@ typedef struct {
 extern const gb_engine *const gb_engines[];
 extern const int gb_nengines;
 extern uint32_t gb_blocks;                          /* blocks rendered (sound.c): the engines' own slots age by it */
-enum { ENG_VA, ENG_DRUM, ENG_FM, ENG_LOFI, ENG_PD, ENG_WHEEL, ENG_NOISE, ENG_VOICE, ENG_TRIO, ENG_PHYS, ENG_FM6, ENG_SAMPLE, ENG_GRAIN, ENG_SLICE, ENG_N };
+enum { ENG_VA, ENG_DRUM, ENG_FM, ENG_LOFI, ENG_PD, ENG_WHEEL, ENG_NOISE, ENG_VOICE, ENG_TRIO, ENG_PHYS, ENG_FM6, ENG_SAMPLE, ENG_GRAIN, ENG_SLICE, ENG_PRISM, ENG_N };
 #define ENG_ANALOG ENG_VA
 #define ENG_DIGITAL ENG_FM
 #define ENG_PHASE ENG_PD

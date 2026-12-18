@@ -965,6 +965,38 @@ static void texture_test(void)
     CHECK(!bad && a < 1e-9, "TEXTURE: levels %.1f .. %.1f dB, stopped %.3g", lo, hi, a);
 }
 
+static void prism_test(void)
+{
+    reset();
+    gb_patch p;
+    gb_patch_default(&p, ENG_PRISM);
+    const gb_engine *e = gb_engines[ENG_PRISM];
+    gb_voice v = {0};
+    gb_mod m = {0};
+    m.shape = 64;
+    m.dt = 0.25f;
+    float x[GB_BLOCK];
+    e->start(&v, &p, 1);
+    e->render(&v, &p, &m, x);
+    for (int j = 3; j < 7; ++j)
+        CHECK(v.s.prism.amp[j] == 0, "PRISM partial above Nyquist");
+    m.dt = 440.0f / GB_SR;
+    float initial = v.s.prism.bloom;
+    for (int i = 0; i < 80; ++i) e->render(&v, &p, &m, x);
+    CHECK(v.s.prism.bloom < initial && v.s.prism.amp[3] > 0, "PRISM brightness decay");
+    uint32_t phase = v.s.prism.ph[0];
+    e->start(&v, &p, 0);
+    CHECK(v.s.prism.ph[0] == phase && v.s.prism.bloom == 1, "PRISM legato phase");
+    for (int i = 0; i < 8; ++i) gb_patch_set(&p, SP_E0+i, 127);
+    int bad = 0;
+    for (int i = 0; i < 512; ++i) {
+        e->render(&v, &p, &m, x);
+        for (int n = 0; n < GB_BLOCK; ++n)
+            if (!isfinite(x[n]) || fabsf(x[n]) > 1.6f) bad++;
+    }
+    CHECK(!bad, "PRISM full controls: %d bad samples", bad);
+}
+
 static void usb_pcm_test(void)
 {
     CHECK(gb_usb_pcm24(NAN) == 0 && gb_usb_pcm24(INFINITY) == 0 &&
@@ -995,7 +1027,7 @@ static void usb_pcm_test(void)
 int main(void)
 {
     smp_bank_load("assets/samples-bt.bin");
-    usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
+    prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

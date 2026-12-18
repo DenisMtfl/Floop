@@ -71,6 +71,19 @@ SLICES = [('BREAK 16', [0, 2, 0, 0, 0, 0, 127, 127], [0, 127, 127, 30], [0, 0, 0
 for name, e, env, fx in SLICES:
     out.append('    { %-14s ENG_SLICE, K_FX, { %s }, { %s }, 0, 0, { %s }, { 0, 0, 0, 0 }, { -1, -1, -1, -1, -1, -1, -1, -1 }, %d },' % (
         '"%s",' % name, ', '.join(map(c, e)), ', '.join(map(c, env)), ', '.join(map(c, fx)), round(gains.get(name, 1.0) * 1000)))
+# PRISM is append-only. The first pair voices the factory demo.
+PRISM = [
+    ('INK BASS', 'BASS', [42,98,0,85,12,9,92,32], [1,65,84,24], [0,0,0,3]),
+    ('HALO EP', 'KEYS', [32,28,21,0,52,34,89,52], [2,89,42,59], [0,22,12,34]),
+    ('VELVET', 'PAD', [40,51,7,9,84,52,13,91], [59,90,100,77], [0,35,19,45]),
+    ('SUN GLASS', 'PLUCK', [52,9,104,0,18,18,86,66], [0,79,9,73], [0,4,29,44]),
+    ('REED LEAD', 'LEAD', [79,118,0,16,43,23,52,29], [5,64,100,35], [0,13,22,18]),
+    ('DUSK PAD', 'PAD', [21,8,36,23,91,36,80,113], [43,92,82,84], [0,31,9,46]),
+    ('ICE PLUCK', 'PLUCK', [12,78,59,0,39,51,124,27], [0,55,16,38], [0,8,36,27]),
+    ('DEEP SUB', 'BASS', [21,25,0,119,0,0,49,19], [1,83,98,28], [0,0,0,0])]
+for name, kind, e, env, fx in PRISM:
+    out.append('    { "%s", ENG_PRISM, %s, { %s }, { %s }, 0, %d, { %s }, { 0, 0, 0, 0 }, { -1, -1, -1, -1, -1, -1, -1, -1 }, %d },' %
+               (name, KIND[kind], ', '.join(map(c,e)), ', '.join(map(c,env)), kind == 'BASS', ', '.join(map(c,fx)), round(gains.get(name, 1.0)*1000)))
 out.append('};')
 out.append('const int gb_npresets = (int)(sizeof gb_presets / sizeof gb_presets[0]);')
 out.append('/* SLOOP\'s sounds, engine by engine in its order: ours (0xFF: not here) */')
