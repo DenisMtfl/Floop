@@ -2891,6 +2891,23 @@ static void sc_easy_steps(void)
         EXPECT(seq_count(&Q, trk) == before + 1 && seq_step_has(&Q, trk, 16, last_note), "step bounds");
         tap(B_OCTD); wait_ms(100);
         EXPECT(page == 0, "back to first page");
+        int saved_count = seq_count(&Q, trk);
+        for (int z = 1; z <= 4; z++) {
+            turn(ENC_SELECT, 1); wait_ms(120);
+            EXPECT(V.page == UI_EASY && V.step_span == (16 >> z), "zoom %d track %d", z, i + 1);
+        }
+        EXPECT(V.step_detail[0] && V.step_offset == 0, "step detail");
+        for (int j = 0; j < 16; j++) tap(B_OCTU);
+        tap(B_OCTU); wait_ms(100);
+        EXPECT(page == 1 && V.step_offset == 0 && V.step_total == 17, "stop on last step");
+        tap(B_OCTD); wait_ms(100);
+        EXPECT(page == 0 && V.step_offset == 15, "browse back across bank");
+        EXPECT(seq_count(&Q, trk) == saved_count, "zoom edited the pattern");
+        tapkey(white_key[6]); wait_ms(100);
+        EXPECT(V.step_offset == 6 && V.tile[6].style == T_ON, "follow touched key");
+        tapkey(white_key[6]);
+        turn(ENC_SELECT, -4); wait_ms(140);
+        EXPECT(V.step_span == 16 && V.step_offset == 0, "restore full grid");
     }
     tap(B_SEQ);
     EXPECT(sticky == PG_STEPS, "advanced drums");

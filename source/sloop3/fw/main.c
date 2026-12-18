@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.8.0-BT-USB-R4.1-exp"
+#define VERSION "3.8.1-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -1128,6 +1128,14 @@ COLD static int dg_steps(void) { return Q.t[trk].pat[Q.t[trk].cur].steps; }
 /* One tap opens the same 16 switches on every track. Live recording
  * takes precedence so playing a take can never erase existing steps. */
 static int step_velocity = 100;
+static int step_zoom, step_focus;   /* 0..4, and the last touched key on this bank */
+static int step_span(void) { return 16 >> step_zoom; }
+COLD static void step_browse(int dir)
+{
+    int span = step_span(), first = (page * 16 + step_focus) / span * span + dir * span;
+    if (first < 0 || first >= dg_steps()) return;
+    page = first / 16; step_focus = first % 16;
+}
 COLD static int easy_on(void)
 {
     return (sticky == PG_EASY || sticky == PG_QUICK) && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin;
@@ -1142,11 +1150,15 @@ COLD static void easy_view(ui_view *v)
     v->page = UI_EASY;
     v->title_col = TRK_COL[trk];
     *put_u(put_s(v->title, "TRACK "), POS[trk] + 1u) = 0;
-    char *p = put_u(put_s(v->head_r, "PAGE "), (uint32_t)page + 1u);
-    *p++ = '/'; *put_u(p, (uint32_t)(steps + 15) / 16) = 0;
+    if (first + step_focus >= steps) step_focus = 0;
+    int span = step_span(), offset = step_focus / span * span;
+    int start = first + offset, end = start + span < steps ? start + span : steps;
+    char *p = put_u(v->head_r, (uint32_t)start + 1u);
+    if (end > start + 1) { *p++ = '-'; p = put_u(p, (uint32_t)end); }
+    *p++ = '/'; *put_u(p, (uint32_t)steps) = 0;
     char b[16];
     note_name(b, trk, last_note);
-    *put_s(put_s(v->sub, b), "  /  EDIT: TOOLS") = 0;
+    *put_s(v->sub, step_zoom ? "OCT: MOVE  SELECT: ZOOM" : "SELECT: ZOOM  EDIT: TOOLS") = 0;
     knob(v, 0, drum ? "PAD" : "NOTE", b, drum ? (last_note & 15) * 100 / 15 : last_note * 100 / 127, 0);
     knob_n(v, 1, "VEL", step_velocity, step_velocity * 100 / 127);
     knob_n(v, 2, "SWING", Q.t[trk].swing, Q.t[trk].swing);
@@ -1165,6 +1177,15 @@ COLD static void easy_view(ui_view *v)
                  TRK_COL[i < NTRK ? POS[i] : trk]);
         }
         return;
+    }
+    v->step_span = (uint8_t)span; v->step_offset = (uint8_t)offset; v->step_total = (uint8_t)steps;
+    if (span == 1) {
+        int note = last_note, vel = step_velocity;
+        int hit = drum ? seq_hit_get(&Q, trk, start, note & 15, &vel, 0)
+                       : seq_step_get(&Q, trk, start, &note, &vel, 0);
+        note_name(b, trk, note);
+        p = put_s(v->step_detail, hit ? "ON  " : "OFF  ");
+        *put_u(put_s(put_s(p, b), "  VEL "), (uint32_t)vel) = 0;
     }
     for (int i = 0; i < 16; i++) {
         int st = first + i;
@@ -2029,7 +2050,8 @@ uint32_t floop_steps(int details)
     }
     /* Bits 9/10 advertise tools and distinguish action keys from step switches. */
     if (details) return (quick ? 0u : (uint32_t)page) | ((uint32_t)V.trk << 4) |
-        ((uint32_t)is_drum(trk) << 8) | 512u | ((uint32_t)quick << 10);
+        ((uint32_t)is_drum(trk) << 8) | 512u | ((uint32_t)quick << 10) |
+        ((uint32_t)V.step_span << 11) | ((uint32_t)V.step_offset << 16) | ((uint32_t)V.step_total << 20);
     return hits | (count << 16) | (cursor << 21);
 }
 #endif
@@ -2775,7 +2797,7 @@ static void apply_preset(int t, int np);
 COLD static void select_track(int t)
 {
     if (t < 0 || t >= NTRK || t == trk) return;
-    trk = t; page = 0; lock_param = is_drum(trk) ? 0 : SP_E4;
+    trk = t; page = 0; step_focus = 0; lock_param = is_drum(trk) ? 0 : SP_E4;
     lit_on = 0; lit_hit = 0;                          /* (3.4.2, issues #18, #26: the track left's notes were left lit) */
     if (!Q.recording) return;
     seq_record(&Q, 0, trk);
@@ -3722,6 +3744,7 @@ COLD static void keys(void)
             }
             int st = page * 16 + w;
             if (st >= dg_steps()) { say_bad("OUTSIDE PATTERN"); continue; }
+            step_focus = w;
             uint8_t note = (uint8_t)(drum ? last_note & 15 : last_note);
             Q.batch = 0;
             int added = seq_switch(&Q, trk, st, note, step_velocity, drum);
@@ -3969,6 +3992,7 @@ COLD static void buttons(void)
             }
             else if (dg_sheet && grid_on()) { dg_sheet = 0; t_octup = 0; }   /* (3.3.8: the grid's sheet closed) */
             else if (grid_on()) { if (dg_cur >= 16) { dg_cur -= 16; dg_fix(); } }
+            else if (easy_on()) step_browse(-1);
             else if (steps_on_keys() || (!lay() && sticky == PG_STEPS)) { layer_used = 1; if (page > 0) page--; }
             else if (ne_sheet && notes_on()) { ne_sheet = 0; t_octup = 0; }   /* (NOTES: the sheet closed) */
             else if (is_drum(trk)) { }                       /* drums: ghost hits while held */
@@ -3985,6 +4009,7 @@ COLD static void buttons(void)
                 for (int si = -1; si < 16; si++) { int st = si < 0 ? hold_step : ((hold_more >> si) & 1u) ? hold_page * 16 + si : -1; if (st >= 0) seq_step_cond(&Q, trk, st, CONDS[(i + 1) % NCONDS]); }
             }
             else if (grid_on() && !(held_btn & (1u << BTN_OCT_DOWN))) { if (dg_sheet) dg_sheet_do(); else t_octup = time_ticks() | 1u; }   /* (3.3.8: held, the sheet; tapped, the page) */
+            else if (easy_on()) step_browse(1);
             else if (steps_on_keys() || (!lay() && sticky == PG_STEPS)) { layer_used = 1; if ((page + 1) * 16 < Q.t[trk].pat[Q.t[trk].cur].steps) page++; }
             else if (notes_on() && !lay() && !(held_btn & (1u << BTN_OCT_DOWN))) {   /* NOTES: held, the sheet; tapped, as before */
                 if (ne_sheet) ne_sheet_do(); else t_octup = time_ticks() | 1u;
@@ -4445,7 +4470,7 @@ COLD static void encoders(void)
             continue;
         }
         if (!L && easy_on()) {
-            if (e == ENC_SELECT) pg_walk(d);
+            if (e == ENC_SELECT && sticky == PG_EASY) step_zoom = clampi(step_zoom + d, 0, 4);
             if (e == ENC_PRESETS) choose_preset(d);
             if (kn == 0) shown_note(clampi(last_note + d, 0, is_drum(trk) ? 15 : 127));
             if (kn == 1) step_velocity = clampi(step_velocity + d, 1, 127);

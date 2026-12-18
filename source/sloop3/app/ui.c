@@ -650,10 +650,15 @@ static void tile_mark_cond(int x, int flags, uint16_t fg, int y)
 }
 static void tiles(const ui_view *v)
 {
-    for (int i = 0; i < 16; i++) {
+    int span = v->page == UI_EASY && v->step_span ? v->step_span : 16;
+    int first = v->page == UI_EASY ? v->step_offset : 0;
+    int cols = span >= 8 ? 4 : span >= 2 ? 2 : 1;
+    int cw = 240 / cols, ch = 144 / (span / cols);
+    for (int j = 0; j < span; j++) {
+        int i = first + j;
         const ui_tile *t = &v->tile[i];
-        int r = i / 4, c = i % 4, x = 2 + c * 60, y = 40 + r * 36 + 2;
-        if (!gfx_visible(x, y, 56, 32) || t->style == T_NONE) continue;
+        int x = 2 + (j % cols) * cw, y = 42 + (j / cols) * ch;
+        if (!gfx_visible(x, y, cw - 4, ch - 4) || t->style == T_NONE) continue;
         uint16_t col = t->col ? t->col : tcol(v), bg = G1, fg = G3, top = 0;
         int blink_off = (t->flags & TF_BLINK) && !v->blink;
         switch (t->style) {
@@ -668,10 +673,11 @@ static void tiles(const ui_view *v)
         if (blink_off) { bg = G1; fg = col; top = col; }
         if (t->flags & TF_BAR) top = t->style == T_ON ? WHITE : col;
         if (t->flags & TF_PLAY) top = WHITE;
-        rect(x, y, 56, 32, bg);
+        rect(x, y, cw - 4, ch - 4, bg);
         if (v->page == UI_EASY) {
-            if (t->flags & TF_PLAY) gfx_rframe(x, y, 56, 32, 3, 3, WHITE);
-            fit3(&font_l, x + 3, y + 3, 50, 26, t->text, fg, 1);
+            if (t->flags & TF_PLAY) gfx_rframe(x, y, cw - 4, ch - 4, 3, 3, WHITE);
+            fit3(&font_l, x + 3, y + (span == 1 ? 34 : (ch - 30) / 2), cw - 10, 26, t->text, fg, 1);
+            if (span == 1) fit3(&font_m, x + 6, y + 80, cw - 16, 22, v->step_detail, fg, 1);
             continue;
         }
         if (t->style == T_GAUGE) rect(x, y, 56 * t->lvl / 100, 32, col);
