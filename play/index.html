@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eeeae1">
 <title>Floop · Play in your browser</title>
-<link rel="stylesheet" href="./style.css?v=381">
-<script src="./player.js?v=381" defer></script>
+<link rel="stylesheet" href="./style.css?v=382">
+<script src="./player.js?v=382" defer></script>
 </head>
 <body>
 <header>
@@ -44,7 +44,7 @@
     <div class="keyboard" aria-label="27 note keyboard" id="keyboard"></div>
   </section>
   <section id="steps" aria-label="Step sequencer" hidden>
-    <div class="stepTools">
+    <div class="stepTools" id="stepGrid" hidden>
         <div id="tracks" role="group" aria-label="Track"></div>
         <div id="stepZoom" role="group" aria-label="Sequencer zoom" hidden>
           <button id="earlier" aria-label="Previous steps">&#8249;</button>
@@ -54,8 +54,21 @@
           <button id="later" aria-label="Next steps">&#8250;</button>
         </div>
         <div><button id="lower" aria-label="Previous note or pad">&#8722;</button><b id="pitch"></b><button id="higher" aria-label="Next note or pad">+</button></div>
+        <button id="openNotes" hidden>Notes</button>
         <button id="tools" hidden>Tools</button>
         <button id="undoStep" aria-label="Undo last edit">Undo</button>
+    </div>
+    <div class="stepTools" id="roll" role="group" aria-label="Piano roll" hidden>
+      <div>
+        <button id="prevTone" aria-label="Previous chord tone or step">&#8249;</button>
+        <b id="rollPosition" aria-live="polite"></b>
+        <button id="nextTone" aria-label="Next chord tone or step">&#8250;</button>
+      </div>
+      <div>
+        <button id="rollOut" aria-label="Zoom out piano roll">&#8722;</button>
+        <b id="rollSpan" aria-live="polite"></b>
+        <button id="rollIn" aria-label="Zoom in piano roll">+</button>
+      </div>
     </div>
   </section>
 
@@ -71,6 +84,7 @@
   <p><b>Algorithm</b> selects a track. <b>Presets</b> changes the sound. Hold <b>Home</b> to see shortcuts. K1–K4 follow the display.</p>
   <p>From Home in v3.7 or later, press <b>SEQ</b>. Choose S1–S4 for synths or D1–D2 for drums. Tap numbered steps to add or remove them. Use + or &minus; beside Note or Pad to change the sound. Try a kick on 1, 5, 9 and 13 on D2.</p>
   <p>In v3.8.1 or later, turn <b>SELECT</b> or press + beside the step count to zoom down to one step. Browse with the arrows or OCT&minus; / OCT+. Tap <b>Tools</b> or <b>EDIT</b> to shift, reverse or resize the pattern. Tap again to return.</p>
+  <p>From v3.8.2, choose a synth and tap <b>Notes</b> for the piano roll. Pinch or scroll over the note bars, or use + and &minus; to zoom from the entire pattern to one step. The arrows move through chord tones and steps. The keys now write notes.</p>
   <p>A synth step includes its whole chord. Drum steps affect only the selected sound. Hold <b>EDIT</b> and tap <b>OCT&minus;</b> to undo. Press <b>SEQ</b> again for detailed editing or <b>HOME</b> to return to the keyboard.</p>
   <p>Each session runs the real RemoteFM1 module in your browser. Restarting, reloading or switching versions clears changes. Physical USB, Wi-Fi and Bluetooth require an FM-1.</p>
   <a href="https://github.com/DenisMtfl/Floop#quick-controls" target="_blank" rel="noopener">Open full controls ↗</a>

@@ -32,6 +32,7 @@ for(const {file,sha256,tag} of catalog){
   assert(sound.some(x=>Math.abs(x)>100),'silent key');
   synth.input('clear');
   if(tag.startsWith('v3.7.0-'))assert(synth.e.floop_steps,'missing step readout');
+  if(tag.startsWith('v3.8.2-'))assert(synth.e.floop_notes,'missing piano roll readout');
   if(synth.e.floop_steps){
     function tap(kind,id,value=1){
       synth.input(kind,id,value);
@@ -96,6 +97,34 @@ for(const {file,sha256,tag} of catalog){
     assert.equal(synth.steps().track,6);
     tap('button',6);
     assert.equal(synth.steps(),null,'home');
+    assert.equal(synth.notes(),null);
+    if(synth.e.floop_notes){
+      tap('knob',1,-4);
+      tap('openSteps');
+      const start=synth.steps();
+      assert.equal(start.track,2);
+      tap('button',9);
+      assert.equal(synth.steps(),null);
+      const first=synth.notes();
+      assert.equal(first.span,16);
+      for(const span of [8,4,2,1]){
+        const screen=synth.screen();
+        tap('knob',0,1);
+        assert.equal(synth.notes().span,span);
+        assert.equal(synth.notes().step,first.step);
+        assert(!Buffer.from(screen).equals(Buffer.from(synth.screen())),'roll LCD did not zoom');
+      }
+      tap('knob',0,1);
+      assert.equal(synth.notes().span,1);
+      tap('knob',3,1);
+      assert.equal(synth.notes().span,1);
+      tap('knob',0,-4);
+      assert.equal(synth.notes().span,16);
+      tap('openSteps');
+      assert.equal(synth.notes(),null);
+      assert.equal(synth.steps().hits,start.hits,'zoom changed notes');
+      console.log(tag,'NOTES piano roll zoom and return passed');
+    }
     console.log(tag,'step sequencer, playhead and undo passed');
   }
   synth.e.rfm1_shutdown();

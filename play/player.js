@@ -99,6 +99,8 @@ function schedule(data) {
 function stop() {
   clearTimeout(watchdog);
   showSteps(null);
+  showNotes(null);
+  hasRoll=false;
   $('stepMode').hidden=true;
   clearInputs();
   ready=false;
@@ -138,7 +140,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=381');
+    worker=new Worker('./engine.js?v=382');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -147,6 +149,7 @@ async function loadRelease(){
         clearTimeout(watchdog);
         ready=true;
         $('stepMode').hidden=!data.easy;
+        hasRoll=data.notes;
         device.setAttribute('aria-busy','false');
         $('sound').disabled=$('listen').disabled=false;
         master=Math.max(0,Math.min(1023,data.master));
@@ -156,6 +159,7 @@ async function loadRelease(){
       } else if(data.type==='screen'){
         display.putImageData(new ImageData(data.pixels,240,240),0,0);
         showSteps(data.steps);
+        showNotes(data.notes);
         drawLights(data.lights);
       } else if(data.type==='audio')schedule(data.audio);
     };
@@ -260,7 +264,54 @@ function drawLights(levels){
     panelLights[i].classList.toggle('dim',value>0&&value<128);
   });
 }
-let grid=null;
+let grid=null,roll=null,hasRoll=false,pinch=0,wheel=0,wheelTime=0;
+function showNotes(state){
+  if(!state&&!roll)return;
+  if(!!state!==!!roll){
+    $('roll').hidden=!state;
+    $('steps').hidden=!state&&!grid;
+    display.canvas.classList.toggle('roll',!!state);
+    pinch=wheel=0;
+    if(state)status('Scroll or pinch the roll to zoom. Arrows select notes. Keys write notes.','on');
+    else if(!grid&&!$('status').classList.contains('error'))status('Ready to play.','on');
+  }
+  const prev=roll;
+  roll=state;
+  if(!state||(prev?.step===state.step&&prev.span===state.span&&prev.total===state.total))return;
+  $('rollPosition').textContent='Step '+state.step+'/'+state.total;
+  $('rollSpan').textContent=state.span+(state.span===1?' step':' steps');
+  $('rollIn').disabled=state.span<=1;
+  $('rollOut').disabled=state.span>=state.total;
+}
+function zoomRoll(direction){
+  if(!roll||held.size||(direction>0?roll.span<=1:roll.span>=roll.total))return;
+  post('knob',0,direction);
+}
+$('rollIn').onclick=()=>zoomRoll(1);
+$('rollOut').onclick=()=>zoomRoll(-1);
+$('prevTone').onclick=()=>{if(roll&&!held.size)post('knob',3,-1);};
+$('nextTone').onclick=()=>{if(roll&&!held.size)post('knob',3,1);};
+display.canvas.addEventListener('wheel',e=>{
+  if(!roll||held.size||!e.deltaY||e.ctrlKey||e.metaKey)return;
+  e.preventDefault();
+  if(e.timeStamp-wheelTime>180||wheel*e.deltaY<0)wheel=0;
+  wheelTime=e.timeStamp;
+  wheel+=e.deltaY*(e.deltaMode?40:1);
+  if(Math.abs(wheel)>=36){zoomRoll(-Math.sign(wheel));wheel=0;}
+},{passive:false});
+function pinchRoll(e){
+  if(!roll||e.touches.length!==2){pinch=0;return;}
+  if(e.cancelable)e.preventDefault();
+  const [a,b]=e.touches;
+  const distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  if(!pinch)pinch=distance;
+  else if(distance>pinch*1.24||distance<pinch/1.24){
+    zoomRoll(distance>pinch?1:-1);
+    pinch=distance;
+  }
+}
+for(const name of ['touchstart','touchmove','touchend','touchcancel'])
+  display.canvas.addEventListener(name,pinchRoll,{passive:false});
 const actions=['S1','S2','S3','S4','D1','D2','Mute','Solo','Left','Right','Flip','Back','Half','×2','Undo','Redo'];
 const trackButtons=actions.slice(0,6).map((label,i)=>{
   const button=document.createElement('button');
@@ -276,6 +327,7 @@ function tapPanel(id){
   hold(pads[id],pads[id]);release(pads[id]);
 }
 $('tools').onclick=()=>tapPanel(4);
+$('openNotes').onclick=()=>tapPanel(9);
 $('earlier').onclick=()=>tapPanel(12);
 $('later').onclick=()=>tapPanel(13);
 $('zoomIn').onclick=()=>post('knob',0,1);
@@ -300,7 +352,8 @@ function showSteps(state){
       button.classList.remove('current','outside','action');
       button.disabled=false;
     }
-    $('steps').hidden=!state;
+    $('stepGrid').hidden=!state;
+    $('steps').hidden=!state&&!roll;
     $('stepMode').textContent=state?'Back to keys':'Step sequencer';
     pads[9].classList.toggle('selected',!!state);
     display.canvas.classList.toggle('editable',!!state);
@@ -316,6 +369,7 @@ function showSteps(state){
      prev.span===state.span&&prev.offset===state.offset&&prev.total===state.total&&prev.count===state.count&&
      prev.hits===state.hits&&prev.cursor===state.cursor)return;
   $('tools').hidden=!state.hasTools;
+  $('openNotes').hidden=!hasRoll||state.tools||state.drum;
   $('tools').textContent=state.tools?'Steps':'Tools';
   $('stepZoom').hidden=!state.total||state.tools;
   $('span').textContent=state.span+(state.span===1?' step':' steps');

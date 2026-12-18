@@ -97,6 +97,11 @@ class Instrument {
 
   // Optional read-only snapshot provided by Floop 3.7+. The firmware
   // remains the only sequencer, including for edits during playback.
+  notes() {
+    const n=this.e.floop_notes?.();
+    return n?{span:n&255,total:(n>>>8)&255,step:1+((n>>>16)&255)}:null;
+  }
+
   steps() {
     const read=this.e.floop_steps;
     const state=read?.(0);
@@ -142,7 +147,7 @@ else {
         synth=new Instrument(data.bytes);
         // Let the input matrix settle before the first user gesture.
         synth.render(90);
-        self.postMessage({type:'ready',easy:!!synth.e.floop_steps,master:synth.mem.getInt32(synth.p[6],true)});
+        self.postMessage({type:'ready',easy:!!synth.e.floop_steps,notes:!!synth.e.floop_notes,master:synth.mem.getInt32(synth.p[6],true)});
       } else if(data.type==='render') {
         const audio=synth.render(data.blocks);
         self.postMessage({type:'audio',audio},[audio.buffer]);
@@ -153,7 +158,7 @@ else {
       if(synth.ms-last>=30) {
         last=synth.ms;
         const pixels=synth.screen();
-        self.postMessage({type:'screen',pixels,steps:synth.steps(),lights:synth.lights()},[pixels.buffer]);
+        self.postMessage({type:'screen',pixels,steps:synth.steps(),notes:synth.notes(),lights:synth.lights()},[pixels.buffer]);
       }
     } catch (error) { self.postMessage({type:'error',message:error.message}); }
   };

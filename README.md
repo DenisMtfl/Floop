@@ -41,7 +41,13 @@ Each drum sound has its own row. Switching off a synth step removes its whole ch
 
 **HOME** returns to the keyboard. Tap **SEQ** a second time for the piano roll or detailed drum grid. Hold **SEQ** with a step for fine edits. When recording is armed or running, the keys play notes.
 
-### Zoom to one step (3.8.1)
+### Piano roll zoom (3.8.2)
+
+On synth tracks **1–4**, press **SEQ twice** from HOME to see **NOTES**. Turn **SELECT** clockwise to zoom in to a single step and counterclockwise to see the whole pattern (up to 128 steps). **PRESETS** still zooms in the opposite direction. **K1** moves through each chord tone and then to the next step. **K2–K4** edit pitch, length and force. The white frame follows the selected note. Dimmer bars continuing from the left show notes held from earlier steps.
+
+In the [browser player](https://denismtfl.github.io/Floop/#v3.8.2-BT-USB-R4.1-exp), choose **Step sequencer → S2 → Notes**. Pinch or scroll on the piano roll, or use **− / +** alongside the visible step count. The arrows beside the position move like K1. The keyboard writes notes while the piano roll is open.
+
+### Step grid zoom (3.8.1)
 
 Turn **SELECT** clockwise on the step grid to show **16, 8, 4, 2 or 1** steps. The view follows the last step you edited. Use **OCT− / OCT+** to browse without changing notes. Turn SELECT back to see the full bank. All 16 lower keys still map to the same bank. The single-step view shows the selected drum or first synth note and its velocity. Empty steps show the next input values.
 
