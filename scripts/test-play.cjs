@@ -7,6 +7,9 @@ const Instrument=require('../_site/engine.js');
 const catalog=require('../_site/releases.json');
 assert(catalog.length);
 for(const {file,sha256,tag} of catalog){
+  // Retain every feature check on subsequent releases.
+  const [major,minor,patch]=tag.slice(1).split('-')[0].split('.').map(Number);
+  const since=(m,p)=>major>3 || (major===3 && (minor>m || (minor===m && patch>=p)));
   const bytes=fs.readFileSync(__dirname+'/../_site/modules/'+file);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),sha256);
   const synth=new Instrument(bytes);
@@ -22,7 +25,7 @@ for(const {file,sha256,tag} of catalog){
   synth.render(140);
   const before=synth.screen();
   const bpm=synth.e.floop_bpm;
-  if(tag.startsWith('v3.8.4-') || tag.startsWith('v3.9.'))assert(bpm&&synth.e.floop_track);
+  if(since(8,4))assert(bpm&&synth.e.floop_track);
   synth.input('knob',bpm?0:1,1);
   synth.render(80);
   assert(!Buffer.from(before).equals(Buffer.from(synth.screen())),'unchanged LCD');
@@ -33,8 +36,8 @@ for(const {file,sha256,tag} of catalog){
   synth.render(30);
   assert(sound.some(x=>Math.abs(x)>100),'silent key');
   synth.input('clear');
-  if(tag.startsWith('v3.7.0-'))assert(synth.e.floop_steps,'missing step readout');
-  if(tag.startsWith('v3.8.2-'))assert(synth.e.floop_notes,'missing piano roll readout');
+  if(since(7,0))assert(synth.e.floop_steps,'missing step readout');
+  if(since(8,2))assert(synth.e.floop_notes,'missing piano roll readout');
   if(synth.e.floop_steps){
     function tap(kind,id,value=1){
       synth.input(kind,id,value);
@@ -61,7 +64,7 @@ for(const {file,sha256,tag} of catalog){
     synth.render(90);
     assert.equal(synth.steps().hits,kit.hits^16,'undo');
     tap('button',10);
-    if(tag.startsWith('v3.8.'))assert(synth.steps().hasTools,'missing pattern tools');
+    if(since(8,0))assert(synth.steps().hasTools,'missing pattern tools');
     if(synth.steps().hasTools){
       const before=synth.steps();
       tap('button',4);
@@ -73,7 +76,7 @@ for(const {file,sha256,tag} of catalog){
       tap('button',4);
       assert.equal(synth.steps().hits,before.hits,'track selection changed kit');
       assert(!synth.steps().tools);
-      if(tag.startsWith('v3.8.1-'))assert(synth.steps().total,'missing zoom');
+      if(since(8,1))assert(synth.steps().total,'missing zoom');
       if(synth.steps().total){
         for(const span of [8,4,2,1]){
           tap('knob',0,1);
@@ -138,7 +141,7 @@ for(const {file,sha256,tag} of catalog){
       assert.equal(synth.notes().span,1);
       tap('knob',3,1);
       assert.equal(synth.notes().span,1);
-      if(tag.startsWith('v3.8.3-')){
+      if(since(8,3)){
         const edit=synth.notes();
         assert.equal(edit.playingStep,0);
         tap('button',10);

@@ -12,7 +12,11 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.8 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.9 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+
+**[Play 3.9.0](https://denismtfl.github.io/Floop/#v3.9.0-BT-USB-R4.1-exp)** · [Build and tests](https://github.com/DenisMtfl/Floop/actions/runs/50300626225)
+
+USB FULL now converts the pre-master mix directly to interleaved 24-bit audio, removing a 512-byte temporary buffer. The speaker low-cut path applies DAC attenuation in the filter pass. The build compares lossless compression settings for the RAM image while keeping the existing decoder, sample bank and project layout. For 3.9.0 the original compression settings won. The program occupies 316,600 of 331,488 bytes before the factory bank, 60 bytes more than 3.8.4. The estimated main stack peak is 5,392 of 7,168 bytes. Physical latency and CPU usage remain unmeasured.
 
 The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal changes as a musical control and pair Bluetooth headphones. The ESP32-S3 is optional for a larger library and multi-pad kit conversion. The new hardware paths still need a physical test.
 
@@ -47,7 +51,7 @@ From **3.8.3**, press **PLAY** in NOTES to follow the white playhead at any zoom
 
 On synth tracks **1–4**, press **SEQ twice** from HOME to see **NOTES**. Turn **SELECT** clockwise to zoom in to a single step and counterclockwise to see the whole pattern (up to 128 steps). **PRESETS** still zooms in the opposite direction. **K1** moves through each chord tone and then to the next step. **K2–K4** edit pitch, length and force. The white frame follows the selected note. Dimmer bars continuing from the left show notes held from earlier steps.
 
-In the [browser player](https://denismtfl.github.io/Floop/#v3.8.2-BT-USB-R4.1-exp), choose **Step sequencer → S2 → Notes**. Pinch or scroll on the piano roll, or use **− / +** alongside the visible step count. The arrows beside the position move like K1. The keyboard writes notes while the piano roll is open.
+In the [browser player](https://denismtfl.github.io/Floop/#v3.9.0-BT-USB-R4.1-exp), choose **Step sequencer → S2 → Notes**. Pinch or scroll on the piano roll, or use **− / +** alongside the visible step count. The arrows beside the position move like K1. The keyboard writes notes while the piano roll is open.
 
 ### Step grid zoom (3.8.1)
 
