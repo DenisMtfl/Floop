@@ -157,6 +157,7 @@ static void keyup(int k) { tw_keys &= ~(1u << k); wait_ms(20); }
 static void tapkey(int k) { keydown(k); wait_ms(80); keyup(k); wait_ms(80); }
 static int8_t tw_turned[7];                            /* (the knobs' turns, for the film's drawing of the panel) */
 static void turn(int e, int n) { int s = n < 0 ? -1 : 1; for (int i = 0; i < abs(n); i++) { tw_enc[e] += s; tw_turned[e] += (int8_t)s; wait_ms(8); } wait_ms(60); }
+static void turn_track(int d) { press(B_SEL); turn(ENC_ALGORITHM, d); release(B_SEL); }
 static void shot(const char *name)
 {
     char fn[512]; snprintf(fn, sizeof fn, "%s/%s.ppm", tw_out, name);
@@ -336,11 +337,11 @@ static void sc_pages(void)                    /* every button's pages, each draw
     }
     hold(B_HOME, 900); shot("home-held");                 /* (3.3.8: the menu, open) */
     turn(ENC_SELECT, 1); wait_ms(300); shot("home-menu"); tap(B_HOME); wait_ms(300);
-    for (int t = 0; t < 5; t++) { turn(ENC_ALGORITHM, 1); wait_ms(100); }
+    for (int t = 0; t < 5; t++) { turn_track(1); wait_ms(100); }
     EXPECT(POS[trk] == NTRK - 1, "ALGORITHM: not stopped on the last track (shown %d)", POS[trk] + 1);   /* (3.3.8: it no longer goes round) */
-    turn(ENC_ALGORITHM, 1); wait_ms(100);
+    turn_track(1); wait_ms(100);
     EXPECT(POS[trk] == NTRK - 1, "ALGORITHM went round past the last track (shown %d)", POS[trk] + 1);
-    for (int t = 0; t < 6; t++) { turn(ENC_ALGORITHM, -1); wait_ms(100); }
+    for (int t = 0; t < 6; t++) { turn_track(-1); wait_ms(100); }
     EXPECT(POS[trk] == 0, "ALGORITHM: not stopped on the first track (shown %d)", POS[trk] + 1);
     for (int p = 0; p < 20; p++) turn(ENC_PRESETS, 1);
     shot("presets");
@@ -429,9 +430,9 @@ static void sc_record(void)                   /* REC: notes played go in; SEQ st
         EXPECT(!rec_keep, "REC KEEP is not off by default");
         tap(B_PLAY); wait_ms(300); tap(B_REC); wait_ms(300);
         EXPECT(Q.recording && Q.rec_trk == t0, "REC not on (%d)", Q.recording);
-        turn(ENC_ALGORITHM, 1); wait_ms(200);
+        turn_track(1); wait_ms(200);
         EXPECT(trk != t0 && !Q.recording && said_since(m, "REC STOPPED"), "track changed: REC still on (%d)", Q.recording);
-        turn(ENC_ALGORITHM, -1); wait_ms(200);
+        turn_track(-1); wait_ms(200);
         tap(B_PLAY); wait_ms(300);
         /* 3.3.6: on GLO's pages SELECT turns the pages (not the tempo: KNOB 1 is it, on GLOBAL) */
         tap(B_GLO); wait_ms(150);
@@ -452,10 +453,10 @@ static void sc_record(void)                   /* REC: notes played go in; SEQ st
         EXPECT(rec_keep == 1, "TRK CHG: not KEEP REC");
         tap(B_HOME); wait_ms(200);
         tap(B_PLAY); wait_ms(300); tap(B_REC); wait_ms(300); m = msg_mark();
-        turn(ENC_ALGORITHM, 1); wait_ms(200);
+        turn_track(1); wait_ms(200);
         EXPECT(trk != t0 && Q.recording && Q.rec_trk == trk && said_since(m, "REC TRACK"), "KEEP REC: the take did not go on there (rec %d on %d, track %d)", Q.recording, Q.rec_trk, trk);
         tap(B_REC); wait_ms(200); tap(B_PLAY); wait_ms(300);
-        turn(ENC_ALGORITHM, -1); wait_ms(200);
+        turn_track(-1); wait_ms(200);
         EXPECT(trk == t0, "back on the track (%d)", trk);
     }
     check_project_roundtrip("after recording");
@@ -1121,7 +1122,7 @@ static void sc_mixui(void)
         printf("[%8.3f]    trk %d (%s, shown %d): levels", tw_s(), trk, gb_engines[S.trk[trk].patch.engine]->name, POS[trk] + 1);
         for (int t = 0; t < NTRK; t++) printf(" %.2f%s", S.trk[t].level.tgt, S.trk[t].level.tgt != before[t] ? "*" : "");
         printf("\n");
-        turn(ENC_ALGORITHM, 1); wait_ms(200);
+        turn_track(1); wait_ms(200);
     }
     shot("mixui");
     /* and GLOBAL 1/6: its LVL knob, track by track */
@@ -1277,7 +1278,7 @@ static void sc_editor2(void)
     live(1, B_GLO, 1, 0, rep); wait_ms(60); live(2, white_key[0], 1, 0, rep); wait_ms(60); live(2, white_key[0], 0, 0, rep); wait_ms(60); live(1, B_GLO, 0, 0, rep); wait_ms(200);
     EXPECT(Q.t[0].mute != m0, "LIVE: GLO + key 1 from the editor did not mute track 1");
     if (Q.t[0].mute) seq_mute(&Q, 0, 0);
-    live(3, ENC_ALGORITHM, 1, 0, rep); wait_ms(200);
+    live(3, ENC_SELECT, 1, 0, rep); wait_ms(200);
     live(16, 1, 0, SEQ_DIV_8, rep); EXPECT(Q.t[1].div == SEQ_DIV_8 && rep[1 + 45 + 22 + 18] == SEQ_DIV_8, "LIVE: DIV");
     live(16, 1, 0, SEQ_DIV_16, rep);
     live(11, 2, 3, (uint8_t)-2, rep); EXPECT(rep[1 + 45 + 22 * NTRK + 2] == ((3 + 8) << 4 | (-2 + 4)), "LIVE: a drum pad's TUNE DECAY back (%02x)", rep[1 + 45 + 22 * NTRK + 2]);
@@ -2661,7 +2662,7 @@ static void sc_sounds(void)
     turn(ENC_SELECT, 1); EXPECT(sticky == PG_SND, "SELECT right of VOICE 2: page %d", sticky);
     /* the drum track: the kits */
     tap(B_HOME); wait_ms(200);
-    for (int i = 0; i < NTRK && !is_drum(trk); i++) { turn(ENC_ALGORITHM, 1); wait_ms(100); }
+    for (int i = 0; i < NTRK && !is_drum(trk); i++) { turn_track(1); wait_ms(100); }
     EXPECT(is_drum(trk), "no drum track chosen");
     int k0 = preset_of[trk]; turn(ENC_PRESETS, 1); wait_ms(200);
     EXPECT(sticky == PG_SND && sb_cat == K_KIT + 1 && preset_of[trk] != k0 && gb_presets[preset_origin(preset_of[trk])].kind == K_KIT, "the drum track's PRESETS: page %d, category %d", sticky, sb_cat);
@@ -2670,7 +2671,7 @@ static void sc_sounds(void)
     int k1 = preset_of[trk]; tapkey(white_key[7]); wait_ms(100);
     EXPECT(preset_of[trk] != k1 && preset_of[trk] == sb_o[7], "the eighth key did not choose its kit");
     wait_ms(6000); EXPECT(sticky == PG_SND, "EDIT's SOUNDS went away by itself");
-    for (int i = 0; i < NTRK && is_drum(trk); i++) { turn(ENC_ALGORITHM, -1); wait_ms(100); }
+    for (int i = 0; i < NTRK && is_drum(trk); i++) { turn_track(-1); wait_ms(100); }
     /* the lights: HOME > LIGHTS on, every button glows faint in every frame, none is ever a full light for it */
     tap(B_HOME); wait_ms(200);
     hs[HS_LIGHTS] = 2; hs[HS_KEYS] = 2; home_apply();
@@ -2862,9 +2863,22 @@ static void sc_easy_steps(void)
     boot_wait();
     new_project(0); wait_ms(300);
     select_track(0); sticky = PG_TRACKS;
-    tap(B_SEQ);
+    float start_bpm = Q.bpm;
+    turn(ENC_ALGORITHM, 1);
+    EXPECT(Q.bpm == start_bpm + 1 && trk == 0, "ALGO sets BPM");
+    turn(ENC_ALGORITHM, -1);
+    turn(ENC_SELECT, 1); EXPECT(POS[trk] == 1, "HOME SELECT selects track");
+    turn(ENC_SELECT, -1);
+    press(B_SEQ); wait_ms(120);
+    EXPECT(V.page == UI_TRACKS, "no intermediate layer on SEQ press");
+    release(B_SEQ);
+    eb_rel |= 1u << BTN_SEQ; wait_ms(150);
+    EXPECT(easy_on(), "one SEQ tap with duplicate release");
+    turn(ENC_ALGORITHM, 1);
+    EXPECT(Q.bpm == start_bpm + 1 && trk == 0 && easy_on(), "ALGO sets BPM on grid");
+    turn(ENC_ALGORITHM, -1);
     for (int i = 0; i < NTRK; i++) {
-        if (i) turn(ENC_ALGORITHM, 1);
+        if (i) turn_track(1);
         wait_ms(250);
         EXPECT(sticky == PG_EASY && V.page == UI_EASY && V.trk == i, "step entry on track %d", i + 1);
         seq_clear(&Q, trk); seq_set_len(&Q, trk, 17);
@@ -2911,8 +2925,8 @@ static void sc_easy_steps(void)
     }
     tap(B_SEQ);
     EXPECT(sticky == PG_STEPS, "advanced drums");
-    tap(B_HOME); turn(ENC_ALGORITHM, -1); wait_ms(150);
-    turn(ENC_ALGORITHM, -1); wait_ms(150);
+    tap(B_HOME); turn_track(-1); wait_ms(150);
+    turn_track(-1); wait_ms(150);
     tap(B_SEQ); tap(B_SEQ);
     EXPECT(sticky == PG_NOTES, "advanced notes");
     seq_clear(&Q, trk); seq_set_len(&Q, trk, 16);
@@ -2985,7 +2999,7 @@ static void sc_drums285(void)
     boot_wait();
     new_project(0); wait_ms(200);
     int dt = -1; for (int t = 0; t < NTRK; t++) if (is_drum(t)) dt = t;
-    while (trk != dt) { turn(ENC_ALGORITHM, POS[dt] > POS[trk] ? 1 : -1); wait_ms(100); }
+    while (trk != dt) { turn_track(POS[dt] > POS[trk] ? 1 : -1); wait_ms(100); }
     seq_clear(&Q, dt); wait_ms(100);
     tap(B_SEQ); tap(B_SEQ); wait_ms(300);
     EXPECT(sticky == PG_STEPS && V.page == UI_DRUMS, "SEQ on the drums: not the DRUMS grid (page %d, view %d)", sticky, V.page);
@@ -3221,7 +3235,7 @@ static void sc_text_fit(void)
     vis_on = 0;
     trk = 0;
     for (int i = 0; i < NTRK; i++) {
-        if (i) turn(ENC_ALGORITHM, 1);
+        if (i) turn_track(1);
         wait_ms(200);
         EXPECT(V.ntrk == 6 && V.trk == i && is_drum(trk) == (i >= 4), "track order at %d", i + 1);
         gfx_target(screen, 0, 0, GFX_W, GFX_H);

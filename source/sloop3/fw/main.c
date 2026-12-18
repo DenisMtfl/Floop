@@ -2,7 +2,7 @@
  * SLOOP 3.0. SLOOP's way of playing, which its players know, on a firmware written from scratch for the FM-1:
  * float sound, 32 voices on two cores, a sequencer of 128 steps, undo, the screen in big smooth type.
  *
- * Floop: four synths followed by two independent drum kits. ALGORITHM picks the track, PRESETS its sound, SELECT the tempo.
+ * Floop: four synths followed by two independent drum kits. ALGORITHM sets BPM, SELECT on HOME picks the track, PRESETS its sound.
  * A button TAPPED opens its pages (tapped again: the next page; SELECT walks them); HELD it opens its layer: the 16
  * white keys become 16 tiles on the screen (rows of four) and KNOB 1-4 the four dials. A layer held and HOME
  * tapped: the layer stays open (LOCK), both hands free; any other button lets it go.
@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.8.3-BT-USB-R4.1-exp"
+#define VERSION "3.8.4-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -1140,6 +1140,17 @@ COLD static int easy_on(void)
 {
     return (sticky == PG_EASY || sticky == PG_QUICK) && !lay() && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin;
 }
+/* A short SEQ press is navigation. Keep the current screen stable until
+ * release, a chord, or the long-press threshold. Input still sees SEQ. */
+static int seq_preview_pending(void)
+{
+    return lay() == (1u << BTN_SEQ) && hold_step < 0 && !shown_after();
+}
+static int easy_visible(void)
+{
+    return easy_on() || (seq_preview_pending() && (sticky == PG_EASY || sticky == PG_QUICK) &&
+                         !Q.recording && !recording_armed && !ft_on && !countin);
+}
 COLD static void easy_view(ui_view *v)
 {
     const int drum = is_drum(trk), steps = dg_steps();
@@ -1412,8 +1423,8 @@ COLD static void fill_view(ui_view *v)
     v->send_dly = (uint8_t)(S.trk[trk].send_dly.tgt * 100.0f + 0.5f); v->send_rev = (uint8_t)(S.trk[trk].send_rev.tgt * 100.0f + 0.5f);
     v->pad_names = PAD; v->pad_hit = (int8_t)(is_drum(trk) ? last_note & 15 : -1);
     v->pad_mute = is_drum(trk) ? S.trk[trk].patch.dmute : 0;
-    /* a layer (SEQ at once, the others after 0.35 s or once used), else the page */
-    uint32_t L = lay();
+    /* Show a layer after 0.35 s or once used. */
+    uint32_t L = seq_preview_pending() ? 0 : lay();
     int shown = shown_after();
     int layer = (hold_step >= 0 || (L & (1u << BTN_SEQ))) ? BTN_SEQ : !shown ? -1 :
                 (L & (1u << BTN_GLO)) ? BTN_GLO : (L & (1u << BTN_SAVE)) ? BTN_SAVE : (L & (1u << BTN_HOME)) ? BTN_HOME :
@@ -1424,7 +1435,7 @@ COLD static void fill_view(ui_view *v)
      * the knobs are theirs: SAVE > PROJECT > KNOB 1 changed the loop's length and saved nothing) */
     int rec_screen = (recording_armed || countin) && !Q.playing && !ft_on && layer < 0 && sticky == armed_page;
     if ((pg == PG_DSOUND || pg == PG_KIT) && !is_drum(trk)) pg = PG_OSC;   /* (a synth track: its own pages) */
-    if ((pg == PG_EASY || pg == PG_QUICK) && !easy_on()) pg = PG_TRACKS;
+    if ((pg == PG_EASY || pg == PG_QUICK) && !easy_visible()) pg = PG_TRACKS;
     if (layer < 0 && pg == PG_STEPS) layer = BTN_SEQ;                 /* (these pages are tiles too) */
     if (layer < 0 && pg == PG_SONG) layer = BTN_SAVE;
     if (rescue) {                                           /* RESCUE (OCT- at power-on): what each key does */
@@ -1462,7 +1473,7 @@ COLD static void fill_view(ui_view *v)
         int qv = k->quant; if (qv == 100) put_s(b, "ON")[0] = 0; else if (!qv) put_s(b, "OFF")[0] = 0; else { *put_s(put_u(b, (uint32_t)qv), "%") = 0; }
         knob(v, 3, "QUANT", b, qv, 0);
         if (countin) for (int i = 0; i < 4; i++) v->knob[i].label = 0;
-    } else if (layer < 0 && easy_on()) {
+    } else if (layer < 0 && easy_visible()) {
         easy_view(v);
     } else if (layer < 0 && pg == PG_SONG2) {              /* SONG 2/2: the song's entries (as SLOOP's SONG screen) */
         v->page = UI_SONG; v->title_col = RGB(80, 220, 255);
@@ -2057,7 +2068,7 @@ __attribute__((export_name("floop_steps")))
 uint32_t floop_steps(int details)
 {
     int quick = sticky == PG_QUICK;
-    if (!easy_on() || V.page != (quick ? UI_LAYER : UI_EASY) || V.trk != POS[trk]) return 0;
+    if (!easy_visible() || V.page != (quick ? UI_LAYER : UI_EASY) || V.trk != POS[trk]) return 0;
     uint32_t hits = 0, count = 0, cursor = 0;
     for (int i = 0; i < 16; i++) {
         if (V.tile[i].style == T_ON) hits |= 1u << i;
@@ -2073,7 +2084,7 @@ uint32_t floop_steps(int details)
 __attribute__((export_name("floop_notes")))
 uint32_t floop_notes(void)
 {
-    if (!notes_on() || lay() || ne_sheet || V.page != UI_NOTES || V.trk != POS[trk]) return 0;
+    if (!notes_on() || (lay() && !seq_preview_pending()) || ne_sheet || V.page != UI_NOTES || V.trk != POS[trk]) return 0;
     return V.nr_cols | ((uint32_t)dg_steps() << 8) | ((uint32_t)ne_step << 16) | ((uint32_t)V.nr_now << 24);
 }
 #endif
@@ -2814,7 +2825,7 @@ COLD static void midi_control(int ch, int t, int cc, int val)
 static void apply_preset(int t, int np);
 /* program n: the n-th sound in PRESETS' order (the factory's, then yours); Bank Select before it reaches further, as
  * on SLOOP: bank 1 the sounds 128..255, bank 8 your sounds straight (program n: your place n). The drum track: kit n */
-/* (3.3.6) the track chosen (ALGORITHM, the editor). Recording, by GLO REC 6/6: REC stops (the default), or the take
+/* (3.3.6) the track chosen (SELECT on HOME, SEL + ALGORITHM, the editor). Recording, by GLO REC 6/6: REC stops (the default), or the take
  * goes on, on the new track */
 COLD static void select_track(int t)
 {
@@ -3983,6 +3994,20 @@ COLD static void buttons(void)
         if (pr & HOME_BIT) home_eat = 1;
         locked = 0; menu_on = 0; pr &= ~(LAYER_BITS | HOME_BIT); rel &= ~LAYER_BITS; layer_used = 1;
     }
+    /* Pair SEQ edges. A second release, or contact bounce within 40 ms
+     * of release, must not advance another page. */
+    static uint32_t seq_released;
+    static int seq_pressed;
+    const uint32_t seq_bit = 1u << BTN_SEQ;
+    if (pr & seq_bit) {
+        if (seq_pressed || (seq_released && (uint32_t)(time_ticks() - seq_released) < 40000u * lsb))
+            pr &= ~seq_bit;
+        else seq_pressed = 1;
+    }
+    if (rel & seq_bit) {
+        if (!seq_pressed || (held_btn & seq_bit)) rel &= ~seq_bit;
+        else { seq_pressed = 0; seq_released = time_ticks(); }
+    }
     if (pr & LAYER_BITS) { layer_used = 0; t_btn_down = time_ticks(); }
     /* HOME (3.3.8, as SLOOP 2.8.5: lay() above) */
     {
@@ -4332,6 +4357,17 @@ static int pg_walk(int d)                                /* (4.0) SELECT on a pa
     if (to >= 0 && to < n) { sticky = l[to]; grp_last[b] = (uint8_t)to; }
     return 1;
 }
+#if defined(__wasm__) && defined(S3_RFM1)
+__attribute__((export_name("floop_bpm")))
+uint32_t floop_bpm(void) { return V.bpm; }
+__attribute__((export_name("floop_track")))
+void floop_track(int delta)
+{
+    if (!easy_on()) return;
+    int np = clampi(POS[trk] + delta, 0, NTRK - 1);
+    if (np != POS[trk]) select_track(POS[np]);
+}
+#endif
 COLD static void encoders(void)
 {
     for (int e = 0; e < 7; e++) {
@@ -4405,7 +4441,18 @@ COLD static void encoders(void)
             }
             continue;
         }
-        if (e == ENC_ALGORITHM) {
+        if (e == ENC_ALGORITHM && !(L & (1u << BTN_SEL))) {
+            int external = ext_on(tn);
+            tempo(Q.bpm + (float)d);
+            if (!external) {
+                char bpm[16];
+                *put_s(put_u(bpm, (uint32_t)(Q.bpm + 0.5f)), " BPM") = 0;
+                say(bpm);
+            }
+            continue;
+        }
+        if (e == ENC_ALGORITHM || (e == ENC_SELECT && !L && sticky == PG_TRACKS && !recording_armed && !countin)) {
+            if (L) layer_used = 1;
             /* (3.3.8) it stops at the first and the last track (two testers: going round made track 4 hard to reach live) */
             int np = POS[trk] + d; np = np < 0 ? 0 : np > NTRK - 1 ? NTRK - 1 : np;
             if (np == POS[trk]) continue;
