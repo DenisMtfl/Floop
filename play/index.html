@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eeeae1">
 <title>Floop · Play in your browser</title>
-<link rel="stylesheet" href="./style.css?v=382">
-<script src="./player.js?v=382" defer></script>
+<link rel="stylesheet" href="./style.css?v=383">
+<script src="./player.js?v=383" defer></script>
 </head>
 <body>
 <header>
@@ -59,6 +59,7 @@
         <button id="undoStep" aria-label="Undo last edit">Undo</button>
     </div>
     <div class="stepTools" id="roll" role="group" aria-label="Piano roll" hidden>
+      <strong id="rollPlay" aria-live="off" hidden></strong>
       <div>
         <button id="prevTone" aria-label="Previous chord tone or step">&#8249;</button>
         <b id="rollPosition" aria-live="polite"></b>

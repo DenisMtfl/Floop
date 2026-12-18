@@ -118,6 +118,25 @@ for(const {file,sha256,tag} of catalog){
       assert.equal(synth.notes().span,1);
       tap('knob',3,1);
       assert.equal(synth.notes().span,1);
+      if(tag.startsWith('v3.8.3-')){
+        const edit=synth.notes();
+        assert.equal(edit.playingStep,0);
+        tap('button',10);
+        let last=0,wrapped=false;
+        for(let i=0;i<320;i++){
+          synth.render(32);
+          const pos=synth.notes();
+          assert.equal(pos.step,edit.step,'playback moved the edit cursor');
+          assert.equal(pos.span,1);
+          assert(pos.playingStep>0&&pos.playingStep<=pos.total);
+          if(pos.playingStep<last){wrapped=true;break;}
+          last=pos.playingStep;
+        }
+        assert(wrapped&&last>=edit.total-1,'playhead did not loop');
+        tap('button',10);
+        assert.deepEqual(synth.notes(),edit,'STOP did not restore the editor');
+        console.log(tag,'NOTES live playhead, loop and stop passed');
+      }
       tap('knob',0,-4);
       assert.equal(synth.notes().span,16);
       tap('openSteps');

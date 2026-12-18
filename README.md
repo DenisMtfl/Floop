@@ -41,7 +41,9 @@ Each drum sound has its own row. Switching off a synth step removes its whole ch
 
 **HOME** returns to the keyboard. Tap **SEQ** a second time for the piano roll or detailed drum grid. Hold **SEQ** with a step for fine edits. When recording is armed or running, the keys play notes.
 
-### Piano roll zoom (3.8.2)
+### Piano roll zoom and playback
+
+From **3.8.3**, press **PLAY** in NOTES to follow the white playhead at any zoom level. **PLAY 23/64** means step 23 of a 64-step pattern. The browser also shows this position beside the zoom controls. **EDIT** under the roll still identifies the step being edited. Press **STOP** to return to that selection.
 
 On synth tracks **1–4**, press **SEQ twice** from HOME to see **NOTES**. Turn **SELECT** clockwise to zoom in to a single step and counterclockwise to see the whole pattern (up to 128 steps). **PRESETS** still zooms in the opposite direction. **K1** moves through each chord tone and then to the next step. **K2–K4** edit pitch, length and force. The white frame follows the selected note. Dimmer bars continuing from the left show notes held from earlier steps.
 

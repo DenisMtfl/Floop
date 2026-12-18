@@ -124,6 +124,8 @@ canvas.editable{cursor:pointer;touch-action:manipulation}
 .stepTools #undoStep,.stepTools #tools,.stepTools #openNotes{width:auto;padding:0 10px;font:600 13px Arial}
 #roll{justify-content:center;gap:clamp(6px,3vw,24px)}
 #roll b{min-width:65px;text-align:center;font-variant-numeric:tabular-nums}
+#rollPlay{min-width:95px;padding:7px 4px;border-radius:8px;background:#20201e;color:#fff;text-align:center;font:700 13px var(--mono)}
+@media(max-width:480px){#rollPlay{flex-basis:100%}}
 canvas.roll{touch-action:pan-y}
 #tracks button{font:700 13px var(--mono);border-bottom:3px solid var(--stripe)}
 #tracks button:nth-child(1){--stripe:#287cff}

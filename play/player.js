@@ -140,7 +140,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=382');
+    worker=new Worker('./engine.js?v=383');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -277,6 +277,10 @@ function showNotes(state){
   }
   const prev=roll;
   roll=state;
+  if(state&&(state.playingStep!==prev?.playingStep||state.total!==prev?.total)){
+    $('rollPlay').hidden=!state.playingStep;
+    $('rollPlay').textContent=state.playingStep?'▶ '+state.playingStep+'/'+state.total:'';
+  }
   if(!state||(prev?.step===state.step&&prev.span===state.span&&prev.total===state.total))return;
   $('rollPosition').textContent='Step '+state.step+'/'+state.total;
   $('rollSpan').textContent=state.span+(state.span===1?' step':' steps');

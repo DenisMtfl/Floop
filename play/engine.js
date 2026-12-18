@@ -99,7 +99,7 @@ class Instrument {
   // remains the only sequencer, including for edits during playback.
   notes() {
     const n=this.e.floop_notes?.();
-    return n?{span:n&255,total:(n>>>8)&255,step:1+((n>>>16)&255)}:null;
+    return n?{span:n&255,total:(n>>>8)&255,step:1+((n>>>16)&255),playingStep:n>>>24}:null;
   }
 
   steps() {
