@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.10.0-BT-USB-R4.1-exp"
+#define VERSION "3.10.1-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -733,12 +733,22 @@ COLD static void preload(void)
     for (int st = 0; st < 16; st += 4) seq_step_toggle(&Q, 3, st, 0, 120);          /* kick */
     seq_step_toggle(&Q, 3, 4, 2, 110); seq_step_toggle(&Q, 3, 12, 2, 110);          /* snare */
     for (int st = 2; st < 16; st += 4) seq_step_toggle(&Q, 3, st, 4, 70);           /* hat */
-    static const int BASS[16] = { 33, -1, 33, 45, -1, 33, -1, 43, 33, -1, 45, -1, 31, -1, 43, -1 };
-    for (int st = 0; st < 16; st++) if (BASS[st] >= 0) seq_step_toggle(&Q, 0, st, BASS[st], 100);
-    static const int CH[4][3] = { { 57, 60, 64 }, { 55, 59, 62 }, { 53, 57, 60 }, { 55, 59, 64 } };
+    /* Four bars in A minor. Keep the low voice on the current chord
+     * and let C resolve to B halfway through the last bar (Gsus4 -> G). */
+    static const uint8_t root[4] = { 33, 41, 36, 31 };
+    static const uint8_t keys[4][3] = { {57,60,64}, {57,60,65}, {55,60,64}, {55,60,62} };
+    seq_set_len(&Q, 0, 64);
     seq_set_len(&Q, 1, 64);
-    for (int b = 0; b < 4; b++) for (int k = 0; k < 3; k++) seq_step_toggle(&Q, 1, b * 16, CH[b][k], 90);
-    for (int i = 0; i < Q.t[1].pat[0].n; i++) if (Q.t[1].pat[0].ev[i].tick % (16 * SEQ_TPS) == 0) Q.t[1].pat[0].ev[i].len = 15 * SEQ_TPS;
+    for (int b = 0; b < 4; ++b) {
+        int at = b * 16;
+        seq_add(&Q, 0, at * SEQ_TPS, 5 * SEQ_TPS, root[b], 98);
+        seq_add(&Q, 0, (at+6) * SEQ_TPS, SEQ_TPS, root[b]+12, 72);
+        seq_add(&Q, 0, (at+8) * SEQ_TPS, 3 * SEQ_TPS, root[b], 90);
+        seq_add(&Q, 0, (at+12) * SEQ_TPS, 2 * SEQ_TPS, root[b]+7, 78);
+        for (int k = 0; k < 3; ++k)
+            seq_add(&Q, 1, at * SEQ_TPS, (b == 3 && k == 1 ? 8 : 15) * SEQ_TPS, keys[b][k], 84 + 3*k);
+    }
+    seq_add(&Q, 1, 56 * SEQ_TPS, 7 * SEQ_TPS, 59, 82);
     HIST.n_undo = HIST.n_redo = 0;                                                   /* not undoable */
 }
 
