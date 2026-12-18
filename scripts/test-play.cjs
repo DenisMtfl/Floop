@@ -58,6 +58,38 @@ for(const {file,sha256,tag} of catalog){
     synth.render(90);
     assert.equal(synth.steps().hits,kit.hits^16,'undo');
     tap('button',10);
+    if(tag.startsWith('v3.8.'))assert(synth.steps().hasTools,'missing pattern tools');
+    if(synth.steps().hasTools){
+      const before=synth.steps();
+      tap('button',4);
+      assert(synth.steps().tools,'EDIT opens tools');
+      tap('note',0);
+      assert.equal(synth.steps().track,1);
+      tap('knob',1,5);
+      assert.equal(synth.steps().track,6);
+      tap('button',4);
+      assert.equal(synth.steps().hits,before.hits,'track selection changed kit');
+      assert(!synth.steps().tools);
+      if(tag.startsWith('v3.8.1-'))assert(synth.steps().total,'missing zoom');
+      if(synth.steps().total){
+        for(const span of [8,4,2,1]){
+          tap('knob',0,1);
+          assert.equal(synth.steps().span,span);
+        }
+        tap('button',13);
+        assert.equal(synth.steps().offset,1);
+        tap('button',12);
+        assert.equal(synth.steps().offset,0);
+        assert.equal(synth.steps().hits,before.hits,'zoom must not edit a step');
+        tap('note',7);
+        assert.equal(synth.steps().offset,4);
+        tap('note',7);
+        tap('knob',0,-4);
+        assert.equal(synth.steps().span,16);
+        assert.equal(synth.steps().hits,before.hits);
+        console.log(tag,'zoom 16 to 1, browse and refocus passed');
+      }
+    }
     tap('button',9);
     assert.equal(synth.steps(),null,'advanced editor');
     tap('openSteps');

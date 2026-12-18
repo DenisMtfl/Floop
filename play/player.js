@@ -138,7 +138,7 @@ async function loadRelease(){
     if(seq!==epoch)return;
     const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=371');
+    worker=new Worker('./engine.js?v=381');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -207,7 +207,7 @@ function control(parent,kind,id,name,title) {
     hold(el,e.pointerId);
   };
   if(kind==='note')el.onpointermove=e=>{
-    if(!el.hasPointerCapture(e.pointerId))return;
+    if(!el.hasPointerCapture(e.pointerId)||grid?.tools)return;
     const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('.key');
     if(held.get(e.pointerId)!==key){
       release(e.pointerId);
@@ -261,6 +261,25 @@ function drawLights(levels){
   });
 }
 let grid=null;
+const actions=['S1','S2','S3','S4','D1','D2','Mute','Solo','Left','Right','Flip','Back','Half','×2','Undo','Redo'];
+const trackButtons=actions.slice(0,6).map((label,i)=>{
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.title=(i<4?'Synth ':'Drums ')+(i<4?i+1:i-3);
+  button.setAttribute('aria-label','Track '+(i+1)+' · '+button.title);
+  button.onclick=()=>{if(grid&&!held.size)post('knob',1,i+1-grid.track);};
+  $('tracks').append(button);
+  return button;
+});
+function tapPanel(id){
+  if(!grid||held.size)return;
+  hold(pads[id],pads[id]);release(pads[id]);
+}
+$('tools').onclick=()=>tapPanel(4);
+$('earlier').onclick=()=>tapPanel(12);
+$('later').onclick=()=>tapPanel(13);
+$('zoomIn').onclick=()=>post('knob',0,1);
+$('zoomOut').onclick=()=>post('knob',0,-1);
 function tapStep(i){
   if(!grid||i<0||i>=grid.count)return;
   hold(white[i],white[i]);
@@ -278,7 +297,7 @@ function showSteps(state){
       button.removeAttribute('aria-pressed');
       button.setAttribute('aria-label',button.dataset.note);
       button.textContent='';
-      button.classList.remove('current');
+      button.classList.remove('current','outside','action');
       button.disabled=false;
     }
     $('steps').hidden=!state;
@@ -290,20 +309,34 @@ function showSteps(state){
   grid=state;
   if(!state)return;
   if(state.track!==prev?.track){
-    $('track').textContent='Track '+state.track;
+    trackButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===state.track)));
     $('pitch').textContent=state.drum?'Pad':'Note';
-    $('prevTrack').disabled=state.track===1;
-    $('nextTrack').disabled=state.track===6;
   }
-  if(prev&&prev.first===state.first&&prev.count===state.count&&
+  if(prev&&prev.tools===state.tools&&prev.track===state.track&&prev.first===state.first&&
+     prev.span===state.span&&prev.offset===state.offset&&prev.total===state.total&&prev.count===state.count&&
      prev.hits===state.hits&&prev.cursor===state.cursor)return;
+  $('tools').hidden=!state.hasTools;
+  $('tools').textContent=state.tools?'Steps':'Tools';
+  $('stepZoom').hidden=!state.total||state.tools;
+  $('span').textContent=state.span+(state.span===1?' step':' steps');
+  $('zoomIn').disabled=state.span===1;
+  $('zoomOut').disabled=state.span===16;
+  $('earlier').disabled=state.first+state.offset===0;
+  $('later').disabled=state.first+state.offset+state.span>=state.total;
+  if(prev?.tools!==state.tools){
+    status(state.tools?'Tap a tool on the display. Flip reverses the pattern.':
+      'Tap a step to toggle it.'+(state.total?' Use SELECT to zoom.':''),'on');
+  }
   white.forEach((button,i)=>{
     const step=state.first+i+1;
     button.disabled=i>=state.count;
-    button.textContent=button.disabled?'':String(step);
-    button.title='Step '+step;
-    button.setAttribute('aria-label','Step '+step);
-    button.setAttribute('aria-pressed',String(!!(state.hits&(1<<i))));
+    button.textContent=button.disabled?'':state.tools?actions[i]:String(step);
+    button.title=state.tools?actions[i]:'Step '+step;
+    button.setAttribute('aria-label',button.title);
+    if(state.tools&&i>=8)button.removeAttribute('aria-pressed');
+    else button.setAttribute('aria-pressed',String(!!(state.hits&(1<<i))));
+    button.classList.toggle('action',state.tools);
+    button.classList.toggle('outside',!state.tools&&(i<state.offset||i>=state.offset+state.span));
     button.classList.toggle('current',state.cursor===i);
   });
 }
@@ -316,8 +349,6 @@ $('undoStep').onclick=()=>{
   if(!grid||held.size)return;
   for(const id of [4,12]){post('button',id,1);post('button',id,0);}
 };
-$('prevTrack').onclick=()=>post('knob',1,-1);
-$('nextTrack').onclick=()=>post('knob',1,1);
 $('lower').onclick=()=>post('knob',3,-1);
 $('higher').onclick=()=>post('knob',3,1);
 display.canvas.onclick=e=>{
@@ -325,7 +356,11 @@ display.canvas.onclick=e=>{
   const r=display.canvas.getBoundingClientRect();
   const x=(e.clientX-r.left)*240/r.width;
   const y=(e.clientY-r.top)*240/r.height-40;
-  if(y>=0&&y<144&&x>=0&&x<240)tapStep(Math.floor(y/36)*4+Math.floor(x/60));
+  const cols=grid.span>=8?4:grid.span>=2?2:1;
+  if(y>=0&&y<144&&x>=0&&x<240){
+    const row=Math.floor(y*(grid.span/cols)/144);
+    tapStep(grid.offset+row*cols+Math.floor(x*cols/240));
+  }
 };
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('help').open)zoomLCD(false);

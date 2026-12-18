@@ -12,7 +12,7 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.7.0 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.8 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
 The FM-1 can run its own sample hotspot, read a FAT32 stick, use Wi-Fi signal changes as a musical control and pair Bluetooth headphones. The ESP32-S3 is optional for a larger library and multi-pad kit conversion. The new hardware paths still need a physical test.
 
@@ -33,13 +33,34 @@ Floop 3.6.2 speeds up the startup decoder and reduces the stack used by the mixe
 
 From **HOME**, tap **SEQ** once. In the [browser player](https://denismtfl.github.io/Floop/), choose **Step sequencer**. Available from v3.7.0.
 
-1. Choose a track with **ALGORITHM** or the browser arrows. Try track **6** for an empty drum kit pattern in the demo.
+1. Choose a track with **ALGORITHM** or the browser buttons **S1–S4** and **D1–D2**. Try track **6** (D2) for an empty drum kit pattern in the demo.
 2. Pick a drum or pitch with **K1**. Tap white keys **1, 5, 9, 13** for a steady beat. In the browser, tap the numbered pads or the display.
 3. Press **PLAY**. Tap any step again to remove it. Select a snare with **K1** and add it on **5** and **13**.
 
 Each drum sound has its own row. Switching off a synth step removes its whole chord. To undo, press **Undo** in the browser or hold **EDIT** and tap **OCT-**. **K2** sets velocity for new hits, **K3** swing and **K4** tempo. **OCT- / OCT+** move through longer patterns in groups of 16.
 
 **HOME** returns to the keyboard. Tap **SEQ** a second time for the piano roll or detailed drum grid. Hold **SEQ** with a step for fine edits. When recording is armed or running, the keys play notes.
+
+### Zoom to one step (3.8.1)
+
+Turn **SELECT** clockwise on the step grid to show **16, 8, 4, 2 or 1** steps. The view follows the last step you edited. Use **OCT− / OCT+** to browse without changing notes. Turn SELECT back to see the full bank. All 16 lower keys still map to the same bank. The single-step view shows the selected drum or first synth note and its velocity. Empty steps show the next input values.
+
+In the browser use **− / +** next to the step count and the arrows beside them. Tap any enlarged cell to switch that step. **Zoom LCD** enlarges the entire display independently.
+
+### Pattern tools (3.8)
+
+Tap **EDIT** on the step grid or choose **Tools** in the browser. The four rows on the display correspond to lower keys 1–16. Tap EDIT again to return.
+
+| Keys | Actions |
+|---|---|
+| 1–4 | Select synth S1–S4 |
+| 5–8 | Select drum D1 or D2, mute, solo |
+| 9–12 | Shift left, shift right, reverse (Flip), back |
+| 13–16 | Half length, double length, undo, redo |
+
+Pattern operations affect the whole current track pattern, including other drum lanes. Half hides the second part. Doubling restores existing material there or copies the first half into empty space. Undo and redo follow the project's pattern history across tracks. Mute and solo are separate switches.
+
+The pattern tools take inspiration from [Felucca by Hügelton](https://github.com/hugelton/Felucca/wiki/Features). They use Floop's existing SLOOP-based sequencer, six-track layout and project format.
 
 ## Quick controls
 

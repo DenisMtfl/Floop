@@ -117,11 +117,22 @@ canvas.editable{cursor:pointer;touch-action:manipulation}
 .key:disabled{opacity:.42;cursor:default}
 #steps{margin:24px 0 0}
 .stepTools,.stepTools div{display:flex;align-items:center}
-.stepTools{gap:20px}
-.stepTools div{gap:10px}
-.stepTools span{margin-left:auto;color:#625e54;font-size:14px}
-.stepTools button{width:38px;height:36px;font:23px Arial;padding:0}
-.stepTools #undoStep{width:auto;padding:0 14px;font:600 14px Arial}
+.stepTools{gap:8px;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+.stepTools div{gap:4px}
+.stepTools [hidden]{display:none}
+.stepTools button{width:34px;height:36px;font:21px Arial;padding:0}
+.stepTools #undoStep,.stepTools #tools{width:auto;padding:0 10px;font:600 13px Arial}
+#tracks button{font:700 13px var(--mono);border-bottom:3px solid var(--stripe)}
+#tracks button:nth-child(1){--stripe:#287cff}
+#tracks button:nth-child(2){--stripe:#1ecc70}
+#tracks button:nth-child(3){--stripe:#eeb500}
+#tracks button:nth-child(4){--stripe:#f06ec8}
+#tracks button:nth-child(5){--stripe:#ff621a}
+#tracks button:nth-child(6){--stripe:#23bac8}
+#tracks button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px var(--stripe)}
+#span{min-width:57px;text-align:center}
+.key.outside{opacity:.55}
+.key.action{font-size:1.28cqw;letter-spacing:-.04em}
 .stepTools button:disabled{opacity:.35;cursor:default}
 .statusline,footer{justify-content:space-between;color:#625e54;font-weight:400;letter-spacing:0;gap:12px}
 .statusline{margin:32px 4px}.tip{white-space:nowrap}#status:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#cf722b}
@@ -152,7 +163,7 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
   footer{font-size:11px}footer>a{white-space:nowrap}
   #steps{margin-top:19px}
   .stepTools{justify-content:space-between;gap:4px;font-size:13px}
-  .stepTools div{gap:6px}
+  .stepTools div{gap:4px}
 }
 @media(max-width:650px) and (orientation:portrait){
   .device{border-radius:7% / 5%;padding:5% 3.6% 4.5%}
@@ -240,4 +251,20 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
 @media(max-height:540px) and (min-aspect-ratio:19/10){
   main:has(.zoomed){align-items:start}
   main:has(.zoomed) #steps{margin-top:12px}
+}
+@media(max-width:800px), (max-height:540px){
+  .stepTools button{width:30px}
+  #stepZoom{order:-1;flex:1 0 100%;justify-content:center;gap:8px}
+  #stepZoom button{width:42px}
+  #tracks{flex:1 0 100%;justify-content:center}
+  #tracks button{width:min(14%,60px)}
+  .key.action{writing-mode:vertical-rl;font-size:1.9cqw;padding-bottom:.9cqw}
+  .key.action:before{height:22%;top:12%}
+}
+@media(max-height:540px) and (min-aspect-ratio:19/10){
+  .stepTools{gap:6px;flex-wrap:nowrap}
+  #tracks,#stepZoom{flex:auto;gap:4px}
+  #tracks button,#stepZoom button,.stepTools button{width:40px;height:29px}
+  #tools,#undoStep{width:85px}
+  .stepTools #stepZoom[hidden]{display:none}
 }

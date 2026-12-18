@@ -103,7 +103,9 @@ class Instrument {
     if(!state)return null;
     const details=read(1);
     return {hits:state&65535, count:(state>>>16)&31, cursor:((state>>>21)&31)-1,
-      first:(details&15)*16, track:1+((details>>>4)&15), drum:!!(details&256)};
+      first:(details&15)*16, track:1+((details>>>4)&15), drum:!!(details&256),
+      hasTools:!!(details&512), tools:!!(details&1024),
+      span:(details>>>11)&31 || 16, offset:(details>>>16)&15, total:(details>>>20)&255};
   }
 
   // FM-1 PANEL_MAP (hal/fm1/fm1.h), PA5..PA8. The RemoteFM1 panel
