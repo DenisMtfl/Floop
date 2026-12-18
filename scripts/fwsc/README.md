@@ -2,7 +2,7 @@
 
 **For offline evaluation only. Do not flash or submit to a public installer.** The supported Floop installation still uses the HTML installer in m-bootloader MIDI mode.
 
-This test packages the regular Floop area, including its sample bank, with a RAM updater based on the bundled Felucca BSP. It targets the standard chip key 0x980F. The package header carries Julius Vitkauskas's MIT-licensed FM-1 m-bootloader 2.4 image. The updater does not replace the device's bootloader. The package identity FM-1_9384 is provisional.
+This test packages the regular Floop area, including its sample bank, with a RAM updater based on the bundled Felucca BSP. It targets the standard chip key 0x980F. The package header carries Julius Vitkauskas's MIT-licensed FM-1 m-bootloader 2.4 image. The updater does not replace the device's bootloader. The package identity FM-1_93101 is provisional.
 
 The updater limits writes to the application [0x4000,0x78000) and its update record sector [0xE4000,0xE5000). The simulator checks the application against the original build and tests repeated installs and a corrupt header. Other firmware can stage its update elsewhere before this loader even starts. Back up the entire flash before any hardware validation.
 

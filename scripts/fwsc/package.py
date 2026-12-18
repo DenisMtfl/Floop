@@ -18,7 +18,7 @@ import fm1pkg_make as pkg
 
 END = 0x78000
 BOOT = BASE / 'web/m-bootloader'
-IDENTITY = 'FM-1_9384'
+IDENTITY = 'FM-1_93101'
 WORK = ROOT / 'fwsc-test'
 
 

@@ -33,3 +33,31 @@ jobs:
           path: fwsc-test/output/
           if-no-files-found: error
           retention-days: 14
+  stage-draft:
+    if: github.event_name == 'push' && github.event.before == 'e592171589f18d9e4efb8064344f54515a0d5748' && github.repository == 'DenisMtfl/Floop'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Floop-FWSC-lab-only
+      - name: Stage the validated 3.10.1 file in an unpublished draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          tag=v3.10.1-BT-USB-R4.1-exp-fwsc-lab
+          file=Floop-3.10.1-BT-USB-R4.1-exp-LAB.fwsc
+          test -s "$file"
+          gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Floop 3.10.1 FWSC LAB - offline only, do not flash" \
+            --notes-file README.md "$file" SHA256SUMS.txt README.md LICENSE*
+          gh release view "$tag" --json isDraft,assets,url > draft.json
+          jq -e --arg file "$file" --arg digest "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
+            '.isDraft and any(.assets[]; .name == $file and .digest == $digest)' draft.json
+          jq -r .url draft.json
