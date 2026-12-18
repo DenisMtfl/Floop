@@ -154,7 +154,7 @@ typedef struct gb_voice {
         struct { uint32_t ph[4]; float fb[2], menv, mdk; } fm;
         struct { uint32_t ph, lfsr, step, t; float hold, sweep, lp, vib, vamp; uint8_t arp; } lofi;
         struct { uint32_t ph[3]; float dcw, edec; uint8_t w; } pd;
-        struct { uint32_t ph[7]; float amp[7], bloom; } prism;
+        struct { uint32_t ph[7]; float amp[7], bloom, glass, det, decay; int fade; } prism;
         struct { uint32_t ph[9], nz; float gp[9], perc, clk, hp; uint8_t gate; } wheel;
         struct { float ic1, ic2, b0, b1, b2, br, drift, dtg, dc, held; uint32_t ph, reg, rng; int16_t dcnt; uint8_t hold; } noise;
         struct { uint32_t ph; float y[8], lp, talk, rv; } voice;

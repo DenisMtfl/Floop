@@ -995,6 +995,27 @@ static void prism_test(void)
             if (!isfinite(x[n]) || fabsf(x[n]) > 1.6f) bad++;
     }
     CHECK(!bad, "PRISM full controls: %d bad samples", bad);
+    gb_patch_default(&p, ENG_PRISM);
+    v.vel = 0.2f;
+    e->start(&v, &p, 1);
+    e->render(&v, &p, &m, x);
+    float soft = v.s.prism.amp[3], base = v.s.prism.amp[0];
+    v.vel = 0.8f;
+    e->start(&v, &p, 1);
+    e->render(&v, &p, &m, x);
+    CHECK(soft < v.s.prism.amp[3] && base == v.s.prism.amp[0], "PRISM touch response");
+    float decay = v.s.prism.decay, g = v.s.prism.glass, d = v.s.prism.det;
+    gb_patch_set(&p, SP_E2, 127);
+    gb_patch_set(&p, SP_E5, 0);
+    gb_patch_set(&p, SP_E7, 127);
+    e->render(&v, &p, &m, x);
+    CHECK(v.s.prism.glass > g && v.s.prism.glass < 1 &&
+          v.s.prism.det < d && v.s.prism.det > 0, "PRISM live tuning slew");
+    CHECK(v.s.prism.decay > decay, "PRISM live fade adjustment");
+    for (int i = 0; i < 128; ++i) e->render(&v, &p, &m, x);
+    CHECK(v.s.prism.glass == 1 && v.s.prism.det == 0, "PRISM settles exactly");
+    e->start(&v, &p, 1);
+    CHECK(v.s.prism.glass == 1 && v.s.prism.det == 0, "PRISM fresh tuning");
 }
 
 static void usb_pcm_test(void)
