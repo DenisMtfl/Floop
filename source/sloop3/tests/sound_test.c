@@ -1045,10 +1045,57 @@ static void usb_pcm_test(void)
     CHECK(left && !right && !dac, "USB FULL stereo order and independence from master");
 }
 
+static void speaker_test(void)
+{
+    float state[8] = {0};
+    double real = 0, imag = 0;
+    int bad = 0;
+    for (int i = 0; i < GB_SR; ++i) {
+        double phase = 6.283185307179586 * 55 * i / GB_SR;
+        out[0] = out[1] = (int32_t)(838860.7 * sin(phase));
+        snd_speaker(out, 1, state);
+        if (out[0] != out[1] || abs(out[0]) > 4194304) ++bad;
+        if (i >= GB_SR / 2) {
+            real += out[0] * cos(2 * phase);
+            imag += out[0] * sin(2 * phase);
+        }
+    }
+    double harmonic = sqrt(real*real + imag*imag) * 4 / GB_SR / 8388607;
+    printf("Speaker 55 Hz input, 110 Hz amplitude %.5f\n", harmonic);
+    CHECK(!bad && harmonic > 0.005 && harmonic < 0.04, "speaker harmonic or stereo bounds");
+    int32_t reference[2*GB_BLOCK];
+    for (int mode = 0; mode <= 2; mode += 2) {
+        reset(); S.lowcut = mode;
+        gb_patch_default(&S.trk[0].patch, ENG_DRUM);
+        snd_note_on(&S, GB_OWNER(OWN_KEY, 0), 0, 0, 1);
+        run(8, 0, 0);
+        if (!mode) memcpy(reference, out, sizeof out);
+        else CHECK(!memcmp(reference, out, sizeof out), "speaker setting changed digital mix");
+    }
+}
+
+static void allocation_test(void)
+{
+    reset(); S.voice_cap = 4;
+    for (int t = 0; t < 3; ++t) va_patch(t, 0.6f, 0, 1);
+    gb_patch_default(&S.trk[3].patch, ENG_DRUM);
+    S.trk[3].patch.protect = 1;
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 0), 0, 60, 1);
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 1), 1, 62, 1);
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 2), 1, 64, 1);
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 3), 3, 5, 1);
+    S.v[0].level = 0.001f; S.v[1].level = S.v[2].level = 0.1f;
+    S.v[3].level = 0.01f;
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 4), 2, 67, 1);
+    CHECK(S.v[3].track == 2 && S.v[0].track == 0, "reuse quiet hat before last held note");
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 5), 3, 0, 1);
+    CHECK(S.v[0].track == 0 && (S.v[1].track == 3 || S.v[2].track == 3), "thin chord before solo");
+}
+
 int main(void)
 {
     smp_bank_load("assets/samples-bt.bin");
-    prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
+    speaker_test(); allocation_test(); prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

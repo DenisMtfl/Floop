@@ -149,7 +149,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < gb_npresets; i++) if (gb_presets[i].engine != ENG_DRUM) v[n++] = kloud(i, 60 + preset_trans(i), 1);
         qsort(v, n, sizeof(double), cmp); double ref = v[n / 2];
         printf("the synth sounds (with their gains), K-weighted: median %.4f (0 dB); 10 %% %+.1f, 90 %% %+.1f dB\n", ref, 20 * log10(v[n / 10] / ref), 20 * log10(v[n * 9 / 10] / ref));
-        static const int NT[6] = { 0, 2, 3, 6, 8, 12 }; static const char *const NN[6] = { "kick", "snare", "clap", "hat", "ohat", "tom" };
+        static const int NT[6] = { 0, 2, 3, 4, 5, 9 }; static const char *const NN[6] = { "kick", "snare", "clap", "hat", "ohat", "tom" };
         for (int i = 0; i < gb_npresets; i++) if (gb_presets[i].engine == ENG_DRUM) {
             printf("  %-10s", gb_presets[i].name);
             for (int k = 0; k < 6; k++) { double l = kloud(i, NT[k], 1); printf(" %s %+5.1f", NN[k], l > 1e-9 ? 20 * log10(l / ref) : -99.0); }

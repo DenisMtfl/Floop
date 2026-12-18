@@ -89,12 +89,23 @@ static int usr_zone(int k, int gm)                /* a user slot's zone for a ke
  * (app/project.c); the kicks (lanes 1-2) +3 dB more */
 #define GB_DRUM_GAIN 1.5f
 #define GB_KICK_GAIN 1.41f
+/* Sampled factory kits only. Quarter-dB offsets against each pad's
+ * 37-kit median, with a 1 dB dead band and a 4 dB correction limit. */
+static const int8_t kit_qdb[GB_KIT_SAMPLED][16] = {
+    { 0, 0, -5, -5, -8, -8, -9, -16, -16, -2, -10, -11, -16, -10, -11, -12 }, /* ACOUSTIC */
+    { 0, 0, -5, 0, 0, 0, 0, -16, -16, -2, -11, -1, -7, -8, -12, -11 }, /* DEEP */
+    { 16, 16, 1, 12, 2, 13, 0, -16, -16, 0, 0, 16, 3, 16, 0, 0 }, /* TIGHT */
+    { 0, 0, -3, -4, -6, -8, -8, -16, -16, 0, -9, -12, -16, -13, -9, -11 }, /* BRIGHT */
+    { 0, 0, -5, -3, -4, -3, -5, -16, -16, -2, -11, -7, -13, -9, -11, -12 }, /* DUST */
+};
 GB_SMALL static void drum_start(gb_voice *v, const gb_patch *p, int fresh)
 {
     (void)fresh;
     int lane = v->note & 15, kit = gb_ev(p, 0), tune = gb_ev(p, 1) + p->dtune[lane];
     int ds = gb_ev(p, 2) + GB_DDEC(p->ddec[lane]); ds = ds < -4 ? -4 : ds > 3 ? 3 : ds;
     float vel = v->vel, lg = vel * (lane < 2 ? GB_DRUM_GAIN * GB_KICK_GAIN : GB_DRUM_GAIN);   /* (3.4.0) the hit's gain */
+    if (kit < GB_KIT_SAMPLED && kit_qdb[kit][lane])
+        lg *= gb_db(0.25f * kit_qdb[kit][lane]);
     { int dl = gb_dlev(p->ddec[lane]); if (dl) lg *= gb_db((float)dl); }   /* (3.4.2, #25) the sound's own level */
     if (kit < GB_KIT_SAMPLED || (kit >= GB_KIT_USR && kit < GB_KIT_SYN)) {   /* the GM sampled kit, a user slot's kit */
         memset(&v->s.dsmp, 0, sizeof v->s.dsmp);

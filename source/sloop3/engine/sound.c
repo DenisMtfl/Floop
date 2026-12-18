@@ -170,6 +170,11 @@ GB_SMALL static int pick_slot(gb_sound *s, int t, int note)
     int used = 0, free_slot = -1;
     for (int i = 0; i < GB_NVOICE; i++) { if (s->v[i].state == V_FREE) { if (free_slot < 0) free_slot = i; } else used++; }
     if (free_slot >= 0 && (s->voice_cap <= 0 || used < s->voice_cap)) return free_slot;
+    /* Count only on exhaustion. Preserve a track's last held note
+     * and recycle quiet percussion tails before held chord tones. */
+    uint8_t active[GB_NTRACK] = {0};
+    for (int i=0; i<GB_NVOICE; ++i)
+        if (s->v[i].state != V_FREE) active[s->v[i].track]++;
     int best = 0; float best_score = 1e30f;
     for (int i = 0; i < GB_NVOICE; i++) {
         const gb_voice *v = &s->v[i];
@@ -177,7 +182,11 @@ GB_SMALL static int pick_slot(gb_sound *s, int t, int note)
         float score = v->level - 1e-9f * (float)(s->next_age - v->age);  /* quieter first, then older */
         if (v->state == V_REL) score *= 0.25f;                       /* a released voice goes first */
         if (v->track == t && v->note == note) score *= 0.01f;        /* the same sound again: choke it (a hat) */
-        if (s->trk[v->track].patch.protect) score += 100.0f;         /* the kick, the bass: last */
+        if (v->eng == ENG_DRUM && !drum_is_kick(v->note)) {
+            if (v->level < 0.03f) score *= 0.125f;
+            else score += 2.0f;
+        } else if (s->trk[v->track].patch.protect) score += 100.0f;
+        else if (v->state == V_ON && active[v->track] == 1) score += 4.0f;
         if (score < best_score) { best_score = score; best = i; }
     }
     s->steals++;
@@ -575,23 +584,31 @@ static float duck_gain(const gb_sound *s, float pos)
     float x = 1.0f - pos / len, att = pos < 88.0f ? pos * (1.0f / 88.0f) : 1.0f;   /* (2 ms down: no click) */
     return 1.0f - 0.85f * s->duck * x * x * att;
 }
-/* SPEAKER (HOME > AUDIO, with the low cut, 3.1.3): a drum track's lows, which the FM-1's small speaker cannot play
- * (an 808 kick: 50 Hz), carried up as their harmonics: the low band (two poles at 140 Hz) rectified and softly
- * limited (its 2nd, 4th... harmonics), its own lows taken out (two poles at 120 Hz), added. The kick is heard again
- * on the speaker, ~10 dB more there (Sam, 11 nov.: "on n'entend quasiment pas le drum") */
-static float spk_st[GB_NTRACK][4];
-static void drum_speaker(float *l, float *r, float *st)
+/* Analog speaker only. Feed the second harmonic of the low band back
+ * before the DC-blocking high pass. USB and Bluetooth have already taken
+ * the dry stereo signal. State belongs to the output, not individual tracks. */
+void snd_speaker(int32_t *pcm, int frames, float st[8])
 {
-    float l1 = st[0], l2 = st[1], h1 = st[2], h2 = st[3];
-    for (int n = 0; n < GB_BLOCK; n++) {
-        float m = 0.5f * (l[n] + r[n]);
-        l1 += 0.0197f * (m - l1); l2 += 0.0197f * (l1 - l2);
-        float x = 2.0f * gb_absf(l2), hh = 0.5f * x / (1.0f + x);
-        h1 += 0.0170f * (hh - h1); h2 += 0.0170f * (h1 - h2);
-        float e = 5.0f * (hh - h2);
-        l[n] += e; r[n] += e;
+    float l1 = st[4], l2 = st[5];
+    for (int i = 0; i < frames; ++i) {
+        float l = pcm[2*i] * (1.0f/8388607), r = pcm[2*i+1] * (1.0f/8388607);
+        l1 += 0.0197f * (0.5f*(l+r) - l1);
+        l2 += 0.0197f * (l1 - l2);
+        float a = gb_absf(l2);
+        float rect = a / (1.0f + 5.0f*a);
+        /* Reject the rectifier DC and emphasize kick transients. */
+        st[6] += 0.017f * (rect - st[6]);
+        st[7] += 0.017f * (st[6] - st[7]);
+        float harmonic = 2.85f * (rect - st[7]);
+        for (int c = 0; c < 2; ++c) {
+            float x = (c ? r : l) + harmonic, *h = st + 2*c;
+            h[0] += (x-h[0])*(1.0f/64); x -= h[0];
+            h[1] += (x-h[1])*(1.0f/64); x -= h[1];
+            pcm[2*i+c] = (int32_t)(gb_clampf(x,-0.5f,0.5f)*8388607.0f);
+        }
     }
-    st[0] = gb_flush(l1); st[1] = gb_flush(l2); st[2] = gb_flush(h1); st[3] = gb_flush(h2);
+    st[4]=l1; st[5]=l2;
+    for (int i=0; i<8; i++) st[i]=gb_flush(st[i]);
 }
 
 GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
@@ -645,7 +662,6 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
             if (dv && k->patch.engine != ENG_DRUM) dist_block(trk_l[t], trk_r[t], dv, k->dist_st);
             tfx_insert(s, t, trk_l[t], trk_r[t]);
             if (gb_absf(k->filt.cur + sf * GB_BLOCK) > 1e-4f) gb_svf_dj(trk_l[t], trk_r[t], k->filt.cur + sf * GB_BLOCK, k->filt_st, s->flt_q);
-            if (s->lowcut && k->patch.engine == ENG_DRUM) drum_speaker(trk_l[t], trk_r[t], spk_st[t]);
             float lv0 = k->level.cur, lv1 = lv0 + sl * GB_BLOCK, pn0 = k->pan.cur, pn1 = pn0 + sp * GB_BLOCK;
             if (k->patch.engine != ENG_DRUM) { lv0 *= duck0; lv1 *= duck1; }
             /* the sends (a throw takes them towards full; the track's own values stay as they are) */
@@ -731,7 +747,9 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
     }
     const float ceil_ = 0.891f;                                        /* -1 dBFS */
     float want = pk > ceil_ ? ceil_ / pk : 1.0f;
-    float g0 = s->lim_gain, g1 = want < g0 ? want : g0 + (want - g0) * 0.02f;   /* down at once, up slowly (~70 ms) */
+    /* Recover faster after small peaks, slower under sustained pressure. */
+    float g0 = s->lim_gain, release = 0.008f + 0.024f*g0*g0;
+    float g1 = want < g0 ? want : g0 + (want - g0) * release;
     float dg = (g1 - g0) * (1.0f / GB_BLOCK);
     /* the soft knee is needed only when something can still pass the ceiling (the first samples of a sudden
      * peak, as the gain comes down): known for the whole block, so the usual block has no test per sample */
@@ -751,10 +769,10 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
         }
     } else {
         for (int n = 0; n < GB_BLOCK; n++) {
-            float g = g0 + dg * (float)(n + 1);
+            float g = gb_maxf(g1, g0 + 4.0f * dg * (float)(n + 1));
             float l = ml[n] * g, r = mr[n] * g;
-            if (gb_absf(l) > ceil_) l = (l > 0 ? 1.0f : -1.0f) * (ceil_ + (1.0f - ceil_) * gb_sat((gb_absf(l) - ceil_) / (1.0f - ceil_)));
-            if (gb_absf(r) > ceil_) r = (r > 0 ? 1.0f : -1.0f) * (ceil_ + (1.0f - ceil_) * gb_sat((gb_absf(r) - ceil_) / (1.0f - ceil_)));
+            if (gb_absf(l) > ceil_) l = (l > 0 ? 1.0f : -1.0f) * (ceil_ + (0.975f - ceil_) * gb_sat((gb_absf(l) - ceil_) / (0.975f - ceil_)));
+            if (gb_absf(r) > ceil_) r = (r > 0 ? 1.0f : -1.0f) * (ceil_ + (0.975f - ceil_) * gb_sat((gb_absf(r) - ceil_) / (0.975f - ceil_)));
 #ifndef __PI32V2__
             snd_last_l[n] = l; snd_last_r[n] = r;
 #endif

@@ -14,7 +14,7 @@ enum { NZ_ANLG, NZ_DUST, NZ_LFSR, NZ_META };
 static const uint32_t TAPS[8] = { 0x420000u, 0x90000u, 1u << 16 | 1u << 13, 0x6000u, 0x100Du, 0x500u, 0x110u, 0x60u };
 /* META: one period of a short register's output, made at start (meta_tables): 7-bit (two taps), the 15-bit
  * register fed back from bits 0 and 6 (93 steps), 6-bit (two taps), 5, 4, 3 bits */
-static uint8_t SEQ[8][128];
+static uint32_t SEQ[8][4]; /* One bit per LFSR output, 896 bytes less RAM. */
 static uint8_t SEQ_N[8];
 static float SEQ_HI[8], SEQ_LO[8];
 static int seq_ready;
@@ -25,10 +25,10 @@ static void meta_tables(void)
         int n = 0, ones = 0;
         if (s == 2) {                                                 /* 15 bits, feedback from bits 0 and 6 */
             uint32_t r = 1;
-            do { SEQ[s][n] = (uint8_t)(r & 1u); ones += r & 1u; uint32_t b = (r ^ (r >> 6)) & 1u; r = (r >> 1) | b << 14; n++; } while (r != 1u && n < 128);
+            do { SEQ[s][n >> 5] |= (r & 1u) << (n & 31); ones += r & 1u; uint32_t b = (r ^ (r >> 6)) & 1u; r = (r >> 1) | b << 14; n++; } while (r != 1u && n < 128);
         } else {
             uint32_t r = 1;
-            do { SEQ[s][n] = (uint8_t)(r & 1u); ones += r & 1u; r = (r >> 1) ^ (-(r & 1u) & T[s]); n++; } while (r != 1u && n < 128);
+            do { SEQ[s][n >> 5] |= (r & 1u) << (n & 31); ones += r & 1u; r = (r >> 1) ^ (-(r & 1u) & T[s]); n++; } while (r != 1u && n < 128);
         }
         SEQ_N[s] = (uint8_t)n;
         /* the levels of a 1 and a 0: no DC, the larger at 0.5 */
@@ -101,7 +101,7 @@ GB_HOT static int nz_render(gb_voice *v, const gb_patch *p, const gb_mod *m, flo
         } else {
             frac += inc; frac -= (float)(int)frac;
             int j = (int)(frac * (float)SEQ_N[sel]);
-            w = SEQ[sel][j] ? SEQ_HI[sel] : SEQ_LO[sel];
+            w = ((SEQ[sel][j >> 5] >> (j & 31)) & 1u) ? SEQ_HI[sel] : SEQ_LO[sel];
         }
         float x = w;
         if (colr > 0.0f) {                                            /* pink: three leaky poles; brown: a leaky integrator */
