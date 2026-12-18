@@ -15,7 +15,13 @@ h1{font-size:35px;letter-spacing:-2px;gap:8px;margin:0;font-weight:900}h1 svg{co
 nav{margin-left:auto;gap:26px;font-size:14px;font-weight:600}
 /* FM-1 front panel. Container units follow the keybed, including in landscape. */
 main{width:min(100%,1080px);margin:clamp(16px,3vh,36px) auto 0}
-.toolbar{gap:9px;flex-wrap:wrap;margin:0 2px 19px}
+.finishes{display:flex;align-items:center;justify-content:center}
+.toolbar .finishes button{display:grid;place-items:center;width:34px;height:36px;border:0;background:none;padding:0}
+.finishes button:before{content:'';width:22px;height:22px;border-radius:50%;background:#ed773e;box-shadow:inset 0 0 0 1px #0002,inset 0 2px 4px #fff3}
+.finishes #graphite:before{background:#484749}
+.finishes [aria-pressed=true]:before{outline:2px solid var(--ink);outline-offset:2px}
+.toolbar #zoom[aria-pressed=true]{background:#373632;color:white;border-color:#373632}
+.toolbar{gap:8px;flex-wrap:wrap;margin:0 2px 19px}
 .toolbar button,.toolbar select,.stepTools button{font-size:14px;height:40px;padding:0 16px;border:1px solid #bbb6ac;border-radius:10px;background:#faf8f3}
 .toolbar button:hover,.toolbar select:hover,.stepTools button:enabled:hover{border-color:var(--ink)}
 .toolbar #restart{font-size:24px;padding:0;width:40px}
@@ -25,41 +31,55 @@ main{width:min(100%,1080px);margin:clamp(16px,3vh,36px) auto 0}
 .space{flex:1}
 .device{
   container-type:inline-size;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
-  color:#381909;background:linear-gradient(122deg,#ff9359 0%,#f57c40 47%,#ef753a 100%);
+  --rubber:#cf7054;--edge:#b4563b;--well:#a44c34;--lip:#732c1e;--print:#200c07;
+  --rim:#ffb39180;--glint:#ffb682;--slot:#5d261a;--label:#34180e;--depth:#542719;
+  color:#381909;background:linear-gradient(122deg,#fc8d54 0%,#ed7841 47%,#e56b36 100%);
   border:1px solid #b5552b;border-radius:6.1% / 10%;
   box-shadow:inset 0 2px 3px #ffd0a1,inset 0 -3px 4px #b54d22aa,0 6px #9f4121,0 9px 5px #4c24154a,0 19px 24px -8px #5025104d;
   padding:4% 3.65% 3.9%
+}
+.device.graphite{
+  --rubber:#686568;--edge:#484649;--well:#3d3b3e;--lip:#19181a;--print:#fff9eb;
+  --rim:#ffffff40;--glint:#969292;--slot:#28272a;--label:#fff8e6;--depth:#191719;
+  background:linear-gradient(122deg,#585657,#434144 47%,#333235);
+  border-color:#201e1f;box-shadow:inset 0 2px 3px #aaa7a4,inset 0 -3px 4px #171517,0 6px #191719,0 9px 5px #221f224a,0 19px 24px -8px #221f2266
 }
 .device[aria-busy=true]{pointer-events:none}
 .panel{display:grid;grid-template-columns:20% 26.4% 43.2%;gap:5.2%;align-items:start}
 .side{display:flex;flex-direction:column;justify-content:space-between;height:28.1cqw}
 .left{padding-left:1.9cqw}
-.bezel{background:linear-gradient(145deg,#241f20,#0d0b0c 55%);padding:5.6%;border-radius:14%;box-shadow:0 1px 1px #ffb389,inset 0 2px 3px #070608}
-canvas{display:block;width:100%;aspect-ratio:1;border-radius:7%;background:#000}
+.bezel{background:linear-gradient(145deg,#241f20,#0d0b0c 55%);padding:5.6%;border-radius:14%;box-shadow:0 1px 1px var(--glint),inset 0 2px 3px #070608}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:3%;background:#000}
 canvas.editable{cursor:pointer;touch-action:manipulation}
 .knobs,.buttons,.keyboard{display:grid}
 .knobs{grid-template-columns:repeat(4,1fr);margin:0 -2.6cqw}
 #primary{grid-template-columns:repeat(2,1fr);row-gap:2.1cqw;margin:0 -3cqw}
-.knobs label{display:grid;gap:1.2cqw;justify-items:center;color:#3a1a0d;text-shadow:0 1px #ffb47966;font:700 1.46cqw var(--mono);letter-spacing:.025em}
+.knobs label{display:grid;gap:1.2cqw;justify-items:center;color:var(--label);font:700 1.46cqw var(--mono);letter-spacing:.025em}
 .dial{
   width:5.15cqw;aspect-ratio:1;position:relative;cursor:ns-resize;border-radius:50%;touch-action:none;
   background:radial-gradient(circle,#262122 56%,transparent 58%),repeating-conic-gradient(#191518 0deg 7deg,#494146 7deg 12deg);
-  box-shadow:0 .32cqw #140f10,0 .5cqw 0 .22cqw #542719,.4cqw 1cqw 1cqw #66240bb0,inset 0 .12cqw .15cqw #aea2a15c
+  box-shadow:0 .32cqw #140f10,0 .5cqw 0 .22cqw var(--depth),.65cqw 1.2cqw 1.15cqw #190a046e,inset 0 .12cqw .15cqw #aea2a15c
 }
 .dial:before{content:'';position:absolute;inset:-12%;border-radius:50%}
 .dial b{position:absolute;inset:9%;border-radius:50%;background:linear-gradient(145deg,#453e3b,#221e1e 76%);transform:rotate(var(--turn,0deg));box-shadow:inset 0 1px 1px #ffffff38}
 .dial b:before{content:'';position:absolute;top:3%;left:46%;height:28%;width:8%;background:#fff5da;border-radius:5px}
 .dial:hover,.dial:focus-visible{outline:2px solid #ffebc5;outline-offset:3px}
 .buttons,.keyboard{
-  background:linear-gradient(145deg,#b14c2b,#a44228 72%,#ae492c);border:1px solid #72341f;
-  box-shadow:inset 0 .25cqw .55cqw #61231480,0 1px 1px #ffb682
+  background:var(--well);border:1px solid var(--lip);
+  box-shadow:inset 0 .25cqw .55cqw #14090466,0 1px 1px var(--glint)
 }
+#modes{position:relative}
+#modes:after,.keyboard:before{
+  content:'';position:absolute;top:49%;left:50%;width:.72cqw;aspect-ratio:1;transform:translate(-50%,-50%);
+  background:#251915;border-radius:50%;pointer-events:none
+}
+.keyboard:before{left:25.55%;top:47%;box-shadow:18.3cqw 0 #251915,42.75cqw 0 #251915,61.05cqw 0 #251915}
 .buttons{padding:1.15cqw 1.15cqw 1.5cqw;gap:1.02cqw .85cqw;border-radius:1.9cqw;grid-template-columns:repeat(6,1fr)}
 #octaves{grid-template-columns:repeat(2,1fr);padding:.65cqw .8cqw 1cqw;border-radius:1.15cqw;width:94%;margin:auto auto 0}
 .pad,.key{
   position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;
-  border-radius:1cqw;background:linear-gradient(145deg,#da7550,#c45b39 89%);color:#2e0d06;
-  box-shadow:inset 0 .12cqw .22cqw #ffb39180,inset 0 -.16cqw .28cqw #8b3c23aa,0 .36cqw .05cqw #762914,.08cqw .58cqw .4cqw #48190bb0;
+  border-radius:1cqw;background:linear-gradient(145deg,var(--rubber),var(--edge) 94%);color:var(--print);
+  box-shadow:inset 0 .12cqw .22cqw var(--rim),inset 0 -.16cqw .28cqw #210c0433,0 .36cqw .05cqw var(--lip),.08cqw .58cqw .4cqw #15080591;
   font:800 1.35cqw/1 Arial,sans-serif;touch-action:none
 }
 .pad{height:5.48cqw}
@@ -67,7 +87,8 @@ canvas.editable{cursor:pointer;touch-action:manipulation}
 .pad[data-id="10"]{font-size:1.12cqw}
 .pad span{border-top:1px solid;margin-top:.18cqw;padding-top:.12cqw}
 .pad:hover,.key:hover{filter:brightness(1.09)}
-.pad.down,.key.down,.pad:active,.key:active{transform:translateY(.28cqw);box-shadow:inset 0 .18cqw .4cqw #64201288,0 .18cqw .15cqw #682811}
+.pad.down,.key.down,.pad:active,.key:active{transform:translateY(.28cqw);box-shadow:inset 0 .18cqw .4cqw #180b0588,0 .18cqw .15cqw var(--lip)}
+.graphite .pad.lit,.graphite .pad.selected{background:#252528}
 .pad.lit,.pad.down,.pad.selected{color:#fff6de;text-shadow:0 0 .6cqw #fff0bc}
 .pad.dim{color:#ffd4b1}
 .pad[data-id="10"].lit{color:#b4ffba;text-shadow:0 0 .65cqw #9effb6}
@@ -75,14 +96,14 @@ canvas.editable{cursor:pointer;touch-action:manipulation}
 .keyboard{
   position:relative;margin-top:3.75%;grid-template-columns:repeat(32,1fr);grid-template-rows:44% 48%;
   align-content:space-between;justify-items:center;height:23.8cqw;padding:1.35cqw 1.1cqw 1.9cqw;border-radius:3.8cqw;
-  background:linear-gradient(165deg,#b85231,#9a4028);touch-action:none
+  touch-action:none
 }
 .key{
   grid-row:2;width:86%;height:100%;border-radius:3cqw;font:700 1.18cqw var(--mono);
-  background:linear-gradient(155deg,#d86d4a,#c05a39 87%);justify-content:flex-end;padding-bottom:1.25cqw
+  justify-content:flex-end;padding-bottom:1.25cqw
 }
 .key.sharp{grid-row:1;font-size:1.17cqw;padding-bottom:1.75cqw;letter-spacing:-.03em}
-.key:before{content:'';position:absolute;top:20%;width:13%;height:60%;border-radius:1cqw;background:#5d261a;box-shadow:inset 0 .14cqw .16cqw #31130eaa,0 1px #e68358}
+.key:before{content:'';position:absolute;top:20%;width:13%;height:60%;border-radius:1cqw;background:var(--slot);box-shadow:inset 0 .14cqw .16cqw #130904aa,0 1px var(--rim)}
 .key.sharp:before,.sequencing .key:before{height:36%;top:19%}
 .key.sharp:empty:before{height:60%}
 .key.dim:before{background:#ef9c7a}
@@ -90,7 +111,8 @@ canvas.editable{cursor:pointer;touch-action:manipulation}
   background:#fff6db;box-shadow:0 0 .45cqw #fff6d5,0 0 1cqw #ffe5b6,0 0 1.8cqw #ffbfa2
 }
 .key[aria-pressed]{font-size:1.8cqw}
-.key[aria-pressed=true]{color:white;background:linear-gradient(165deg,#f0965e,#cc5836)}
+.key[aria-pressed=true]{color:#24140b;background:linear-gradient(165deg,#ffc88f,#ff9353)}
+.key[aria-pressed=true]:before{background:#fff;box-shadow:0 0 .55cqw #fff6d5,0 0 1.1cqw #ffdc96}
 .key.current{outline:.29cqw solid #fff4d8;outline-offset:.08cqw}
 .key:disabled{opacity:.42;cursor:default}
 #steps{margin:24px 0 0}
@@ -110,8 +132,11 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
 @media(min-width:761px){
   header{height:clamp(54px,8vh,78px)}
   main{width:min(100%,1080px,calc((100vh - 208px) * 1.63));min-width:min(100%,690px)}
+  .toolbar button,.toolbar select{padding:0 8px}
+  .toolbar label{display:none}
   .statusline{margin:23px 4px 16px}
 }
+@media(min-width:930px) and (min-height:730px){.toolbar label{display:block}}
 @media(max-width:760px){
   body{padding:0 3vw}
   header{height:58px}h1{font-size:27px}h1 svg{width:38px}nav{gap:15px;font-size:13px}
@@ -119,7 +144,10 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
   .toolbar{margin:0 0 15px;gap:6px;display:grid;grid-template-columns:1fr 38px 1fr 1fr}
   .toolbar button,.toolbar select,.toolbar #sound,.toolbar #listen{padding:0 4px;height:36px;font-size:12px;min-width:0;width:100%}
   .toolbar #restart{width:38px}
-  #stepMode{grid-column:1/-1;grid-row:2}
+  .finishes{grid-column:1;grid-row:2}
+  #zoom{grid-column:2/4;grid-row:2}
+  #stepMode{grid-column:4;grid-row:2;line-height:1.05}
+  .toolbar:has(#stepMode[hidden]) #zoom{grid-column:2/-1}
   .statusline{margin:20px 0;font-size:11px}
   footer{font-size:11px}footer>a{white-space:nowrap}
   #steps{margin-top:19px}
@@ -160,6 +188,8 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
   .toolbar{display:flex;justify-content:space-between;margin-bottom:8px;gap:3px;flex-wrap:nowrap}
   .toolbar label{display:none}
   .toolbar button,.toolbar select,.toolbar #listen,.toolbar #sound{width:auto;min-width:0;height:32px;padding:0 8px;font-size:11px}
+  .toolbar .finishes button{width:28px;height:32px}
+  .finishes button:before{width:16px;height:16px}
   .stepTools span{display:none}
 }
 
@@ -173,4 +203,41 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
   .stepTools div{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:5px}
   .stepTools b{grid-area:1/1/2/3}
   .stepTools #undoStep{width:82px}
+}
+
+/* Enlarge the live LCD and keep the encoders and mode buttons beside it. */
+.zoomed .panel{grid-template-columns:48% 48%;gap:3cqw 4%;align-items:center}
+.zoomed .bezel{grid-area:1/1/3/2;padding:4%;border-radius:8%}
+.zoomed .side{grid-column:2;height:auto;padding:0;gap:3cqw}
+.zoomed #primary,.zoomed #params{grid-template-columns:repeat(4,1fr);margin:0}
+.zoomed #octaves{width:50%;margin:0 auto}
+.zoomed canvas{image-rendering:pixelated}
+@media(min-width:761px) and (min-height:541px){
+  main:has(.zoomed){margin-top:10px}
+  main:has(.zoomed) .toolbar{margin-bottom:12px}
+  .zoomed{
+    --panel-width:clamp(550px,calc((100vh - 194px) * 1.28),100%);
+    width:var(--panel-width);margin-inline:auto;padding:calc(var(--panel-width) * .0365)
+  }
+  .zoomed + #steps{margin-top:18px}
+}
+@media(max-width:650px) and (orientation:portrait){
+  .zoomed{display:flex;flex-direction:column;gap:4vw}
+  .zoomed .panel{display:contents}
+  .zoomed .bezel{order:-2}
+  .zoomed .keyboard{order:-1;margin:0}
+  .zoomed .side{gap:4cqw}
+  .zoomed #octaves{width:48%}
+  main:has(.zoomed){display:flex;flex-direction:column}
+  main:has(.zoomed) .toolbar{order:-2;margin-bottom:8px}
+  main:has(.zoomed) #steps{order:-1;margin:0 0 10px}
+}
+@media(max-height:540px) and (orientation:landscape) and (max-width:760px){
+  .toolbar{flex-wrap:wrap}
+  .toolbar #restart{width:30px}
+  .toolbar button,.toolbar select,.toolbar #listen,.toolbar #sound{padding:0 5px}
+}
+@media(max-height:540px) and (min-aspect-ratio:19/10){
+  main:has(.zoomed){align-items:start}
+  main:has(.zoomed) #steps{margin-top:12px}
 }

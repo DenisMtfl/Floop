@@ -46,6 +46,22 @@ $('listen').onclick=togglePlay;
 $('guide').onclick=()=>$('help').showModal();
 $('close').onclick=()=>$('help').close();
 
+// Keep the original canvas and all held controls mounted during layout changes.
+function zoomLCD(on){
+  device.classList.toggle('zoomed',on);
+  $('zoom').setAttribute('aria-pressed',String(on));
+}
+$('zoom').onclick=()=>zoomLCD(!device.classList.contains('zoomed'));
+function finish(color){
+  device.classList.toggle('graphite',color==='graphite');
+  for(const name of ['orange','graphite'])$(name).setAttribute('aria-pressed',String(name===color));
+}
+for(const name of ['orange','graphite'])$(name).onclick=()=>{
+  finish(name);
+  try{localStorage.setItem('floop.finish',name);}catch{/* Storage is optional. */}
+};
+try{if(localStorage.getItem('floop.finish')==='graphite')finish('graphite');}catch{}
+
 // Schedule short buffers at the native 44.1 kHz rate. The audio context
 // resamples to the output device. Avoid queuing seconds of stale input.
 let silentAt=0;
@@ -312,6 +328,7 @@ display.canvas.onclick=e=>{
   if(y>=0&&y<144&&x>=0&&x<240)tapStep(Math.floor(y/36)*4+Math.floor(x/60));
 };
 document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('help').open)zoomLCD(false);
   if(e.ctrlKey||e.altKey||e.metaKey||$('help').open||e.target===select)return;
   // Space always controls transport. Enter activates a focused step.
   const key=shortcuts.get(e.key.toUpperCase());

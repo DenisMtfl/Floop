@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eeeae1">
 <title>Floop · Play in your browser</title>
-<link rel="stylesheet" href="./style.css?v=371">
-<script src="./player.js?v=371" defer></script>
+<link rel="stylesheet" href="./style.css?v=372">
+<script src="./player.js?v=372" defer></script>
 </head>
 <body>
 <header>
@@ -20,6 +20,11 @@
     <select id="version" disabled aria-label="Firmware release"><option>Loading…</option></select>
     <button id="restart" title="Restart this release" aria-label="Restart this release" disabled>↻</button>
     <div class="space"></div>
+    <div class="finishes" role="group" aria-label="FM-1 finish">
+      <button id="orange" aria-label="Orange" title="Orange" aria-pressed="true"></button>
+      <button id="graphite" aria-label="Graphite" title="Graphite" aria-pressed="false"></button>
+    </div>
+    <button id="zoom" aria-pressed="false" aria-controls="lcd">Zoom LCD</button>
     <button type="button" id="stepMode" hidden>Step sequencer</button>
     <button id="listen" disabled>▶ &nbsp; Play demo</button>
     <button id="sound" disabled>Enable audio</button>
@@ -30,7 +35,7 @@
         <div class="knobs" id="primary"></div>
         <div class="buttons" id="octaves"></div>
       </div>
-      <div class="bezel"><canvas width="240" height="240" aria-label="Live firmware display"></canvas></div>
+      <div class="bezel"><canvas id="lcd" width="240" height="240" aria-label="Live firmware display"></canvas></div>
       <div class="side right">
         <div class="knobs" id="params"></div>
         <div class="buttons" id="modes"></div>
@@ -53,6 +58,7 @@
 <dialog id="help">
   <button id="close" aria-label="Close instructions">×</button>
   <h2>Play Floop</h2>
+  <p>Use <b>Zoom LCD</b> to enlarge the live screen. Press it again or use Escape to return. The two color swatches change the panel finish without restarting.</p>
   <p>Pick a release, then press <b>Play demo</b> or touch a piano key. Start at low volume. Press <b>Space</b> to toggle playback.</p>
   <p>Use A S D F G H J K L ; for the lower row and W E R T Y I O for the upper row. Hover over a key for its shortcut. Drag a knob up or down, scroll over it, or focus it and use the arrow keys.</p>
   <p><b>Algorithm</b> selects a track. <b>Presets</b> changes the sound. Hold <b>Home</b> to see shortcuts. K1–K4 follow the display.</p>
