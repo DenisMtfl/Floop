@@ -12,7 +12,28 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.9 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.10 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+
+### [Play PRISM in 3.10.0](https://denismtfl.github.io/Floop/#v3.10.0-BT-USB-R4.1-exp)
+
+Press **Play demo** to hear **INK BASS** and **HALO EP** in the starter loop. Existing projects keep their preset IDs. On a synth track, turn **PRESETS** to browse the new sounds by category.
+
+| Category | PRISM presets |
+| --- | --- |
+| Bass | INK BASS, DEEP SUB |
+| Keys | HALO EP |
+| Pad | VELVET, DUSK PAD |
+| Lead | REED LEAD |
+| Pluck | SUN GLASS, ICE PLUCK |
+
+PRISM generates seven sine partials per voice. Turn **GLASS** down for harmonic overtones or up for metallic bell tones. Try a high **HIT** with a short **FADE** for a bright attack that settles into a mellow sustain.
+
+| EDIT page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| TONE | AIR brightness | ODD harmonic balance | GLASS partial stretch | SUB octave below |
+| BLOOM | TWIN second oscillator | DET detuning | HIT attack brightness | FADE brightness decay |
+
+The [3.10.0 build](https://github.com/DenisMtfl/Floop/actions/runs/50305085210) leaves 13,568 bytes before the factory sample bank. The host checks measured 164 synth sounds within ±1.3 dB of median loudness and found no text overflow across 1,041 simulated views. Hardware performance is still unverified.
 
 **[Play 3.9.0](https://denismtfl.github.io/Floop/#v3.9.0-BT-USB-R4.1-exp)** · [Build and tests](https://github.com/DenisMtfl/Floop/actions/runs/50300626225)
 
