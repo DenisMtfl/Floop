@@ -480,13 +480,39 @@ for(const [id,title] of [[7,'MASTER'],[0,'SELECT'],[2,'PRESETS'],[1,'ALGORITHM']
   };
   el.onclick=e=>{if(!moved||e.detail===0)turn(e.shiftKey?-1:1);};
 }
-fetch('./releases.json',{cache:'no-cache'}).then(r=>r.json()).then(items=>{
-  if(!items.length)throw Error('No releases');
-  releases=items;
-  select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-BT-USB-.*/,''),x.tag)));
-  select.disabled=false;
-  select.onchange=()=>{select.blur();loadRelease();};
-  const requested=location.hash.slice(1);
-  if(items.some(x=>x.tag===requested))select.value=requested;
-  loadRelease();
-}).catch(()=>status('Cannot load releases. Reload the page or open Release files.','error'));
+// Refresh the menu without replacing the running synth or its unsaved pattern.
+let catalogBusy=false;
+async function refreshCatalog(){
+  if(catalogBusy || document.hidden)return;
+  catalogBusy=true;
+  try {
+    const response=await fetch('./releases.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error('Release catalog unavailable');
+    const items=await response.json();
+    if(!Array.isArray(items)||!items.length||items.some(x=>!x||typeof x.tag!=='string'||
+      typeof x.file!=='string'||!x.file.endsWith('.rfm1')||!/^[a-f0-9]{64}$/.test(x.sha256)))
+      throw Error('Invalid release catalog');
+    const initial=!releases.length;
+    const requested=initial?location.hash.slice(1):select.value;
+    // Keep an active version available even if it just left the public catalog.
+    if(!initial && !items.some(x=>x.tag===requested)){
+      const current=releases.find(x=>x.tag===requested);
+      if(current)items.push(current);
+    }
+    if(items.length===releases.length && items.every((x,i)=>x.tag===releases[i].tag &&
+      x.sha256===releases[i].sha256 && x.file===releases[i].file))return;
+    select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-BT-USB-.*/,''),x.tag)));
+    releases=items;
+    if(items.some(x=>x.tag===requested))select.value=requested;
+    if(initial){
+      select.disabled=false;
+      select.onchange=()=>{select.blur();loadRelease();};
+      loadRelease();
+    }
+  } catch {
+    if(!releases.length)status('Cannot load releases. Reload the page or open Release files.','error');
+  } finally { catalogBusy=false; }
+}
+document.addEventListener('visibilitychange',refreshCatalog);
+window.setInterval(refreshCatalog,120000);
+refreshCatalog();
