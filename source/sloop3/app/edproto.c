@@ -16,7 +16,7 @@ int ed_parse(const uint8_t *sx, uint32_t n, uint8_t *out, uint32_t cap, uint32_t
 }
 uint32_t ed_frame(int cmd, const uint8_t *raw, uint32_t n, uint8_t *out, uint32_t cap)
 {
-    uint32_t need = 6 + (n * 8 + 6) / 7, o = 0, acc = 0, bits = 0;
+    uint32_t need = ED_FRAME_BYTES(n), o = 0, acc = 0, bits = 0;
     if (need > cap) return 0;
     out[o++] = 0xF0; out[o++] = ED_H0; out[o++] = ED_H1; out[o++] = ED_H2; out[o++] = (uint8_t)(cmd & 0x7F);
     for (uint32_t i = 0; i < n; i++) {

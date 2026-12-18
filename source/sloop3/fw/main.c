@@ -2628,7 +2628,7 @@ static midi_parser mp_usb, mp_trs;
 /* ---------------------------------------------------------------- the web editor (app/edproto.h) */
 static uint8_t ed_rx[600];                                  /* a SysEx from USB, whole */
 static uint8_t ed_raw[620];                                 /* a request unpacked, then its answer's bytes */
-static uint8_t ed_tx[1400]; static uint32_t ed_tx_n, ed_tx_at;   /* the answers going out (a frame at a time) */
+static uint8_t ed_tx[ED_FRAME_BYTES(sizeof ed_raw)]; static uint32_t ed_tx_n, ed_tx_at;   /* the answers going out (a frame at a time) */
 static struct { uint8_t on, kind, slot, fill; uint32_t total, got, st_n[2]; } ed_wr;   /* a file coming in (into sbuf; 3.3.5: a project
                                                                                           * through sbuf's two halves, to the flash as it comes) */
 static struct { uint8_t ok, kind, slot; uint32_t len, crc, lo, wn, at; } ed_rd;   /* the file being read (sbuf holds its bytes [lo, lo + wn);

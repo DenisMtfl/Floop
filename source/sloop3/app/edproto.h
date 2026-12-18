@@ -36,6 +36,8 @@ enum { ED_NONE, ED_INFO, ED_SOUND, ED_SET, ED_DESC, ED_READ, ED_WBEGIN, ED_WDATA
        ED_LIVE, ED_NOTES2, ED_LOCKS, ED_SONG, ED_HOME, ED_NAMES, ED_COMPANION };   /* (protocol 2, 3.1.5: the editor's LIVE, SEQUENCER, SONG, SETTINGS, LIBRARY) */
 enum { ED_ERR_BAD = 1, ED_ERR_BUSY, ED_ERR_NONE, ED_ERR_CRC, ED_ERR_FILE, ED_ERR_FLASH };
 #define ED_PROTO 2
+/* Five SysEx header bytes, 7-bit payload packing, one terminator. */
+#define ED_FRAME_BYTES(n) (6u + ((n) * 8u + 6u) / 7u)
 /* a received SysEx (F0 .. F7, n bytes): its command and its bytes unpacked into out (cap); -1 not ours */
 int ed_parse(const uint8_t *sx, uint32_t n, uint8_t *out, uint32_t cap, uint32_t *len);
 /* a frame of cmd and its bytes, into out (cap): its length, 0 if it does not fit */

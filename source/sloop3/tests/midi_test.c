@@ -118,6 +118,16 @@ int main(void)
         CHECK(sum > (uint64_t)(24 * 4 - 3) << 16, "wrapped: followed (%.1f)", (double)sum / 65536.0);
     }
     (void)bpm_of;
+    {
+        uint8_t raw[620], frame[ED_FRAME_BYTES(sizeof raw)], back[620];
+        uint32_t len = 0;
+        memset(raw, 0xff, sizeof raw);
+        CHECK(sizeof frame == 715, "maximum editor response");
+        CHECK(!ed_frame(ED_READ, raw, sizeof raw, frame, sizeof frame - 1), "short output refused");
+        CHECK(ed_frame(ED_READ, raw, sizeof raw, frame, sizeof frame) == sizeof frame, "exact output fits");
+        CHECK(ed_parse(frame, sizeof frame, back, sizeof back, &len) == ED_READ &&
+              len == sizeof raw && !memcmp(back, raw, len), "largest response round trip");
+    }
     {   /* the editor's frames: packed, sent as USB packets, read back by the parser into its buffer, unpacked */
         uint8_t raw[300], fr[400], back[300], sx[400]; uint32_t n = 0;
         for (int i = 0; i < 300; i++) raw[i] = (uint8_t)(i * 37 + 5);
