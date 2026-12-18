@@ -1,0 +1,35 @@
+name: Test Floop FWSC candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fwsc.yml'
+      - 'scripts/fwsc/**'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned PI32V2 compiler
+        run: |
+          curl -fsSL --retry 3 --max-time 240 https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.5-2/pi32v2-llvm-23.1.5-2-linux-x64.tar.xz -o tc.tar.xz
+          echo "cb896562418a2be93edb9bac26af4bc81a106a32974002a78e6b9fc203c93990  tc.tar.xz" | sha256sum -c -
+          mkdir tc
+          tar -xJf tc.tar.xz -C tc --strip-components=1
+      - name: Rebuild Floop and simulate its regular installer
+        working-directory: source/sloop3
+        run: FM1_BASE=../fm1-base EDITOR_E2E=0 INSTALLER_E2E=0 sh fw/build.sh "$GITHUB_WORKSPACE/tc/bin"
+      - name: Compile RAM loader, pack and simulate update
+        run: python3 scripts/fwsc/package.py tc/bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Floop-FWSC-lab-only
+          path: fwsc-test/output/
+          if-no-files-found: error
+          retention-days: 14
