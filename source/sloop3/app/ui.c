@@ -1049,7 +1049,13 @@ static void page_notes3(const ui_view *v)
         if ((n->flags & NR_SLIDE) && x + nw + 8 <= x0 + w) gfx_fill(x + nw, by + bh / 2, 8, 2, TXT);
         if (n->flags & NR_SEL) gfx_rframe(x - 2, by - 2, nw + 4, bh + 4, 3, 2, TXT);
     }
-    if (v->nr_play < units) gfx_fill(x0 + v->nr_play * w / units, top, 2, rh * rows, GREEN);
+    if (v->nr_play != 255) {
+        /* Dark edges keep the white playhead visible over every track colour. */
+        int x = x0 + v->nr_play * (w - 2) / 254;
+        gfx_fill(x - 1, top, 4, rh * rows, BG);
+        gfx_fill(x, top, 2, rh * rows, WHITE);
+        for (int i = 0; i < 4; i++) gfx_fill(x - 3 + i, y0 - 4 + i, 8 - 2 * i, 1, WHITE);
+    }
 }
 
 /* ---------------------------------------------------------------- the big SAVED (3.3.8, Sam: a save you can see) */

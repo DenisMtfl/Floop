@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.8.2-BT-USB-R4.1-exp"
+#define VERSION "3.8.3-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -1710,10 +1710,18 @@ COLD static void fill_view(ui_view *v)
             const seq_pat *pp = &k->pat[k->cur];
             if (ne_step >= pp->steps) { ne_step = 0; ne_sub = 0; }
             int nv = clampi(1 << ne_zoom, 1, pp->steps);
-            int first = ne_step / nv * nv, last = first + nv < pp->steps ? first + nv : pp->steps, sel = ne_sel();
+            /* Follow the local track clock without moving the editor. */
+            int follow = v->playing && !ne_sheet;
+            int tick = follow ? (int)((seq_local(&Q, trk, Q.tick) - k->origin) % (pp->steps * SEQ_TPS)) : 0;
+            int focus = follow ? tick / SEQ_TPS : ne_step;
+            int first = focus / nv * nv, last = first + nv < pp->steps ? first + nv : pp->steps, sel = ne_sel();
+            int edit_visible = ne_step >= first && ne_step < last;
             int units = ui_roll_units(nv), start = first * SEQ_TPS, width = nv * SEQ_TPS;
-            p = put_s(v->page_name, "NOTES "); p = put_u(p, (uint32_t)first + 1u);
-            *p++ = nv == 1 ? '/' : '-'; p = put_u(p, nv == 1 ? pp->steps : (uint32_t)last); *p = 0;
+            v->nr_now = (uint8_t)(follow ? focus + 1 : 0);
+            v->nr_play = (uint8_t)(follow ? (tick - start) * 255 / width : 255);
+            p = put_s(v->page_name, follow ? "PLAY " : "NOTES ");
+            p = put_u(p, (uint32_t)(follow ? focus : first) + 1u);
+            *p++ = follow || nv == 1 ? '/' : '-'; p = put_u(p, follow || nv == 1 ? pp->steps : (uint32_t)last); *p = 0;
             int lo = 127, hi = 0, n = 0, sp = sel >= 0 ? pp->ev[sel].note : last_note;
             for (int i = 0; i < pp->n && n < UI_NOTES_MAX; i++) {
                 const seq_ev *e = &pp->ev[i]; int es = ev_step(pp, e->tick);
@@ -1724,7 +1732,7 @@ COLD static void fill_view(ui_view *v)
                  * sounding intervals, including notes held across a window. */
                 if (g == pp->steps * SEQ_TPS && first == 0) et -= pp->steps * SEQ_TPS;
                 int end = et + e->len;
-                if (et >= last * SEQ_TPS || (end <= start && i != sel)) continue;
+                if (et >= last * SEQ_TPS || (end <= start && !(edit_visible && i == sel))) continue;
                 int x = et <= start ? 0 : (et - start) * units / width;
                 int right = (end - start) * units / width;
                 ui_note *u = &v->nr[n++];
@@ -1740,9 +1748,8 @@ COLD static void fill_view(ui_view *v)
             if (hi - lo > 17) { lo = sp - 9 < 0 ? 0 : sp - 9; hi = lo + 17; if (hi > 127) { hi = 127; lo = 110; } }   /* (too wide: 18 rows around the note edited) */
             int min_rows = nv <= 4 ? 5 : nv <= 8 ? 8 : 12;
             while (hi - lo + 1 < min_rows) { if (lo > 0) lo--; if (hi - lo + 1 < min_rows && hi < 127) hi++; }
-            v->nr_lo = (uint8_t)lo; v->nr_hi = (uint8_t)hi; v->nr_cur = (uint8_t)(ne_step - first); v->nr_cols = (uint8_t)nv; v->nr_bar = (uint8_t)seq_steps_per_bar(&Q, trk);
-            int at = Q.playing ? (int)seq_step_of(&Q, trk) : -1;
-            v->nr_play = (uint8_t)(at >= first && at < last ? (at - first) * units / nv : 255);
+            v->nr_lo = (uint8_t)lo; v->nr_hi = (uint8_t)hi; v->nr_cur = (uint8_t)(edit_visible ? ne_step - first : 255);
+            v->nr_cols = (uint8_t)nv; v->nr_bar = (uint8_t)seq_steps_per_bar(&Q, trk);
             if (ne_sheet) {                                  /* the note's sheet: KNOB 1 the row, KNOB 2 its value */
                 p = put_s(v->page_name, "SHEET "); p = put_u(p, (uint32_t)ne_step + 1u); *p = 0;
                 knob(v, 0, "LINE", NE_ROW[ne_row], ne_row * 20, 0);
@@ -1758,7 +1765,7 @@ COLD static void fill_view(ui_view *v)
             } else {
             int cnt = ne_count(ne_step);
             p = put_u(b, (uint32_t)ne_step + 1u); if (cnt > 1) { *p++ = ' '; p = put_u(p, (uint32_t)ne_sub + 1u); *p++ = '/'; p = put_u(p, (uint32_t)cnt); } *p = 0;
-            knob(v, 0, "STEP", b, ne_step * 100 / (pp->steps > 1 ? pp->steps - 1 : 1), 0);
+            knob(v, 0, follow ? "EDIT" : "STEP", b, ne_step * 100 / (pp->steps > 1 ? pp->steps - 1 : 1), 0);
             if (sel >= 0) {
                 const seq_ev *e = &pp->ev[sel];
                 note_name(b, trk, e->note); knob(v, 1, "NOTE", b, e->note * 100 / 127, 0);
@@ -2067,7 +2074,7 @@ __attribute__((export_name("floop_notes")))
 uint32_t floop_notes(void)
 {
     if (!notes_on() || lay() || ne_sheet || V.page != UI_NOTES || V.trk != POS[trk]) return 0;
-    return V.nr_cols | ((uint32_t)dg_steps() << 8) | ((uint32_t)ne_step << 16);
+    return V.nr_cols | ((uint32_t)dg_steps() << 8) | ((uint32_t)ne_step << 16) | ((uint32_t)V.nr_now << 24);
 }
 #endif
 COLD static int vis_busy(void);

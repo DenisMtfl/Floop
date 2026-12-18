@@ -2941,6 +2941,15 @@ static void sc_easy_steps(void)
     EXPECT(V.nr_cols == 128 && V.nr_n == 128 && V.nr[127].x == 127 && (V.nr[127].flags & NR_SEL), "entire 128-step roll");
     turn(ENC_SELECT, 7); wait_ms(150);
     EXPECT(V.nr_cols == 1 && V.nr_n == 1 && V.nr_cur == 0 && (V.nr[0].flags & NR_SEL), "focus step 128");
+    tap(B_PLAY); wait_ms(480);
+    EXPECT(V.nr_now > 1 && V.nr_now < 128 && V.nr_play < 255 && V.nr_cur == 255, "follow playback across single-step windows");
+    EXPECT(V.nr_n == 1 && !(V.nr[0].flags & NR_SEL) && ne_step == 127, "playback must not move edit selection");
+    int playing_step = V.nr_now;
+    turn(ENC_SELECT, -3); wait_ms(400);
+    EXPECT(V.nr_now > playing_step && V.nr_cols == 8 && V.nr_play < 255, "live zoom follows playback");
+    tap(B_PLAY); wait_ms(180);
+    EXPECT(!V.nr_now && V.nr_play == 255 && V.nr_cur == 7 && ne_step == 127, "stop restores edit window");
+    turn(ENC_SELECT, 3);
     seq_clear(&Q, trk); seq_set_len(&Q, trk, 16);
     ne_step = 0; turn(ENC_SELECT, -4); wait_ms(150);
     tap(B_HOME); tap(B_SEQ);

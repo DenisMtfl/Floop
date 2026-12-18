@@ -95,7 +95,7 @@ typedef struct {
                                                    the sheet open (page_name its title) */
     const char *const *pad_names;
     uint16_t pad_mute;                             /* the drum sounds muted (bit = pad) */
-    uint8_t nr_n, nr_lo, nr_hi, nr_cur, nr_play, nr_cols, nr_bar; /* playhead in roll units, 255 when offscreen */
+    uint8_t nr_n, nr_lo, nr_hi, nr_cur, nr_play, nr_cols, nr_bar, nr_now; /* nr_play: 0..254 across view, 255 hidden. nr_now: 1-based playing step, 0 stopped */
     ui_songrow sg[5]; uint8_t sg_n;                /* UI_SONG: the rows shown */
     /* the dials */
     ui_knob knob[4];
