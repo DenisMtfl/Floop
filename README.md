@@ -12,9 +12,15 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.10 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.11 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
-### [Play PRISM in 3.10.1](https://denismtfl.github.io/Floop/#v3.10.1-BT-USB-R4.1-exp)
+### [Play PRISM in 3.11.0](https://denismtfl.github.io/Floop/#v3.11.0-BT-USB-R4.1-exp)
+
+On a PRISM patch, play the same note with two different MIDI velocities. Softer notes have fewer bright overtones. Hold a chord and turn **GLASS** or **DET** to hear the tuning ease into place. **FADE** still responds while notes are held.
+
+The [3.11.0 build](https://github.com/DenisMtfl/Floop/actions/runs/50369459380) sizes the USB MIDI editor response buffer from its maximum 620-byte payload. The packed frame takes 715 bytes, freeing 685 bytes of buffer space. The program leaves 13,324 bytes of flash before the sample bank.
+
+The browser checks for new releases when you return to its tab and every two minutes while visible. Your current session continues until you choose another release or restart.
 
 Press **Play demo** to hear **INK BASS** and **HALO EP** in the starter loop. In 3.10.1 the bass follows Am, F, C and G across four bars. The keys hold a suspended fourth over G and resolve to B before the loop repeats. Existing projects keep their preset IDs. On a synth track, turn **PRESETS** to browse the new sounds by category.
 
