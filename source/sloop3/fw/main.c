@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.8.1-BT-USB-R4.1-exp"
+#define VERSION "3.8.2-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -1070,12 +1070,12 @@ COLD static void step_tiles(ui_view *v)                  /* the 16 steps of the 
  * the pattern as a piano roll and one step edited. The keys write the step edited (the keys held together: a chord,
  * POLY; one note otherwise), and when they are all let go it moves on to the next step. KNOB 1 goes note by note (a
  * chord's notes, then the next step, the empty ones too), 2 its pitch, 3 its length in steps, 4 its force (GHOST,
- * SOFT, NORM, HARD, ACC); PRESETS the step's SLIDE; EDIT tapped deletes the note */
+ * SOFT, NORM, HARD, ACC); EDIT tapped deletes the note */
 static int ne_step, ne_sub, ne_n, ne_wrote;
-/* NOTES as SLOOP 2.8's: PRESETS the zoom (8 16 32 64 steps shown); OCT+ held the note's sheet (SLIDE NUDGE FILL MOVE
+/* SELECT zooms in clockwise, PRESETS retains its original direction. OCT+ held opens the sheet (SLIDE NUDGE FILL MOVE
  * COPY DELETE: KNOB 1 the row, KNOB 2 its value, OCT+ tapped does it, OCT- closes); OCT+ tapped as before */
-static const uint8_t NE_ZOOM[4] = { 8, 16, 32, 64 };
-static int ne_zoom = 1, ne_sheet, ne_row = 3;
+static int ne_zoom = 4, ne_sheet, ne_row = 3; /* log2 of the window in steps */
+_Static_assert(UI_NOTES_MAX >= SEQ_PATEV, "the entire pattern must fit on the roll");
 static uint32_t t_octup;
 static const char *const NE_ROW[6] = { "SLIDE", "NUDGE", "FILL", "MOVE", "COPY", "DELETE" };
 static uint8_t ne_buf[4];
@@ -1709,20 +1709,28 @@ COLD static void fill_view(ui_view *v)
             v->page = UI_NOTES;
             const seq_pat *pp = &k->pat[k->cur];
             if (ne_step >= pp->steps) { ne_step = 0; ne_sub = 0; }
-            int nv = NE_ZOOM[ne_zoom], first = ne_step / nv * nv, last = first + nv < pp->steps ? first + nv : pp->steps, sel = ne_sel();
-            p = put_s(v->page_name, "NOTES "); p = put_u(p, (uint32_t)first + 1u); *p++ = '-'; p = put_u(p, (uint32_t)last); *p = 0;
+            int nv = clampi(1 << ne_zoom, 1, pp->steps);
+            int first = ne_step / nv * nv, last = first + nv < pp->steps ? first + nv : pp->steps, sel = ne_sel();
+            int units = ui_roll_units(nv), start = first * SEQ_TPS, width = nv * SEQ_TPS;
+            p = put_s(v->page_name, "NOTES "); p = put_u(p, (uint32_t)first + 1u);
+            *p++ = nv == 1 ? '/' : '-'; p = put_u(p, nv == 1 ? pp->steps : (uint32_t)last); *p = 0;
             int lo = 127, hi = 0, n = 0, sp = sel >= 0 ? pp->ev[sel].note : last_note;
             for (int i = 0; i < pp->n && n < UI_NOTES_MAX; i++) {
                 const seq_ev *e = &pp->ev[i]; int es = ev_step(pp, e->tick);
-                if (es < first || es >= last) continue;
-                /* (3.3.8) where it plays: pulled to its step by QUANT (a take is kept as played; at QUANT ON it was
-                 * drawn between the steps it plays on) */
-                int et = (int)e->tick, g = (et + SEQ_TPS / 2) / SEQ_TPS * SEQ_TPS; et += (g - et) * (int)k->quant / 100;
-                if (et >= (int)pp->steps * SEQ_TPS) et -= (int)pp->steps * SEQ_TPS;
-                int x = (et - first * SEQ_TPS) * 64 / (nv * SEQ_TPS), l = e->len * 64 / (nv * SEQ_TPS);
+                if (es < 0) continue;
+                int et = e->tick, g = (et + SEQ_TPS / 2) / SEQ_TPS * SEQ_TPS;
+                if (!(e->ratchet & SEQ_FREE)) et += (g - et) * (int)k->quant / 100;
+                /* An early first step wraps to the end of the pattern. Clip
+                 * sounding intervals, including notes held across a window. */
+                if (g == pp->steps * SEQ_TPS && first == 0) et -= pp->steps * SEQ_TPS;
+                int end = et + e->len;
+                if (et >= last * SEQ_TPS || (end <= start && i != sel)) continue;
+                int x = et <= start ? 0 : (et - start) * units / width;
+                int right = (end - start) * units / width;
                 ui_note *u = &v->nr[n++];
-                u->x = (uint8_t)(x < 0 ? 0 : x > 63 ? 63 : x); u->len = (uint8_t)(l < 1 ? 1 : l > 64 ? 64 : l); u->pitch = e->note;
+                u->x = (uint8_t)x; u->len = (uint8_t)clampi(right - x, 1, units - x); u->pitch = e->note;
                 u->flags = (uint8_t)((i == sel ? NR_SEL : 0) | ((e->ratchet & SEQ_ACCENT) ? NR_ACC : 0) | ((e->ratchet & SEQ_SLIDE) ? NR_SLIDE : 0) |
+                                     (es < first && et < start ? NR_TAIL : 0) |
                                      (e->vel < 50 ? NR_GHOST : e->vel < 85 ? NR_SOFT : 0));
                 if (e->note < lo) lo = e->note;
                 if (e->note > hi) hi = e->note;
@@ -1730,10 +1738,11 @@ COLD static void fill_view(ui_view *v)
             v->nr_n = (uint8_t)n;
             if (!n) lo = hi = sp;
             if (hi - lo > 17) { lo = sp - 9 < 0 ? 0 : sp - 9; hi = lo + 17; if (hi > 127) { hi = 127; lo = 110; } }   /* (too wide: 18 rows around the note edited) */
-            while (hi - lo < 11) { if (lo > 0) lo--; if (hi - lo < 11 && hi < 127) hi++; }   /* (12 rows at least: 10 px each) */
+            int min_rows = nv <= 4 ? 5 : nv <= 8 ? 8 : 12;
+            while (hi - lo + 1 < min_rows) { if (lo > 0) lo--; if (hi - lo + 1 < min_rows && hi < 127) hi++; }
             v->nr_lo = (uint8_t)lo; v->nr_hi = (uint8_t)hi; v->nr_cur = (uint8_t)(ne_step - first); v->nr_cols = (uint8_t)nv; v->nr_bar = (uint8_t)seq_steps_per_bar(&Q, trk);
             int at = Q.playing ? (int)seq_step_of(&Q, trk) : -1;
-            v->nr_play = (uint8_t)(at >= first && at < last ? (at - first) * 64 / nv : 255);
+            v->nr_play = (uint8_t)(at >= first && at < last ? (at - first) * units / nv : 255);
             if (ne_sheet) {                                  /* the note's sheet: KNOB 1 the row, KNOB 2 its value */
                 p = put_s(v->page_name, "SHEET "); p = put_u(p, (uint32_t)ne_step + 1u); *p = 0;
                 knob(v, 0, "LINE", NE_ROW[ne_row], ne_row * 20, 0);
@@ -2053,6 +2062,12 @@ uint32_t floop_steps(int details)
         ((uint32_t)is_drum(trk) << 8) | 512u | ((uint32_t)quick << 10) |
         ((uint32_t)V.step_span << 11) | ((uint32_t)V.step_offset << 16) | ((uint32_t)V.step_total << 20);
     return hits | (count << 16) | (cursor << 21);
+}
+__attribute__((export_name("floop_notes")))
+uint32_t floop_notes(void)
+{
+    if (!notes_on() || lay() || ne_sheet || V.page != UI_NOTES || V.trk != POS[trk]) return 0;
+    return V.nr_cols | ((uint32_t)dg_steps() << 8) | ((uint32_t)ne_step << 16);
 }
 #endif
 COLD static int vis_busy(void);
@@ -3923,7 +3938,7 @@ COLD static void open_page(int b)
     if (at >= 0) { do at = (at + 1) % n; while (!pg_shown(l[at])); }   /* tapped again: the next page */
     else { at = b == BTN_SEQ ? 0 : grp_last[b] < n ? grp_last[b] : 0; if (!pg_shown(l[at])) at = 0; }   /* the page it showed last */
     if (b == BTN_SEQ && l[at] == PG_STEPS) dg_cur = page * 16;
-    if (b == BTN_SEQ && l[at] == PG_NOTES) { ne_step = page * 16; ne_sub = 0; }
+    if (b == BTN_SEQ && l[at] == PG_NOTES) { ne_step = page * 16 + (sticky == PG_EASY ? step_focus : 0); ne_sub = 0; }
     grp_last[b] = (uint8_t)at;
     sticky = l[at];
 }
@@ -4583,16 +4598,17 @@ COLD static void encoders(void)
         if ((pg == PG_DSOUND || pg == PG_KIT) && !is_drum(trk)) pg = PG_OSC;
         if (e == ENC_SELECT && pg == PG_SND) { sb_t = time_ticks(); sb_page_step(d, 1); continue; }   /* SOUNDS: its pages, category after category */
         if (e == ENC_SELECT && pg == PG_PROJ) { if (d < 0) sticky = PG_SONG2; continue; }   /* (4.0.7) PROJECT 3/3: back to SONG 2/3 */
+        if (!L && notes_on() && !ne_sheet && (e == ENC_SELECT || e == ENC_PRESETS)) {
+            int max_zoom = 0;
+            while ((1 << max_zoom) < dg_steps()) max_zoom++;
+            ne_zoom = clampi(clampi(ne_zoom, 0, max_zoom) + (e == ENC_SELECT ? -d : d), 0, max_zoom);
+            continue;
+        }
         if (e == ENC_SELECT && pg_walk(d)) continue;        /* a page of several: the previous / next (it stops at the ends) */
         if (e == ENC_SELECT && group_of(pg) < 0) { tempo(Q.bpm + (float)da); continue; }
         if (pg == PG_NOTES && !is_drum(trk)) {
             const seq_pat *pp = &Q.t[trk].pat[Q.t[trk].cur];
             int steps = pp->steps, sel = ne_sel();
-            if (e == ENC_PRESETS) {                          /* the zoom: 8 16 32 64 steps */
-                ne_zoom = ne_zoom + (d > 0 ? 1 : -1); ne_zoom = ne_zoom < 0 ? 0 : ne_zoom > 3 ? 3 : ne_zoom;
-                char zb[16]; *put_s(put_u(put_s(zb, "ZOOM "), NE_ZOOM[ne_zoom]), " STEPS") = 0; say(zb);
-                continue;
-            }
             if (ne_sheet) {                                  /* the sheet: KNOB 1 the row, KNOB 2 its value */
                 if (kn == 0) { ne_row = ne_row + d < 0 ? 0 : ne_row + d > 5 ? 5 : ne_row + d; continue; }
                 if (kn != 1) continue;

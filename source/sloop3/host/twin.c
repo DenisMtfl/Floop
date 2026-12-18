@@ -2915,6 +2915,34 @@ static void sc_easy_steps(void)
     turn(ENC_ALGORITHM, -1); wait_ms(150);
     tap(B_SEQ); tap(B_SEQ);
     EXPECT(sticky == PG_NOTES, "advanced notes");
+    seq_clear(&Q, trk); seq_set_len(&Q, trk, 16);
+    ne_step = ne_sub = 0;
+    seq_add(&Q, trk, 0, 15 * SEQ_TPS, 57, 100);
+    seq_add(&Q, trk, 0, 15 * SEQ_TPS, 60, 100);
+    seq_add(&Q, trk, 0, 15 * SEQ_TPS, 65, 100);
+    turn(ENC_KNOB1, 1); wait_ms(150);
+    int chosen = ne_sel();
+    EXPECT(chosen >= 0 && ne_sub == 1 && V.nr_cols == 16, "choose second chord tone");
+    for (int span = 8; span; span /= 2) {
+        turn(ENC_SELECT, 1); wait_ms(150);
+        EXPECT(sticky == PG_NOTES && V.nr_cols == span && V.nr_n == 3, "NOTES zoom to %d", span);
+        EXPECT(ne_sel() == chosen && chosen >= 0 && (V.nr[chosen].flags & NR_SEL), "keep chord selection at %d", span);
+    }
+    turn(ENC_KNOB1, 1); turn(ENC_KNOB1, 1); wait_ms(150);
+    EXPECT(ne_step == 1 && V.nr_n == 3 && V.nr[0].x == 0 && V.nr[0].len == 64 &&
+           (V.nr[0].flags & NR_TAIL) && ne_sel() < 0, "held chord in next step");
+    ne_step = 15; wait_ms(150);
+    EXPECT(!V.nr_n, "no phantom tail at note end");
+    turn(ENC_PRESETS, 4); wait_ms(150);
+    EXPECT(V.nr_cols == 16 && V.nr_cur == 15, "PRESETS zooms out, keeping step 16");
+    seq_clear(&Q, trk); seq_set_len(&Q, trk, 128);
+    for (int i = 0; i < 128; i++) seq_add(&Q, trk, i * SEQ_TPS, SEQ_TPS, 60, 100);
+    ne_step = 127; turn(ENC_SELECT, -3); wait_ms(150);
+    EXPECT(V.nr_cols == 128 && V.nr_n == 128 && V.nr[127].x == 127 && (V.nr[127].flags & NR_SEL), "entire 128-step roll");
+    turn(ENC_SELECT, 7); wait_ms(150);
+    EXPECT(V.nr_cols == 1 && V.nr_n == 1 && V.nr_cur == 0 && (V.nr[0].flags & NR_SEL), "focus step 128");
+    seq_clear(&Q, trk); seq_set_len(&Q, trk, 16);
+    ne_step = 0; turn(ENC_SELECT, -4); wait_ms(150);
     tap(B_HOME); tap(B_SEQ);
     EXPECT(easy_on(), "easy page must always open first");
     tap(B_EDIT); wait_ms(150);

@@ -1000,13 +1000,15 @@ static void page_notes3(const ui_view *v)
     int cols = v->nr_cols ? v->nr_cols : 16, bar = v->nr_bar ? v->nr_bar : 16, rule = bar % 4 ? bar / 2 : bar / 4;
     if (rule < 1) rule = 1;
     if (cols > 32 || cols / rule > 16) rule = bar;
+    if (cols <= 8) rule = 1;
+    int units = ui_roll_units(cols);
     for (int n = lo; n <= hi; n++) {
         int y = top + (hi - n) * rh, k = n % 12;
         int black = k == 1 || k == 3 || k == 6 || k == 8 || k == 10;
         gfx_fill(x0, y, w, rh, black ? BG : PANEL);
         if (k == 0) gfx_fill(x0, y + rh - 1, w, 1, LINE);
     }
-    if (v->nr_cur < cols) { int cx = x0 + v->nr_cur * w / cols, cw = x0 + (v->nr_cur + 1) * w / cols - cx;
+    if (cols > 1 && v->nr_cur < cols) { int cx = x0 + v->nr_cur * w / cols, cw = x0 + (v->nr_cur + 1) * w / cols - cx;
         gfx_fill(cx, top, cw < 2 ? 2 : cw, rh * rows, gfx_mix(PANEL2, TXT, 5)); }
     for (int b = 0; b <= cols; b += rule) gfx_fill(x0 + b * w / cols, top, 1, rh * rows, b % bar ? LINE : DIM);
     /* the names: each C, else the lowest; the edited note's row in white */
@@ -1015,7 +1017,8 @@ static void page_notes3(const ui_view *v)
     for (int i = 0; i < v->nr_n && i < UI_NOTES_MAX; i++) if (v->nr[i].flags & NR_SEL) sel_p = v->nr[i].pitch;
     int ys[16], ny = 0;                                   /* (the edited note's name first; no name over another: 3.1.2) */
     for (int pass = 0; pass < 2; pass++) for (int n = lo; n <= hi; n++) {
-        if (pass == 0 ? n != sel_p : (n == sel_p || (n % 12 && !(n == lo && !named && hi - lo < 12)))) continue;
+        int detail = cols <= 8 && rh >= font_s.cap + 2;
+        if (pass == 0 ? n != sel_p : (n == sel_p || (!detail && n % 12 && !(n == lo && !named && hi - lo < 12)))) continue;
         if (n % 12 == 0) named = 1;
         char b[8], *p = b; { const char *q = NM[n % 12]; while (*q) *p++ = *q++; }   /* (the octave below C0: -1, 3.1.4) */
         if (n < 12) { *p++ = '-'; *p++ = '1'; } else p = put_u(p, (uint32_t)(n / 12 - 1));
@@ -1028,20 +1031,25 @@ static void page_notes3(const ui_view *v)
         ys[ny++] = y;
         fit3(&font_s, 0, y, 28, font_s.cap, b, n == sel_p ? TXT : DIM, 2);
     }
-    for (int i = 0; i < v->nr_n && i < UI_NOTES_MAX; i++) {
+    /* Draw the selected note last, even if a later note overlaps it. */
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < v->nr_n && i < UI_NOTES_MAX; i++) {
         const ui_note *n = &v->nr[i];
+        if (!!(n->flags & NR_SEL) != pass) continue;
         if (n->pitch < lo || n->pitch > hi) continue;
-        int x = x0 + n->x * w / 64, nw = n->len * w / 64, y = top + (hi - n->pitch) * rh;
-        if (nw < 4) nw = 4;
+        int x = x0 + n->x * w / units, nw = n->len * w / units, y = top + (hi - n->pitch) * rh;
+        if (cols <= 32 && nw < 4) nw = 4;
+        if (nw < 1) nw = 1;
         if (x + nw > x0 + w) nw = x0 + w - x;
-        int bh = rh > 3 ? rh - 1 : rh, by = y;
-        if (n->flags & NR_GHOST) gfx_rframe(x, by, nw, bh, 2, 1, c);
-        else gfx_rfill(x, by, nw, bh, 2, (n->flags & NR_SOFT) ? gfx_mix(BG, c, 18) : c);
-        if (n->flags & NR_ACC) gfx_fill(x + 1, by, nw - 2, bh > 5 ? 3 : 1, TXT);
-        if (n->flags & NR_SLIDE) gfx_fill(x + nw, by + bh / 2, 8, 2, TXT);
+        int pad = rh >= 12 ? 2 : 0, bh = rh - 1 - 2 * pad, by = y + pad;
+        uint16_t ink = (n->flags & NR_TAIL) ? gfx_mix(BG, c, 19) : c;
+        if (nw < 4) gfx_fill(x, by, nw, bh, ink);
+        else if (n->flags & NR_GHOST) gfx_rframe(x, by, nw, bh, 2, 1, ink);
+        else gfx_rfill(x, by, nw, bh, 2, (n->flags & NR_SOFT) ? gfx_mix(BG, ink, 18) : ink);
+        if ((n->flags & NR_ACC) && nw > 2) gfx_fill(x + 1, by, nw - 2, bh > 5 ? 3 : 1, TXT);
+        if ((n->flags & NR_SLIDE) && x + nw + 8 <= x0 + w) gfx_fill(x + nw, by + bh / 2, 8, 2, TXT);
         if (n->flags & NR_SEL) gfx_rframe(x - 2, by - 2, nw + 4, bh + 4, 3, 2, TXT);
     }
-    if (v->nr_play < 64) gfx_fill(x0 + v->nr_play * w / 64, top, 2, rh * rows, GREEN);
+    if (v->nr_play < units) gfx_fill(x0 + v->nr_play * w / units, top, 2, rh * rows, GREEN);
 }
 
 /* ---------------------------------------------------------------- the big SAVED (3.3.8, Sam: a save you can see) */

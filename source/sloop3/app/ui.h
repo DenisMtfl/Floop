@@ -44,10 +44,11 @@ enum { TF_PLAY = 1, TF_DOT = 2, TF_FILL = 4, TF_NOFILL = 8, TF_BAR = 16, TF_BLIN
 
 typedef struct { const char *label; char value[32]; int8_t bar; uint8_t hot, dial; } ui_knob;   /* bar 0..100, -1 none */
 typedef struct { char text[11]; uint8_t style, flags; uint16_t col; uint8_t lvl; } ui_tile;   /* lvl: TF_LEVEL, 0..100 */
-/* a note of the NOTES page: where (quarter steps in the 16 shown), how long, its pitch, NR_* */
+/* Position and length in subdivisions of the visible window. */
 typedef struct { uint8_t x, len, pitch, flags; } ui_note;
-enum { NR_SEL = 1, NR_ACC = 2, NR_SLIDE = 4, NR_SOFT = 8, NR_GHOST = 16 };
-#define UI_NOTES_MAX 64
+enum { NR_SEL = 1, NR_ACC = 2, NR_SLIDE = 4, NR_SOFT = 8, NR_GHOST = 16, NR_TAIL = 32 };
+#define UI_NOTES_MAX 128
+static inline int ui_roll_units(int cols) { return cols > 64 ? 128 : 64; }
 /* a row of SONG 2/2: the entry's number, its pattern (the track's), its bars, SR_*; at: the bar playing in it */
 typedef struct { uint8_t num, pat, flags, at; uint16_t bars; } ui_songrow;
 enum { SR_SEL = 1, SR_MIX = 2, SR_EMPTY = 4, SR_PLAY = 8, SR_MUTE = 16 };
@@ -64,15 +65,20 @@ typedef struct {
     uint8_t cells[UI_NTRK][16];
     /* a layer: its title, a line beside it, its tiles */
     char title[12], sub[40]; uint16_t title_col;
-    ui_tile tile[16];
-    uint8_t cols;                                  /* tiles a row: 0 or 4 (as the keys), 5 (MIX: a track a column) */
-    /* UI_PUNCH and UI_EASY never render together. Share their scratch space
-     * in both display snapshots so zoom costs no additional low RAM. */
+    /* A snapshot contains either the piano roll or tiles. Reuse tile storage
+     * so even a full 128-event pattern fits in both display buffers. */
     union {
-        ui_tile btile[11];
+        ui_note nr[UI_NOTES_MAX];
         struct {
-            uint8_t step_span, step_offset, step_total;
-            char step_detail[32];
+            ui_tile tile[16];
+            uint8_t cols;
+            union {
+                ui_tile btile[11];
+                struct {
+                    uint8_t step_span, step_offset, step_total;
+                    char step_detail[32];
+                };
+            };
         };
     };
     /* the sound's pages */
@@ -89,10 +95,7 @@ typedef struct {
                                                    the sheet open (page_name its title) */
     const char *const *pad_names;
     uint16_t pad_mute;                             /* the drum sounds muted (bit = pad) */
-    ui_note nr[UI_NOTES_MAX]; uint8_t nr_n, nr_lo, nr_hi, nr_cur, nr_play, nr_cols, nr_bar;   /* UI_NOTES: the notes (x, len
-                                                   in 64ths of the steps shown), the pitches shown, the step edited (0 .. nr_cols
-                                                   - 1), the playhead (64ths; 255 none), the steps shown (0: 16), the steps in a
-                                                   bar (the track's DIV, 3.3.8; 0: 16) */
+    uint8_t nr_n, nr_lo, nr_hi, nr_cur, nr_play, nr_cols, nr_bar; /* playhead in roll units, 255 when offscreen */
     ui_songrow sg[5]; uint8_t sg_n;                /* UI_SONG: the rows shown */
     /* the dials */
     ui_knob knob[4];
