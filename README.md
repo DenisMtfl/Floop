@@ -14,9 +14,9 @@ Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) 
 
 > **Floop 3.10 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
-### [Play PRISM in 3.10.0](https://denismtfl.github.io/Floop/#v3.10.0-BT-USB-R4.1-exp)
+### [Play PRISM in 3.10.1](https://denismtfl.github.io/Floop/#v3.10.1-BT-USB-R4.1-exp)
 
-Press **Play demo** to hear **INK BASS** and **HALO EP** in the starter loop. Existing projects keep their preset IDs. On a synth track, turn **PRESETS** to browse the new sounds by category.
+Press **Play demo** to hear **INK BASS** and **HALO EP** in the starter loop. In 3.10.1 the bass follows Am, F, C and G across four bars. The keys hold a suspended fourth over G and resolve to B before the loop repeats. Existing projects keep their preset IDs. On a synth track, turn **PRESETS** to browse the new sounds by category.
 
 | Category | PRISM presets |
 | --- | --- |
