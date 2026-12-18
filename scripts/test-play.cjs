@@ -101,8 +101,8 @@ for(const {file,sha256,tag} of catalog){
     assert.equal(synth.steps(),null,'home');
     assert.equal(synth.notes(),null);
     if(synth.e.floop_notes){
-      tap('track',1,-4);
       tap('openSteps');
+      tap('track',1,-4);
       const start=synth.steps();
       assert.equal(start.track,2);
       if(bpm){
