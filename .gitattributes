@@ -1,0 +1,2 @@
+# Keep archived installer checksums identical on Windows and Linux.
+/firmware/fm1/*.html text eol=lf

@@ -75,7 +75,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.8.4-BT-USB-R4.1-exp"
+#define VERSION "3.9.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -667,20 +667,17 @@ __attribute__((noinline)) static void render_block(int32_t *out)
     }
     crumb_at(W_USB);
     click_block(out);
-    if (S.usb_full) {                                    /* USB AUDIO: the output, or (FULL) the mix before MASTER */
-        static int32_t u[GB_BLOCK * 2];
-        for (int n = 0; n < GB_BLOCK; n++) { u[2 * n] = (int32_t)(S.usb_l[n] * 8388607.0f); u[2 * n + 1] = (int32_t)(S.usb_r[n] * 8388607.0f); }
-        usb_audio_put(u, GB_BLOCK);
-    } else usb_audio_put(out, GB_BLOCK);
+    usb_audio_put(S.usb_full ? S.usb_pcm : out, GB_BLOCK);
     /* (4.0.9, issues #7 #11: "the bass distorts, through the speaker and the jack", "no low end") the DAC 6 dB below the
      * USB audio, as SLOOP 2.8.5 drove it (Q15 << 7: at most -6 dBFS): above that the FM-1's analog stage clips the loud
      * lows. The USB copy, taken before, stays whole */
-    for (int i = 0; i < 2 * GB_BLOCK; i++) out[i] >>= 1;
-    if (S.lowcut) {   /* (4.0.2, issue #11: "a hard low cut around 100 Hz") SPEAKER LOWCUT: the DAC's out only, after the
+    if (!S.lowcut) {
+        for (int i = 0; i < 2 * GB_BLOCK; i++) out[i] >>= 1;
+    } else {   /* (4.0.2, issue #11: "a hard low cut around 100 Hz") SPEAKER LOWCUT: the DAC's out only, after the
                        * USB audio has had its copy: a recording keeps its lows. Two one-pole high-passes (~110 Hz) */
         static float lc[4];
         for (int n = 0; n < GB_BLOCK; n++) for (int c = 0; c < 2; c++) {
-            float x = (float)out[2 * n + c] * (1.0f / 8388607.0f), *a = lc + 2 * c;
+            float x = (float)(out[2 * n + c] >> 1) * (1.0f / 8388607.0f), *a = lc + 2 * c;
             a[0] += (x - a[0]) * (1.0f / 64.0f); x -= a[0]; a[1] += (x - a[1]) * (1.0f / 64.0f); x -= a[1];
             x = x > 0.999f ? 0.999f : x < -0.999f ? -0.999f : x;
             out[2 * n + c] = (int32_t)(x * 8388607.0f);

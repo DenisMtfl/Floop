@@ -12,6 +12,14 @@
 #define GB_VIS_RING 512
 #define GB_KILL_FRAMES 96           /* a stolen or retriggered voice fades out over ~2.2 ms */
 
+/* Keep the pre-master tap in the exact format consumed by usb_audio_put.
+ * A failed effect must never send a NaN to a float-to-integer conversion. */
+GB_INLINE int32_t gb_usb_pcm24(float x)
+{
+    if (!__builtin_isfinite(x)) return 0;
+    return (int32_t)(gb_clampf(x, -1.0f, 1.0f) * 8388607.0f);
+}
+
 /* ---- who owns a sounding note (G5): only the owner ends it */
 enum { OWN_NONE, OWN_KEY, OWN_SEQ, OWN_MIDI, OWN_ARP, OWN_HOLD, OWN_PREVIEW };
 typedef uint16_t gb_owner;          /* kind << 8 | sub (the MIDI channel, the sequencer's track, ...) */
@@ -284,9 +292,9 @@ typedef struct gb_sound {
                                                         * 2 (4.0.2): the drums' only, the firmware cuts the DAC's out itself (the USB audio stays whole) */
     float lc[4];
     float flt_q;                                       /* HOME > AUDIO > FILTER RESO: the tracks' filters' Q */
-    uint8_t usb_full;                                  /* HOME > AUDIO > USB FULL: usb_l / usb_r the mix before MASTER */
+    uint8_t usb_full;                                  /* HOME > AUDIO > USB FULL: interleaved PCM24 mix before MASTER */
     uint8_t tx[7];                                     /* TEXTURE (texture.c): SRC LEVEL TONE (int8) MOVE RATE WHEN DUCK */
-    float usb_l[GB_BLOCK], usb_r[GB_BLOCK];
+    int32_t usb_pcm[2 * GB_BLOCK];
     /* the visualiser (app/vis.h): the mix before MASTER at half the rate, 8 bits, into vis_ring (GB_VIS_RING left, then right;
      * 0: none); the notes started on each track (a counter), the last one's velocity and pitch; the kicks */
     int8_t *vis_ring; uint16_t vis_w; uint8_t vis_kick, vis_hit[GB_NTRACK], vis_vel[GB_NTRACK], vis_note[GB_NTRACK];

@@ -703,7 +703,10 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
     /* the master and the limiter: the whole block is known before it is played, so the gain is lowered before
      * the peak arrives (a block of look-ahead, no added latency) */
     if (s->usb_full)                                                   /* (USB AUDIO FULL: the mix, MASTER all the way up) */
-        for (int n = 0; n < GB_BLOCK; n++) { s->usb_l[n] = gb_clampf(ml[n], -1.0f, 1.0f); s->usb_r[n] = gb_clampf(mr[n], -1.0f, 1.0f); }
+        for (int n = 0; n < GB_BLOCK; n++) {
+            s->usb_pcm[2*n] = gb_usb_pcm24(ml[n]);
+            s->usb_pcm[2*n+1] = gb_usb_pcm24(mr[n]);
+        }
     /* (3.4.2, issue #16: "3.4 is 6 to 9 dB quieter than 2.8.5", measured) the mix 6 dB up before the limiter: as loud
      * as before 3.4.0, its peaks still held at the ceiling (the DAC 6 dB under it since 4.0.9: fw/main.c), as 2.8.5's
      * limiter holds its own; a quiet mix is louder, a loud one is limited, never clipped */
@@ -715,6 +718,7 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
     if (!(e < 1e9f)) {          /* 3.3.2: a value gone wrong (NaN, infinite; no float trap: no restart) would stay in the
                                  * effects' lines and the filters for good: this block silent, the effects cleared */
         for (int n = 0; n < GB_BLOCK; n++) ml[n] = mr[n] = 0.0f;
+        if (s->usb_full) for (int n = 0; n < 2 * GB_BLOCK; n++) s->usb_pcm[n] = 0;
         pk = 0.0f; snd_panic(s);
     }
     if (s->lowcut == 1) {                                              /* the small speaker: two one-pole high-passes */

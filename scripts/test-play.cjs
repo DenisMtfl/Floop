@@ -22,7 +22,7 @@ for(const {file,sha256,tag} of catalog){
   synth.render(140);
   const before=synth.screen();
   const bpm=synth.e.floop_bpm;
-  if(tag.startsWith('v3.8.4-'))assert(bpm&&synth.e.floop_track);
+  if(tag.startsWith('v3.8.4-') || tag.startsWith('v3.9.'))assert(bpm&&synth.e.floop_track);
   synth.input('knob',bpm?0:1,1);
   synth.render(80);
   assert(!Buffer.from(before).equals(Buffer.from(synth.screen())),'unchanged LCD');

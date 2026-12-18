@@ -965,10 +965,37 @@ static void texture_test(void)
     CHECK(!bad && a < 1e-9, "TEXTURE: levels %.1f .. %.1f dB, stopped %.3g", lo, hi, a);
 }
 
+static void usb_pcm_test(void)
+{
+    CHECK(gb_usb_pcm24(NAN) == 0 && gb_usb_pcm24(INFINITY) == 0 &&
+          gb_usb_pcm24(-INFINITY) == 0, "invalid USB samples must be silent");
+    int mismatches = 0;
+    for (int i = -65536; i <= 65536; ++i) {
+        float x = i / 32768.0f;
+        int32_t expected = (int32_t)(gb_clampf(x, -1.0f, 1.0f) * 8388607.0f);
+        mismatches += gb_usb_pcm24(x) != expected;
+    }
+    CHECK(!mismatches, "USB sample conversion mismatches: %d", mismatches);
+    reset(); va_patch(0, 0.7f, 0.0f, 0.1f);
+    sm_set(&S.master, 0.0f); S.master.cur = 0.0f;
+    sm_set(&S.trk[0].pan, 0.0f); S.trk[0].pan.cur = 0.0f;
+    S.usb_full = 1;
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 0), 0, 60, 0.8f);
+    int left = 0, right = 0, dac = 0;
+    for (int b = 0; b < 64; ++b) {
+        snd_render(&S, out);
+        for (int n = 0; n < GB_BLOCK; ++n) {
+            left |= S.usb_pcm[2*n]; right |= S.usb_pcm[2*n+1];
+            dac |= out[2*n] | out[2*n+1];
+        }
+    }
+    CHECK(left && !right && !dac, "USB FULL stereo order and independence from master");
+}
+
 int main(void)
 {
     smp_bank_load("assets/samples-bt.bin");
-    owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
+    usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
