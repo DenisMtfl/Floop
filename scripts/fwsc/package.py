@@ -37,7 +37,7 @@ def prepare():
     # Keep upstream files unchanged. Compile the exact same core for the host test.
     shutil.copytree(BASE / 'bsp', WORK / 'bsp')
     src = WORK / 'bsp/loader'
-    edit(src / 'loader.c', '"ota-FM-1_900"', f'"ota-{IDENTITY}"')
+    edit(src / 'loader.c', '#define FELUCCA_ID "ota-FM-1_900"', f'#define FELUCCA_ID "ota-{IDENTITY}"')
     edit(src / 'loader.c', 'LDR_RANGE_OK(off, n, ldr_res_lo, ldr_res_hi)',
          '(FL_IN(off, n, 0x4000u, FL_APP_END) || FL_IN(off, n, 0xE4000u, 0xE5000u))')
     core = src / 'ldr_core.c'
