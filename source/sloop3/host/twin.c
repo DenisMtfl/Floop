@@ -1088,7 +1088,7 @@ static void sc_levels(void)
     /* Sam's mix (11 nov.): the drums at 100, the synths at 30; the drums alone, the synths alone, all */
     for (int t = 0; t < NTRK; t++) sm_set(&S.trk[t].level, is_drum(t) ? 1.0f : 0.3f);
     tw_pot = 1023; wait_ms(300);                          /* (MASTER all the way up) */
-    if (getenv("TWIN_SPEAKER")) { hs[HS_LOWCUT] = 1; home_apply(); }
+    if (getenv("TWIN_SPEAKER")) { hs[HS_OUTPUT] = OUT_SPEAKER; home_apply(); }
     if (getenv("TWIN_KIT")) { for (int t = 0; t < NTRK; t++) if (is_drum(t)) { gb_patch_set(&S.trk[t].patch, SP_E0, atoi(getenv("TWIN_KIT"))); base_from_sound(); } }
     tap(B_PLAY); wait_ms(1000);
     for (int pass = 0; pass < 3; pass++) {
@@ -1855,11 +1855,11 @@ static void sc_lowend(void)
     for (int t = 0; t < NTRK; t++) Q.t[t].pat[Q.t[t].cur].n = 0;
     note(3, 0, 0, 120, 1); note(3, 8, 0, 120, 1);
     wav_on("low-kick"); tap(BTN_PLAY); wait_ms(4000); tap(BTN_PLAY); wait_ms(600); tw_wav_close();
-    hs[HS_LOWCUT] = 1; home_apply();                       /* the same with SPEAKER LOWCUT on */
+    hs[HS_OUTPUT] = OUT_SPEAKER; home_apply();                       /* the same with speaker processing on */
     for (int t = 0; t < NTRK; t++) Q.t[t].pat[Q.t[t].cur].n = 0;
     for (int i = 0; i < 4; i++) note(0, i * 4, N[i], 110, 3);
     wav_on("low-bass-lc"); tap(BTN_PLAY); wait_ms(4000); tap(BTN_PLAY); wait_ms(600); tw_wav_close();
-    hs[HS_LOWCUT] = 0; home_apply();
+    hs[HS_OUTPUT] = OUT_AUTO; home_apply();
 }
 /* the instruments, key by key (3.3.1: "the drum kits and the samples are the wrong instruments"): each sound on its
  * track, its 16 white keys one at a time, OUT/<sound>.wav; tools/inst_check.py holds them against their sources */

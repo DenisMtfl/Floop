@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The guarantees of docs/ARCHITECTURE.md section 1, checked on the PC: each test fails if the guarantee breaks. */
 #include "../engine/engine.h"
+#include "../engine/output.h"
 #include <stdio.h>
 #include "../engine/sample.h"
 #include "../engine/slice.h"
@@ -1053,7 +1054,7 @@ static void speaker_test(void)
     for (int i = 0; i < GB_SR; ++i) {
         double phase = 6.283185307179586 * 55 * i / GB_SR;
         out[0] = out[1] = (int32_t)(838860.7 * sin(phase));
-        snd_speaker(out, 1, state);
+        snd_speaker(out, 1, state, 0);
         if (out[0] != out[1] || abs(out[0]) > 4194304) ++bad;
         if (i >= GB_SR / 2) {
             real += out[0] * cos(2 * phase);
@@ -1065,17 +1066,29 @@ static void speaker_test(void)
     CHECK(!bad && harmonic > 0.005 && harmonic < 0.04, "speaker harmonic or stereo bounds");
     memset(state, 0, sizeof state);
     out[0] = 8388607; out[1] = -8388607;
-    snd_speaker(out, 1, state);
+    snd_speaker(out, 1, state, 0);
     CHECK(out[0] > 3523214 && out[0] < 4194303 && out[1] == -out[0], "speaker soft ceiling");
-    int32_t reference[2*GB_BLOCK];
-    for (int mode = 0; mode <= 2; mode += 2) {
-        reset(); S.lowcut = mode;
-        gb_patch_default(&S.trk[0].patch, ENG_DRUM);
-        snd_note_on(&S, GB_OWNER(OWN_KEY, 0), 0, 0, 1);
-        run(8, 0, 0);
-        if (!mode) memcpy(reference, out, sizeof out);
-        else CHECK(!memcmp(reference, out, sizeof out), "speaker setting changed digital mix");
-    }
+    output_jack j = {0};
+    CHECK(output_speaker(&j, 0, OUT_AUTO), "empty jack at boot");
+    int flips = 0;
+    for (int i = 0; i < 50; i++) flips += !output_speaker(&j, !(i&1), OUT_AUTO);
+    for (int i = 0; i < 17; i++) flips += !output_speaker(&j, 1, OUT_AUTO);
+    CHECK(!flips && !output_speaker(&j, 1, OUT_AUTO), "debounce insertion");
+    CHECK(output_speaker(&j, 1, OUT_SPEAKER), "speaker override");
+    CHECK(!output_speaker(&j, 1, OUT_AUTO), "return to auto");
+    for (int i = 0; i < 17; i++) flips += output_speaker(&j, 0, OUT_AUTO);
+    CHECK(!flips && output_speaker(&j, 0, OUT_AUTO), "debounce removal");
+    CHECK(!output_speaker(&j, 0, OUT_FLAT), "line override");
+    output_jack host = {0}, plugged = {0};
+    CHECK(!output_speaker(&host, -1, OUT_AUTO) && !output_speaker(&plugged, 1, OUT_AUTO), "host and headphones at boot");
+    float filter[8] = {0};
+    int32_t buf[512];
+    for (int i = 0; i < 512; i++) buf[i] = 1048576;
+    snd_speaker(buf, 256, filter, 1);
+    CHECK(abs(buf[0]-1048576) < 500 && abs(buf[510]) < 524288, "fade into speaker");
+    for (int i = 0; i < 512; i++) buf[i] = 1048576;
+    snd_speaker(buf, 256, filter, -1);
+    CHECK(abs(buf[0]) < 524288 && abs(buf[510]-1048576) <= 1, "fade back to flat");
 }
 
 static void allocation_test(void)

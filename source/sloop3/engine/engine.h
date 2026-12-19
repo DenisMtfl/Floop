@@ -289,7 +289,7 @@ typedef struct gb_sound {
     /* the limiter */
     float lim_gain, lim_env;
     float mix_gain;                 /* (3.4.2, issue #16) the mix before the limiter: 1 (snd_init), the FM-1's 2 (fw/main.c) */
-    uint8_t lowcut; /* 1: mixer high-pass, 2: analog speaker after USB and BT */
+    uint8_t lowcut; /* 1: mixer high-pass for standalone engine clients */
     float lc[4];
     float flt_q;                                       /* HOME > AUDIO > FILTER RESO: the tracks' filters' Q */
     uint8_t usb_full;                                  /* HOME > AUDIO > USB FULL: interleaved PCM24 mix before MASTER */
@@ -362,7 +362,7 @@ void tfx_reset(void);
 void texture_mix(gb_sound *s, float *ml, float *mr, float duck0, float duck1);
 void texture_reset(void);
 void snd_render_voices(gb_sound *s, gb_bus *b, int part, int nparts);
-void snd_speaker(int32_t *pcm, int frames, float state[8]);
+void snd_speaker(int32_t *pcm, int frames, float state[8], int transition);
 void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out);
 void master_init(gb_sound *s, int16_t *mem);
 void master_pre(gb_sound *s, const float *ml, const float *mr, float *dl, float *dr, float *rl, float *rr, float *dry_l, float *dry_r);

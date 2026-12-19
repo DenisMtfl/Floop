@@ -12,19 +12,21 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.12 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.13 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+
+### [Play Floop 3.13.0](https://denismtfl.github.io/Floop/#v3.13.0-BT-USB-R4.1-exp)
+
+**HOME > AUDIO > OUTPUT** starts in **AUTO** on every boot, including when loading older projects.
+
+- With the FM-1 headphone jack empty, the built-in speaker gets bass harmonics, low-cut filtering and a soft peak ceiling.
+- With headphones or a line cable plugged in, the analog output switches to full range. The jack switch (PB5) must settle for about 100 ms before a short crossfade.
+- USB recordings and Bluetooth audio always bypass speaker processing. RemoteFM1 and the browser default to full range.
+
+If your hardware revision reports the wrong jack state, select **SPKR** or **FLAT** for this session. Return to **AUTO** to follow the jack again. Detection has been tested with simulated switch inputs and still needs verification on physical hardware.
 
 ### [Play Floop 3.12.1](https://denismtfl.github.io/Floop/#v3.12.1-BT-USB-R4.1-exp)
 
 Compare the same pattern on ACOUSTIC, DEEP, TIGHT, BRIGHT and DUST. The five sample kits now have per-pad level corrections of up to 4 dB. User samples keep their own levels. When all voices are busy, quiet percussion tails can give way before the last held note on a synth track. The mix limiter recovers more slowly after sustained overload.
-
-On the FM-1, go to **HOME > AUDIO > SPEAKER LOWCUT**.
-
-- **ON** for the built-in speaker. Bass harmonics help low notes carry through the small speaker. Since 3.12.1, a soft ceiling also rounds off peaks added by this stage.
-- **OFF** for wired headphones or a line connection. Switch manually because these share the analog output.
-- USB recordings and Bluetooth audio bypass this speaker processing in either setting.
-
-The browser lets you compare the mix and the kits. Check the physical speaker, headphone output and Bluetooth on the device.
 
 ### [Play PRISM in 3.11.0](https://denismtfl.github.io/Floop/#v3.11.0-BT-USB-R4.1-exp)
 

@@ -49,6 +49,7 @@
 #include "../hal/fm1/adc.h"
 #include "../hal/fm1/panel.h"
 #include "../engine/engine.h"
+#include "../engine/output.h"
 #include "../app/demo_song.h"
 #include "../engine/sample.h"
 #include "../engine/slice.h"
@@ -75,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.12.1-BT-USB-R4.1-exp"
+#define VERSION "3.13.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -572,12 +573,12 @@ static void click_block(int32_t *out)                   /* the metronome: a shor
 }
 static void job_voices(uint32_t arg) { (void)arg; snd_render_voices(&S, &busB, 1, 2); }
 /* ---------------------------------------------------------------- the device's settings (HOME held, SELECT) */
-/* as SLOOP's menu has them: SCREEN and LIGHTS (KNOB ACCEL; LIGHTS, KEYS, NOTES), AUDIO (SPEAKER LOWCUT, USB AUDIO, USB
+/* as SLOOP's menu has them: SCREEN and LIGHTS (KNOB ACCEL; LIGHTS, KEYS, NOTES), AUDIO (OUTPUT, USB AUDIO, USB
  * RATE, FILTER RESO), SEQ and SYSTEM (DRUM PREVIEW, 2ND CORE, MIDI LEARN CLEAR, HARDWARE CALIBRATION). Kept with the
  * projects (project_extra.home), taken at power-on only */
-enum { HS_ACCEL, HS_LIGHTS, HS_KEYS, HS_NOTES, HS_LOWCUT, HS_USB, HS_RATE, HS_RESO, HS_DPREV, HS_CORE2, HS_N };
+enum { HS_ACCEL, HS_LIGHTS, HS_KEYS, HS_NOTES, HS_OUTPUT, HS_USB, HS_RATE, HS_RESO, HS_DPREV, HS_CORE2, HS_N };
 static uint8_t hs[HS_N] = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
-static const uint8_t HS_MAX[HS_N] = { 1, 3, 3, 1, 1, 1, 2, 10, 1, 1 };
+static const uint8_t HS_MAX[HS_N] = { 1, 3, 3, 1, 2, 1, 2, 10, 1, 1 };
 static uint8_t cal_ok, cal_btn[14], cal_enc[7]; static int8_t cal_dir[7];   /* the calibration (panel_map) */
 static int home_sec, home_last = 1, home_key_used;     /* HOME held: the menu, sections 1..5 (the last one: home_last) */
 static uint32_t t_home;
@@ -1231,8 +1232,8 @@ static const char *const FORCE[5] = { "GHOST", "SOFT", "NORM", "HARD", "ACC" };
 #define HOME_NSEC 6
 static const char *const HOME_SEC[HOME_NSEC] = { "PROJECT", "SCREEN", "LIGHTS", "AUDIO", "SEQ", "SYSTEM" };
 static const int8_t HOME_ROW[HOME_NSEC][4] = { { -1, -1, -1, -1 }, { -4, HS_ACCEL, -1, -1 }, { HS_LIGHTS, HS_KEYS, HS_NOTES, -1 },
-                                       { HS_LOWCUT, HS_USB, HS_RATE, HS_RESO }, { HS_DPREV, -1, -1, -1 }, { HS_CORE2, -3, -2, -5 } };   /* (-5: the version, 3.4.0) */
-static const char *const HS_LABEL[HS_N] = { "KNOB ACCEL", "LIGHTS", "KEYS", "NOTES", "SPEAKER LOWCUT", "USB AUDIO", "USB RATE", "FILTER RESO", "DRUM PREVIEW", "2ND CORE" };
+                                       { HS_OUTPUT, HS_USB, HS_RATE, HS_RESO }, { HS_DPREV, -1, -1, -1 }, { HS_CORE2, -3, -2, -5 } };   /* (-5: the version, 3.4.0) */
+static const char *const HS_LABEL[HS_N] = { "KNOB ACCEL", "LIGHTS", "KEYS", "NOTES", "OUTPUT", "USB AUDIO", "USB RATE", "FILTER RESO", "DRUM PREVIEW", "2ND CORE" };
 COLD static const char *home_value(int i, char *b)
 {
     static const char *const LV[4] = { "OFF", "LOW", "MID", "HIGH" }, *const KY[4] = { "OFF", "C KEYS", "WHITE", "ALL" };
@@ -1240,6 +1241,7 @@ COLD static const char *home_value(int i, char *b)
     switch (i) {
     case HS_LIGHTS: return LV[hs[i] & 3];
     case HS_KEYS: return KY[hs[i] & 3];
+    case HS_OUTPUT: return hs[i] == OUT_AUTO ? "AUTO" : hs[i] == OUT_SPEAKER ? "SPKR" : "FLAT";
     case HS_USB: return hs[i] ? "FULL" : "MASTER";
     case HS_RATE: return RT[hs[i] % 3];
     case HS_RESO: if (!hs[i]) return "OFF"; *put_u(b, hs[i]) = 0; return b;
@@ -1302,7 +1304,7 @@ COLD static void home_knob(int sec, int kn, int d)
     if (i < 0) return;
     int v = hs[i] + d; hs[i] = (uint8_t)(v < 0 ? 0 : v > HS_MAX[i] ? HS_MAX[i] : v);
     home_apply();
-    if (i == HS_LOWCUT) say(hs[i] ? "LOWCUT: OUT -12 DB AT 55 HZ, USB WHOLE" : "LOWCUT OFF: ALL THE LOWS");
+    if (i == HS_OUTPUT) say(hs[i] == OUT_AUTO ? "AUTO OUTPUT" : hs[i] == OUT_SPEAKER ? "SPEAKER" : "HEADPHONES / LINE");
     if (i == HS_RATE) say(hs[i] ? "USB AUDIO: THIS RATE ONLY" : "USB AUDIO: THE COMPUTER'S RATE");
 }
 COLD static void sb_view(ui_view *v)                    /* SOUNDS: the category, its page, the 16 sounds as tiles */
@@ -2172,7 +2174,7 @@ COLD static void proj_extra(project_extra *xp)
     x.midi[0] = MC.in; x.midi[1] = MC.sync; x.midi[2] = MC.out; x.midi[3] = MC.clk_out; x.midi[4] = MC.dmap;
     x.midi[5] = (uint8_t)(rec_mode | rec_keep << 1); x.midi[6] = rec_bars; x.midi[7] = rec_count;   /* (the REC screen's, kept with them; 3.3.6: bit 1 REC KEEP) */
     memset(x.home, 0xFF, sizeof x.home);
-    for (int i = 0; i < HS_N; i++) x.home[i] = hs[i];
+    for (int i = 0; i < HS_N; i++) x.home[i] = i == HS_OUTPUT ? OUT_AUTO : hs[i];
     for (int i = 0; i < 7; i++) x.tex[i] = S.tx[i];
     for (int i = 0; i < 4; i++) x.fxv[i] = fxv[i];
     x.tex[7] = 0;
@@ -2219,14 +2221,14 @@ COLD static void fm6_bank_poll(void)
 /* the settings in effect: the low cut, the filters' resonance, the second core */
 COLD static void home_apply(void)
 {
-    S.lowcut = (uint8_t)(hs[HS_LOWCUT] ? 2 : 0); S.flt_q = 0.75f + 0.45f * (float)hs[HS_RESO];
+    S.flt_q = 0.75f + 0.45f * (float)hs[HS_RESO];
     S.usb_full = hs[HS_USB]; usb_audio_rate(hs[HS_RATE]);
 }
 static int home_had;                                  /* the settings came from a project (else: SLOOP's, at power-on) */
 COLD static void home_from(const uint8_t *h)
 {
     home_had = 1;
-    for (int i = 0; i < HS_N; i++) hs[i] = h[i] <= HS_MAX[i] ? h[i] : hs[i];
+    for (int i = 0; i < HS_N; i++) if (i != HS_OUTPUT && h[i] <= HS_MAX[i]) hs[i] = h[i];
     if (h[40] <= 16) m_rmch = h[40];
     if (h[41] <= 16) m_fxch = h[41];
     if (h[42] >= 1 && h[42] <= 12) m_bend = h[42];
@@ -5165,7 +5167,7 @@ COLD __attribute__((noinline)) static void boot_flash(void)
         BOOT_STEP(15);
         sloop_set ss;                                     /* none of ours yet: SLOOP 2.8's menu and calibration */
         if (!home_had && sloop_settings(flash_read, sbuf, &ss)) {
-            hs[HS_LOWCUT] = ss.lowcut; hs[HS_LIGHTS] = ss.lights; hs[HS_KEYS] = ss.keys; hs[HS_NOTES] = ss.notes;
+            hs[HS_LIGHTS] = ss.lights; hs[HS_KEYS] = ss.keys; hs[HS_NOTES] = ss.notes;
             hs[HS_USB] = ss.usb_full; hs[HS_RATE] = ss.usb_rate; hs[HS_CORE2] = ss.core2; hs[HS_ACCEL] = ss.accel;
             if (ss.theme_on && theme_ok()) scr_color = UI_NTHEMES; else if (ss.palette) scr_color = (uint8_t)(1 + ss.palette);   /* (its COLOR, if not the first) */
             color_apply();
@@ -5248,7 +5250,6 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     mp_usb.sxe = ed_rx; mp_usb.sxe_cap = sizeof ed_rx;
     usb_midi_open();                                      /* (25 ms: before the sound) */
     trs_midi_open();
-    if (!boot_msg && hs[HS_LOWCUT]) boot_msg = "SPEAKER LOWCUT ON: HOME > AUDIO";   /* (4.0.2, issue #11: a low cut no one saw) */
     splash_bad = (uint8_t)(!two || crash_msg[0]); splash_say = !two ? "CORE 2: SILENT" : crash_msg[0] ? crash_msg : safe_start ? "SAFE START: AN EMPTY PROJECT" : boot_msg;   /* (3.3: no popup with the name and version) */
     if ((panel_raw_buttons() & 3u) == 3u) { cal_start(); if (splash_bad) say_bad(splash_say); }   /* OCT- and OCT+ held: the calibration, as on SLOOP */
     else { splash_on = 1; splash_t0 = time_ticks(); }
@@ -5316,8 +5317,17 @@ static void audio_half(void)
     static float speaker[8];
     int wireless = s3_bt_feed(h, HALF_FRAMES);
     if (wireless) memset(h,0,2u*HALF_FRAMES*sizeof(*h));
-    if (S.lowcut && !wireless) {
-        snd_speaker(h, HALF_FRAMES, speaker);
+    static output_jack jack;
+    static int wet;
+#ifdef HOST
+    int phones = -1;
+#else
+    /* PB5 active low, read only. See fm1-base/bsp/boards/fm1/fm1_jack.h. */
+    int phones = !(GPIO(PB, G_IN) & (1u << 5));
+#endif
+    int target = output_speaker(&jack, phones, hs[HS_OUTPUT]);
+    if ((target || wet) && !wireless) {
+        snd_speaker(h, HALF_FRAMES, speaker, target - wet);
         /* Fade the filter tail too, before clearing its history on load. */
         if (ay_quiet) for (uint32_t i = 0; i < HALF_FRAMES; ++i) {
             float gain = (float)(HALF_FRAMES - 1u - i) / HALF_FRAMES;
@@ -5325,7 +5335,8 @@ static void audio_half(void)
             h[2*i+1] = (int32_t)(h[2*i+1] * gain);
         }
     }
-    if (!S.lowcut || wireless || ay_quiet) memset(speaker, 0, sizeof speaker);
+    wet = target && !wireless && !ay_quiet;
+    if (!wet) memset(speaker, 0, sizeof speaker);
     if (audio_playing_half() != pl) late++;
     audio_half_done();
     uint32_t pct = (time_ticks() - t0) * 100u / half_ticks;

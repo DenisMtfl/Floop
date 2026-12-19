@@ -587,8 +587,9 @@ static float duck_gain(const gb_sound *s, float pos)
 /* Analog speaker only. Feed the second harmonic of the low band back
  * before the DC-blocking high pass. USB and Bluetooth have already taken
  * the dry stereo signal. State belongs to the output, not individual tracks. */
-void snd_speaker(int32_t *pcm, int frames, float st[8])
+void snd_speaker(int32_t *pcm, int frames, float st[8], int transition)
 {
+    float step = transition ? 1.0f / frames : 0;
     float l1 = st[4], l2 = st[5];
     for (int i = 0; i < frames; ++i) {
         float l = pcm[2*i] * (1.0f/8388607), r = pcm[2*i+1] * (1.0f/8388607);
@@ -610,6 +611,12 @@ void snd_speaker(int32_t *pcm, int frames, float st[8])
             if (excess > 0) {
                 float y = 0.42f + excess / (1.0f + 12.5f * excess);
                 x = x < 0 ? -y : y;
+            }
+            /* Crossfade the analog branch over one DMA half on a change. */
+            if (transition) {
+                float t = (i + 1) * step;
+                float dry = c ? r : l;
+                x = transition > 0 ? dry + t*(x-dry) : x + t*(dry-x);
             }
             pcm[2*i+c] = (int32_t)(x * 8388607.0f);
         }
