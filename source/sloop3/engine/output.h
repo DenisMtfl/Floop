@@ -18,3 +18,14 @@ static inline int output_speaker(output_jack *j, int headphones, int mode)
     }
     return mode == OUT_AUTO ? j->speaker : mode == OUT_SPEAKER;
 }
+
+/* Only the analog output owns this state. USB and A2DP tap the mix upstream. */
+enum { OUTPUT_FRAMES = 256, SPEAKER_STATE = 10 };
+typedef struct {
+    float filter[SPEAKER_STATE];
+    output_jack jack;
+    uint8_t wet, wireless, resume;
+} output_state;
+
+void snd_speaker(int32_t *pcm, int frames, float state[SPEAKER_STATE], int transition);
+void output_process(output_state *o, int32_t *pcm, int phones, int mode, int wireless, int quiet);

@@ -1046,13 +1046,75 @@ static void usb_pcm_test(void)
     CHECK(left && !right && !dac, "USB FULL stereo order and independence from master");
 }
 
-static void speaker_test(void)
+static void route_test(void)
 {
-    float state[8] = {0};
+    output_state o = {0};
+    int32_t pcm[2*OUTPUT_FRAMES], ref[2*OUTPUT_FRAMES];
+    for (int i = 0; i < OUTPUT_FRAMES; ++i) {
+        ref[2*i] = 2097152;
+        ref[2*i+1] = -2097152;
+    }
+    memcpy(pcm, ref, sizeof pcm);
+    output_process(&o, pcm, 1, OUT_AUTO, 0, 0);
+    CHECK(!memcmp(pcm, ref, sizeof pcm), "wired signal changed");
+    int leak = 0;
+    for (int b = 0; b < 24; ++b) {
+        memcpy(pcm, ref, sizeof pcm);
+        output_process(&o, pcm, 0, OUT_AUTO, b%3 == 0, 0);
+        for (int i = 0; i < 2*OUTPUT_FRAMES; ++i) leak |= pcm[i];
+    }
+    CHECK(!leak && o.jack.speaker, "short radio gaps must stay silent and jack sensing must continue");
+    int prev = 0, maxstep = 0, bad = 0;
+    for (int b = 0; b < 6; b++) {
+        memcpy(pcm, ref, sizeof pcm);
+        output_process(&o, pcm, 0, OUT_FLAT, 0, 0);
+        if (!b) CHECK(!pcm[0] && !pcm[1], "return must start at zero");
+        for (int i = 0; i < OUTPUT_FRAMES; ++i) {
+            int step = pcm[2*i] - prev;
+            if (step > maxstep) maxstep = step;
+            if (step < 0 || pcm[2*i] > ref[2*i] || pcm[2*i] != -pcm[2*i+1]) bad++;
+            prev = pcm[2*i];
+        }
+    }
+    printf("Analog return max step %d of %d, end %d\n", maxstep, ref[0], prev);
+    CHECK(!bad && maxstep < 2100 && prev == ref[0], "return was not smooth or did not reach full level");
+    memcpy(pcm, ref, sizeof pcm);
+    output_process(&o, pcm, 0, OUT_FLAT, 0, 0);
+    CHECK(!memcmp(pcm, ref, sizeof pcm), "flat mode no longer transparent");
+    for (int b = 0; b < 5; ++b) {
+        memcpy(pcm, ref, sizeof pcm);
+        output_process(&o, pcm, 0, OUT_AUTO, b == 0, 0);
+    }
+    CHECK(o.wet && o.resume && pcm[0], "speaker should be fading back");
+    memcpy(pcm, ref, sizeof pcm);
+    output_process(&o, pcm, 0, OUT_AUTO, 1, 0);
+    for (int i = 0; i < 2*OUTPUT_FRAMES; ++i) leak |= pcm[i];
+    CHECK(!leak && !o.wet && o.wireless, "reconnection should cancel the analog return");
+    for (int b = 0; b < 22; ++b) {
+        memset(pcm, 0, sizeof pcm);
+        output_process(&o, pcm, 1, OUT_AUTO, 1, 0);
+    }
+    CHECK(!o.jack.speaker, "detect cable while wireless");
+    for (int b = 0; b < 9; ++b) {
+        memcpy(pcm, ref, sizeof pcm);
+        output_process(&o, pcm, 1, OUT_AUTO, 0, 0);
+    }
+    CHECK(!o.wet && !memcmp(pcm, ref, sizeof pcm), "return to newly plugged headphones");
+    output_process(&o, pcm, 1, OUT_SPEAKER, 0, 0);
+    memset(pcm, 0, sizeof pcm);
+    output_process(&o, pcm, 1, OUT_SPEAKER, 0, 1);
+    CHECK(!o.wet && !pcm[2*OUTPUT_FRAMES-1] && !pcm[2*OUTPUT_FRAMES-2], "load should end in silence");
+    for (int i = 0; i < SPEAKER_STATE; ++i) bad += o.filter[i] != 0;
+    CHECK(!bad, "stale filter history after quiet load");
+}
+
+static double speaker_harmonic(int hz)
+{
+    float state[SPEAKER_STATE] = {0};
     double real = 0, imag = 0;
     int bad = 0;
     for (int i = 0; i < GB_SR; ++i) {
-        double phase = 6.283185307179586 * 55 * i / GB_SR;
+        double phase = 6.283185307179586 * hz * i / GB_SR;
         out[0] = out[1] = (int32_t)(838860.7 * sin(phase));
         snd_speaker(out, 1, state, 0);
         if (out[0] != out[1] || abs(out[0]) > 4194304) ++bad;
@@ -1062,8 +1124,17 @@ static void speaker_test(void)
         }
     }
     double harmonic = sqrt(real*real + imag*imag) * 4 / GB_SR / 8388607;
-    printf("Speaker 55 Hz input, 110 Hz amplitude %.5f\n", harmonic);
-    CHECK(!bad && harmonic > 0.005 && harmonic < 0.04, "speaker harmonic or stereo bounds");
+    CHECK(!bad, "speaker stereo and peak bounds");
+    return harmonic;
+}
+
+static void speaker_test(void)
+{
+    float state[SPEAKER_STATE] = {0};
+    double bass = speaker_harmonic(55), lead = speaker_harmonic(440);
+    printf("Speaker 2nd harmonic, 55 Hz %.6f, 440 Hz %.6f\n", bass, lead);
+    CHECK(bass > 0.034 && bass < 0.04, "speaker bass harmonic");
+    CHECK(lead < 0.002 && speaker_harmonic(1000) < 0.0001, "speaker added too much upper octave");
     memset(state, 0, sizeof state);
     out[0] = 8388607; out[1] = -8388607;
     snd_speaker(out, 1, state, 0);
@@ -1081,7 +1152,7 @@ static void speaker_test(void)
     CHECK(!output_speaker(&j, 0, OUT_FLAT), "line override");
     output_jack host = {0}, plugged = {0};
     CHECK(!output_speaker(&host, -1, OUT_AUTO) && !output_speaker(&plugged, 1, OUT_AUTO), "host and headphones at boot");
-    float filter[8] = {0};
+    float filter[SPEAKER_STATE] = {0};
     int32_t buf[512];
     for (int i = 0; i < 512; i++) buf[i] = 1048576;
     snd_speaker(buf, 256, filter, 1);
@@ -1112,7 +1183,7 @@ static void allocation_test(void)
 int main(void)
 {
     smp_bank_load("assets/samples-bt.bin");
-    speaker_test(); allocation_test(); prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
+    speaker_test(); route_test(); allocation_test(); prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

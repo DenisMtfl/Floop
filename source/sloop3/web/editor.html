@@ -203,10 +203,13 @@ let ask = function (cmd, raw = []) {
 };
 const fail = e => log(L('bad') + (e && e.message || e), 'bad');
 /* ---------------------------------------------------------------- the device */
-const NTRK = 5, SHOWN = [0, 1, 2, 4, 3], DRUM_T = 3;               /* the tracks as the FM-1 shows them: synths 1-4, the drums 5th */
-const TCOL = ['var(--t1)', 'var(--t2)', 'var(--t3)', 'var(--t5)', 'var(--t4)'];   /* (by the track inside) */
-const trkName = t => t === DRUM_T ? L('drums') : L('track') + (SHOWN.indexOf(t) + 1);
-const ENGINES = ['ANALOG', 'DRUM', 'DIGITAL', 'LOFI', 'PHASE', 'WHEEL', 'NOISE', 'VOICE', 'TRIO', 'PHYS', 'FM6', 'SAMPLE', 'GRAIN', 'SLICE'];
+const NTRK = 6, SHOWN = [0, 1, 2, 4, 3, 5], DRUM_T = 3, DRUM_B = 5;
+const isKitTrack = t => t === DRUM_T || t === DRUM_B;
+const activeKit = () => curTrk === DRUM_B ? DRUM_B : DRUM_T;
+const trackChannel = t => t === DRUM_B ? 10 : t === DRUM_T ? 9 : SHOWN.indexOf(t);
+const TCOL = ['var(--t1)', 'var(--t2)', 'var(--t3)', 'var(--t5)', 'var(--t4)', '#28d3e0'];   /* (by the track inside) */
+const trkName = t => isKitTrack(t) ? L('drums') + (t === DRUM_B ? ' B' : ' A') : L('track') + (SHOWN.indexOf(t) + 1);
+const ENGINES = ['ANALOG', 'DRUM', 'DIGITAL', 'LOFI', 'PHASE', 'WHEEL', 'NOISE', 'VOICE', 'TRIO', 'PHYS', 'FM6', 'SAMPLE', 'GRAIN', 'SLICE', 'PRISM'];
 const PADS = ['KICK', 'KICK2', 'SNARE', 'CLAP', 'HAT', 'OPEN', 'PEDAL', 'RIM', 'SNR 2', 'TOM L', 'TOM H', 'CRASH', 'RIDE', 'SHAKE', 'CONGA', 'BELL'];
 const GM_PAD = [36, 35, 38, 39, 42, 46, 44, 37, 40, 41, 48, 49, 51, 70, 63, 56];
 const BTN = { OCTD: 0, OCTU: 1, FX: 2, SEL: 3, ENV: 4, LFO: 5, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, ARP: 10, SEQ: 11, PLAY: 12, REC: 13 };
@@ -251,8 +254,8 @@ async function layerKey(b, k) { await live(1, b, 1); await sleep(40); await live
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* notes to the FM-1 as MIDI: the synths on channels 1-4 (as shown), the drums on 10 (GM) */
 function noteOut(t, n, vel, on) {
-  if (!out) return; const ch = t === DRUM_T ? 9 : SHOWN.indexOf(t);
-  const k = t === DRUM_T ? GM_PAD[n & 15] : n;
+  if (!out) return; const ch = trackChannel(t);
+  const k = isKitTrack(t) ? GM_PAD[n & 15] : n;
   out.send(on ? [0x90 | ch, k & 127, clamp(vel, 1, 127)] : [0x80 | ch, k & 127, 0]);
 }
 function allNotesOff() { if (!out) return; for (let c = 0; c < 16; c++) out.send([0xB0 | c, 123, 0]); }
@@ -500,7 +503,7 @@ function mkStrip(t, full) {
   const dly = knob({ label: 'DLY', id: id + '.dly', color: TCOL[t], onChange: v => send(3, v) });
   const rev = knob({ label: 'REV', id: id + '.rev', color: TCOL[t], onChange: v => send(4, v) });
   const k1 = el('div', 'knobs'); k1.append(pan, flt); const k2 = el('div', 'knobs'); k2.append(cho, dly, rev);
-  let drv = null; if (full && t !== DRUM_T) { drv = knob({ label: 'DRIVE', id: id + '.drive', color: TCOL[t], onChange: v => send(8, v) }); k1.appendChild(drv); }
+  let drv = null; if (full && !isKitTrack(t)) { drv = knob({ label: 'DRIVE', id: id + '.drive', color: TCOL[t], onChange: v => send(8, v) }); k1.appendChild(drv); }
   const m = button('M', () => act(4, t, 6, LV && LV.t[t].mute ? 0 : 1), 'sm red', 'mute', id + '.mute');
   const so = button('S', () => act(4, t, 7, LV && LV.t[t].solo ? 0 : 1), 'sm grn', 'solo', id + '.solo');
   const ms = el('div', 'row'); ms.append(m, so);
@@ -630,9 +633,10 @@ function drawLive() {
     const d = el('div', 'pad', n); d.style.setProperty('--c', TCOL[DRUM_T]); let roll = 0;
     const dn = vel => {
       d.classList.add('cur');
-      if (LIVE.padMode === 2) { padErase(p); return; }
-      noteOut(DRUM_T, p, vel, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 80);
-      if (LIVE.padMode === 1) { const every = () => 60000 / ((LV ? LV.bpm : 120) * LIVE.rollRate); const go = () => { noteOut(DRUM_T, p, vel, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 40); roll = setTimeout(go, every()); }; roll = setTimeout(go, every()); }
+      const kit = activeKit();
+      if (LIVE.padMode === 2) { padErase(p, kit); return; }
+      noteOut(kit, p, vel, 1); setTimeout(() => noteOut(kit, p, 0, 0), 80);
+      if (LIVE.padMode === 1) { const every = () => 60000 / ((LV ? LV.bpm : 120) * LIVE.rollRate); const go = () => { noteOut(kit, p, vel, 1); setTimeout(() => noteOut(kit, p, 0, 0), 40); roll = setTimeout(go, every()); }; roll = setTimeout(go, every()); }
     };
     const up = () => { d.classList.remove('cur'); clearTimeout(roll); roll = 0; };
     d.addEventListener('pointerdown', ev => { if (learnMode) return; d.setPointerCapture(ev.pointerId); const rc = d.getBoundingClientRect(); dn(clamp(Math.round(127 - (ev.clientY - rc.top) / rc.height * 90), 30, 127)); });
@@ -708,9 +712,9 @@ function morph() {
   sceneApply(s, morphLast); morphLast = s;
 }
 /* a pad held in ERASE: its hits out of the drum pattern playing */
-async function padErase(p) {
-  try { const P = await patRead(DRUM_T, 255); const n = P.notes.length; P.notes = P.notes.filter(x => (x.note & 15) !== p);
-    if (P.notes.length !== n) { await patWrite(DRUM_T, P.pt, P.steps, P.notes); log(PADS[p] + ': −' + (n - P.notes.length), 'ok'); } } catch (e) { fail(e); }
+async function padErase(p, kit) {
+  try { const P = await patRead(kit, 255); const n = P.notes.length; P.notes = P.notes.filter(x => (x.note & 15) !== p);
+    if (P.notes.length !== n) { await patWrite(kit, P.pt, P.steps, P.notes); log(PADS[p] + ': −' + (n - P.notes.length), 'ok'); } } catch (e) { fail(e); }
 }
 /* the set list: a project into its place, opened, at its tempo */
 async function setCue(s, go) {
@@ -770,7 +774,7 @@ function liveKey(ev, down) {
     const m = /^Digit([1-8])$/.exec(c); if (m) { act(6, 255, +m[1] - 1); ev.preventDefault(); return; }
   }
   if (c === 'KeyF') { act(15, down ? 1 : 0); return; }
-  if (down && (c === 'ArrowLeft' || c === 'ArrowRight')) { ev.preventDefault(); const i = SHOWN.indexOf(curTrk), j = clamp(i + (c === 'ArrowLeft' ? -1 : 1), 0, 4); act(9, SHOWN[j]); return; }
+  if (down && (c === 'ArrowLeft' || c === 'ArrowRight')) { ev.preventDefault(); const i = SHOWN.indexOf(curTrk), j = clamp(i + (c === 'ArrowLeft' ? -1 : 1), 0, NTRK - 1); act(9, SHOWN[j]); return; }
   if (c === 'ArrowUp' || c === 'ArrowDown') { ev.preventDefault(); btnDown(c === 'ArrowUp' ? BTN.OCTU : BTN.OCTD, down ? 1 : 0); return; }
   const k = PC_KEYS.indexOf(c);
   if (k >= 0 && !ev.shiftKey) { ev.preventDefault(); if (down) { if (pcHeld.has(k)) return; pcHeld.add(k); } else pcHeld.delete(k); const key = LIVE.kb && LIVE.kb.keys[k]; if (key) (down ? key.hold.d : key.hold.u)(); }
@@ -875,7 +879,7 @@ function randomize() {
   sendAll(v).catch(fail);
 }
 function drawBrowser() {
-  const L1 = SND.list; if (!L1) return; L1.innerHTML = ''; const f = SND.filter.trim().toUpperCase(), drum = SND.t === DRUM_T;
+  const L1 = SND.list; if (!L1) return; L1.innerHTML = ''; const f = SND.filter.trim().toUpperCase(), drum = isKitTrack(SND.t);
   const cur = LV ? LV.t[SND.t].preset & 0x7FFF : -1;
   const kindName = k => (NAMES.kinds[k] || {}).name || '';
   let last = -1;
@@ -896,7 +900,7 @@ async function choose(k) { try { await live(10, SND.t, k & 255, k >> 8); await s
 /* the sound into one of your places: your sounds' file read, that place rewritten, the file written back */
 async function keepSound(place, name, kind) {
   const s = SND.s; if (!s) return;
-  if (SND.t === DRUM_T) { log(L('drumNo'), 'bad'); return; }
+  if (isKitTrack(SND.t)) { log(L('drumNo'), 'bad'); return; }
   try {
     const f = await fileRead(1, 0); if (f[0] !== 0x53 || f[1] !== 0x33 || f[2] !== 0x55 || f[3] !== 0x53) throw new Error(L('err')[5]);
     const r = new Uint8Array(80), tk = LV ? LV.t[SND.t] : { cho: 0, dly: 0, rev: 0 };
@@ -942,8 +946,8 @@ words({
   songRead: 'LIRE', songSend: 'ENVOYER', songLen: 'LONGUEUR (mesures)', addLine: '+ ligne', bar: 'mesure', songSent: 'Song envoyée : ', lines: ' lignes'
 });
 const R = { t: 0, pt: 255, follow: true, P: null, lo: 48, rows: 30, sel: new Set(), grid: 96, len: 96, vel: 100, lockP: 48, drag: null, hist: [], fut: [], clip: null, d: null };
-const RH = () => R.t === DRUM_T ? 22 : 15, VH = 64, KH = 64, X0 = 58;
-const drumT = () => R.t === DRUM_T;
+const RH = () => isKitTrack(R.t) ? 22 : 15, VH = 64, KH = 64, X0 = 58;
+const drumT = () => isKitTrack(R.t);
 async function rollLoad() {
   if (!info) return;
   try {
@@ -1175,10 +1179,10 @@ async function midiFile(pat) {
     const tracks = []; let bpm = 120;
     for (const t of SHOWN) {
       const P = await patRead(t, pat); bpm = P.bpm || bpm;
-      const ch = t === DRUM_T ? 9 : SHOWN.indexOf(t), ev = [], end = P.steps * 96;
-      for (const n of P.notes) { const k = t === DRUM_T ? GM_PAD[n.note & 15] : n.note, off = Math.min(end, n.at + Math.max(1, t === DRUM_T ? 48 : n.len)); ev.push([n.at, 1, [0x90 | ch, k, clamp(n.vel, 1, 127)]], [off, 0, [0x80 | ch, k, 0]]); }
+      const ch = trackChannel(t), ev = [], end = P.steps * 96;
+      for (const n of P.notes) { const k = isKitTrack(t) ? GM_PAD[n.note & 15] : n.note, off = Math.min(end, n.at + Math.max(1, isKitTrack(t) ? 48 : n.len)); ev.push([n.at, 1, [0x90 | ch, k, clamp(n.vel, 1, 127)]], [off, 0, [0x80 | ch, k, 0]]); }
       ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      const nm = t === DRUM_T ? 'DRUMS' : 'TRACK ' + (SHOWN.indexOf(t) + 1), d = [0, 0xFF, 0x03, ...vlq(nm.length), ...[...nm].map(c => c.charCodeAt(0))];
+      const nm = isKitTrack(t) ? trkName(t) : 'TRACK ' + (SHOWN.indexOf(t) + 1), d = [0, 0xFF, 0x03, ...vlq(nm.length), ...[...nm].map(c => c.charCodeAt(0))];
       let at = 0; for (const [tk, , m] of ev) { d.push(...vlq(tk - at), ...m); at = tk; }
       d.push(...vlq(Math.max(0, end - at)), 0xFF, 0x2F, 0); tracks.push(d);
     }
@@ -1233,15 +1237,15 @@ const SONG = { n: 0, len: 0, play: 0, rec: 0, e: [] };
 async function songRead() {
   try { let first = 0; SONG.e = [];
     do { const b = await ask(ED.SONG, [first]); SONG.n = b[1]; SONG.len = u16(b, 2); SONG.play = b[4]; SONG.rec = b[5]; const cnt = b[6];
-      for (let i = 0; i < cnt; i++) { const o = 7 + 8 * i; SONG.e.push({ bar: u16(b, o), mute: b[o + 2], pat: [b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7]] }); }
+      for (let i = 0; i < cnt; i++) { const o = 7 + 9 * i; SONG.e.push({ bar: u16(b, o), mute: b[o + 2], pat: [b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7], b[o + 8]] }); }
       first += cnt; if (!cnt) break; } while (first < SONG.n);
     drawSongTable();
   } catch (e) { fail(e); }
 }
 async function songSend() {
   try { SONG.e.sort((a, b) => a.bar - b.bar); const n = SONG.e.length; let first = 0;
-    do { const part = SONG.e.slice(first, first + 60), raw = [first, n, SONG.len & 255, SONG.len >> 8];
-      for (const e of part) raw.push(e.bar & 255, e.bar >> 8, e.mute, ...e.pat); await ask(ED.SONG, raw); first += 60; } while (first < n);
+    do { const part = SONG.e.slice(first, first + 54), raw = [first, n, SONG.len & 255, SONG.len >> 8];
+      for (const e of part) raw.push(e.bar & 255, e.bar >> 8, e.mute, ...e.pat); await ask(ED.SONG, raw); first += 54; } while (first < n);
     log(L('songSent') + n + L('lines'), 'ok'); songRead();
   } catch (e) { fail(e); }
 }
@@ -1251,7 +1255,7 @@ function drawSong() {
   const r = el('div', 'tools'); SONG.lenIn = el('input', 'num'); SONG.lenIn.type = 'number'; SONG.lenIn.min = 0; SONG.lenIn.max = 9999; SONG.lenIn.onchange = () => SONG.len = clamp(+SONG.lenIn.value | 0, 0, 65535);
   SONG.bPlay = button(L('songMode'), () => layerKey(BTN.SAVE, WHITE_KEY[12]).then(songRead).catch(fail)); SONG.bRec = button(L('songRec'), () => layerKey(BTN.SAVE, WHITE_KEY[13]).then(songRead).catch(fail), 'red');
   r.append(button(L('songRead'), songRead), button(L('songSend'), songSend, 'pri'), el('span', 'dim', L('songLen')), SONG.lenIn,
-    button(L('addLine'), () => { const l = SONG.e[SONG.e.length - 1]; SONG.e.push(l ? { bar: l.bar + 4, mute: l.mute, pat: l.pat.slice() } : { bar: 0, mute: 0, pat: [0, 0, 0, 0, 0] }); SONG.len = Math.max(SONG.len, SONG.e[SONG.e.length - 1].bar + 4); drawSongTable(); }), SONG.bPlay, SONG.bRec);
+    button(L('addLine'), () => { const l = SONG.e[SONG.e.length - 1]; SONG.e.push(l ? { bar: l.bar + 4, mute: l.mute, pat: l.pat.slice() } : { bar: 0, mute: 0, pat: Array(NTRK).fill(0) }); SONG.len = Math.max(SONG.len, SONG.e[SONG.e.length - 1].bar + 4); drawSongTable(); }), SONG.bPlay, SONG.bRec);
   c.appendChild(r); SONG.tb = el('table', 'tb'); c.appendChild(SONG.tb); drawSongTable();
 }
 function drawSongTable() {
@@ -1275,10 +1279,10 @@ liveHooks.push(st => { if (SONG.bPlay && $('tab_song').classList.contains('on'))
 words({
   fxShared: 'Shared effects', fxHelp: 'The delay, the reverb and the chorus the tracks send to (FX tapped on the FM-1: DELAY, REV · CHO). TIME follows the tempo.',
   dTime: 'DLY TIME', dColr: 'DLY COLR', dMix: 'DLY MIX', rDamp: 'REV DAMP', cRate: 'CHO RATE',
-  setTitle: 'Settings of the FM-1', setHelp: 'As in HOME held + SELECT and GLO (MIDI). Each change is made at once and kept with the FM-1\'s settings.', reread: '↻',
+  setTitle: 'Settings of the FM-1', setHelp: 'As in HOME held + SELECT and GLO (MIDI). Changes apply immediately. OUTPUT resets to AUTO at startup.', reread: '↻',
   sScreen: 'Screen', sLights: 'Lights and keys', sAudio: 'Audio', sMidi: 'MIDI', sRec: 'Recording', sInfo: 'The FM-1',
   color: 'COLOR', yours: 'YOURS', calOk: 'calibration: ', learnt: 'MIDI LEARN: ', ccs: ' CC(s) learnt',
-  hsHelp: ['The screen\'s movement eased (ACCEL).', 'How bright the lights are.', 'Which keys light: OFF, the C keys, the white keys, all.', 'The notes\' names on the keys.', 'SPEAKER: for the FM-1\'s own speaker (the drums\' lows made audible). OFF on headphones.',
+  hsHelp: ['The screen\'s movement eased (ACCEL).', 'How bright the lights are.', 'Which keys light: OFF, the C keys, the white keys, all.', 'The notes\' names on the keys.', 'AUTO follows the headphone jack. SPKR applies speaker processing. FLAT keeps the full range. USB and Bluetooth always bypass it.',
     'USB audio: the master only, or FULL (each track).', 'USB audio rate: the computer\'s, or this one only.', 'The filter\'s resonance limit (OFF: none).', 'PREVIEW: a sound heard when chosen.', 'CORE 2: the second core plays half the voices.'],
   mIn: 'MIDI IN', mSync: 'SYNC', mOut: 'MIDI OUT', mClk: 'CLOCK OUT', mDmap: 'DRUM MAP', mRmch: 'REMOTE CH', mFxch: 'FX CH', mBend: 'BEND', rMode: 'REC MODE', rBars: 'REC BARS', rCount: 'COUNT-IN', rKeep: 'Track changed while recording', rKeepHelp: 'STOP: REC stops (the default). KEEP: the take goes on, on the new track. On the FM-1: GLO, REC 6/6.',
   mHelp: 'IN: the notes received play the tracks on their channels (TRACKS) or the track chosen (SEL). SYNC: the FM-1\'s tempo, or an external MIDI clock. OUT: the keys, or the sequencer too. DRUM MAP: the drums\' notes, GM or the pads in order. REMOTE CH / FX CH: a channel that remote-controls the FM-1 (0: off). BEND: in semitones.',
@@ -1286,10 +1290,10 @@ words({
 }, {
   fxShared: 'Effets partagés', fxHelp: 'Le delay, la réverb et le chorus où envoient les pistes (FX tapé sur le FM-1 : DELAY, REV · CHO). TIME suit le tempo.',
   dTime: 'DLY TIME', dColr: 'DLY COLR', dMix: 'DLY MIX', rDamp: 'REV DAMP', cRate: 'CHO RATE',
-  setTitle: 'Réglages du FM-1', setHelp: 'Comme dans HOME tenu + SELECT et GLO (MIDI). Chaque changement est fait tout de suite et gardé avec les réglages du FM-1.', reread: '↻',
+  setTitle: 'Réglages du FM-1', setHelp: 'Comme dans HOME tenu + SELECT et GLO (MIDI). Les réglages sont immédiats. OUTPUT revient sur AUTO au démarrage.', reread: '↻',
   sScreen: 'Écran', sLights: 'Lumières et touches', sAudio: 'Audio', sMidi: 'MIDI', sRec: 'Enregistrement', sInfo: 'Le FM-1',
   color: 'COULEUR', yours: 'LE TIEN', calOk: 'calibrage : ', learnt: 'MIDI LEARN : ', ccs: ' CC appris',
-  hsHelp: ['Le mouvement de l\'écran adouci (ACCEL).', 'La luminosité des lumières.', 'Quelles touches s\'allument : OFF, les do, les blanches, toutes.', 'Le nom des notes sur les touches.', 'SPEAKER : pour le haut-parleur du FM-1 (les graves de la batterie rendus audibles). OFF au casque.',
+  hsHelp: ['Le mouvement de l\'écran adouci (ACCEL).', 'La luminosité des lumières.', 'Quelles touches s\'allument : OFF, les do, les blanches, toutes.', 'Le nom des notes sur les touches.', 'AUTO détecte la prise casque. SPKR active le traitement du haut-parleur. FLAT conserve toute la bande audio. USB et Bluetooth ignorent ce traitement.',
     'Audio USB : le master seul, ou FULL (chaque piste).', 'Fréquence de l\'audio USB : celle de l\'ordinateur, ou celle-ci seulement.', 'La limite de résonance du filtre (OFF : aucune).', 'PREVIEW : un son entendu quand il est choisi.', 'CORE 2 : le second cœur joue la moitié des voix.'],
   mIn: 'MIDI IN', mSync: 'SYNC', mOut: 'MIDI OUT', mClk: 'CLOCK OUT', mDmap: 'DRUM MAP', mRmch: 'CANAL REMOTE', mFxch: 'CANAL FX', mBend: 'BEND', rMode: 'MODE REC', rBars: 'MESURES REC', rCount: 'DÉCOMPTE', rKeep: 'Piste changée en enregistrant', rKeepHelp: 'STOP : le REC s\'arrête (par défaut). KEEP : la prise continue, sur la nouvelle piste. Sur le FM-1 : GLO, REC 6/6.',
   mHelp: 'IN : les notes reçues jouent les pistes sur leurs canaux (TRACKS) ou la piste choisie (SEL). SYNC : le tempo du FM-1, ou une horloge MIDI externe. OUT : les touches, ou le séquenceur aussi. DRUM MAP : les notes de la batterie, GM ou les pads dans l\'ordre. CANAL REMOTE / FX : un canal qui pilote le FM-1 (0 : aucun). BEND : en demi-tons.',
@@ -1319,8 +1323,13 @@ function drawMixer() {
 const MIX = { strips: [], upd(st) { if (!$('tab_mixer').classList.contains('on')) return; for (const s of MIX.strips) s.upd(st); if (MIX.m) { if (st.master !== 255) MIX.m[0].set(st.master); MIX.m[1].set(st.mfilt); MIX.m[2].set(st.dust); MIX.m[3].set(st.duck); } } };
 liveHooks.push(st => MIX.upd(st));
 /* the settings */
-const HS_NAMES = ['ACCEL', 'LIGHTS', 'KEYS', 'NOTES', 'SPEAKER', 'USB', 'RATE', 'RESO', 'PREVIEW', 'CORE 2'];
+const HS_NAMES = ['ACCEL', 'LIGHTS', 'KEYS', 'NOTES', 'OUTPUT', 'USB', 'RATE', 'RESO', 'PREVIEW', 'CORE 2'];
 const HS_VALS = [null, ['OFF', 'LOW', 'MID', 'HIGH'], ['OFF', 'C KEYS', 'WHITE', 'ALL'], null, null, ['MASTER', 'FULL'], ['AUTO', '44.1k', '48k'], null, null, null];
+/* ED_HOME gives the setting count at byte 51 and its maxima from 52.
+ * Until 3.13, setting 4 was a binary speaker switch. */
+function outputChoices(b) {
+  return b && b[51] > 4 && b[56] >= 2 ? ['AUTO', 'SPKR', 'FLAT'] : ['OFF', 'ON'];
+}
 const THEMES = ['NIGHT', 'GREEN', 'AMBER', 'CYAN', 'RED', 'MONO'];
 const SET = { ctl: [] };
 function setCtl(parent, name, id, vals, help) {           /* a setting: a select of its values */
@@ -1339,7 +1348,7 @@ function drawSettings() {
   let r = g(L('sScreen'));
   setCtl(r, L('color'), 40, () => [...THEMES, L('yours')]); setCtl(r, HS_NAMES[0], 0, () => onoff, L('hsHelp')[0]);
   r = g(L('sLights')); for (const i of [1, 2, 3]) setCtl(r, HS_NAMES[i], i, () => HS_VALS[i] || onoff, L('hsHelp')[i]);
-  r = g(L('sAudio')); for (const i of [4, 5, 6, 7, 8, 9]) setCtl(r, HS_NAMES[i], i, () => i === 7 ? ['OFF', ...[...Array(10)].map((_, k) => String(k + 1))] : HS_VALS[i] || onoff, L('hsHelp')[i]);
+  r = g(L('sAudio')); for (const i of [4, 5, 6, 7, 8, 9]) setCtl(r, HS_NAMES[i], i, () => i === 4 ? outputChoices(HOME.r) : i === 7 ? ['OFF', ...[...Array(10)].map((_, k) => String(k + 1))] : HS_VALS[i] || onoff, L('hsHelp')[i]);
   r = g(L('sMidi'), L('mHelp'));
   setCtl(r, L('mIn'), 32, () => ['OFF', 'TRACKS', 'SEL']); setCtl(r, L('mSync'), 33, () => ['INT', 'EXT']); setCtl(r, L('mOut'), 34, () => ['OFF', 'KEYS', 'SEQ']);
   setCtl(r, L('mClk'), 35, () => onoff); setCtl(r, L('mDmap'), 36, () => ['GM', 'PADS']);
@@ -1441,7 +1450,7 @@ function drawLibrary() {
       const kn = (NAMES.kinds[p.kind] || {}).name || ''; if (f && !p.name.includes(f) && !kn.includes(f)) continue;
       if (p.kind !== last) { last = p.kind; ll.appendChild(el('div', 'hd', kn)); }
       const d = el('div'); const n = el('span', '', p.name); n.style.flex = '1';
-      d.append(n, el('span', 'cat', ENGINES[p.eng] || ''), button('▶', () => act(10, kn === 'KIT' ? DRUM_T : curTrk === DRUM_T ? 0 : curTrk, p.i & 255, p.i >> 8), 'sm'), button('★', () => addFav(p.i), 'sm')); ll.appendChild(d);
+      d.append(n, el('span', 'cat', ENGINES[p.eng] || ''), button('▶', () => act(10, kn === 'KIT' ? activeKit() : isKitTrack(curTrk) ? 0 : curTrk, p.i & 255, p.i >> 8), 'sm'), button('★', () => addFav(p.i), 'sm')); ll.appendChild(d);
     }
   };
   q.oninput = draw; draw();
@@ -1454,10 +1463,10 @@ function drawKits() {
   const cards = el('div', 'cards'); P.appendChild(cards);
   const c = card(cards, L('kitsTitle'), '', L('kitsHelp'), 'wide');
   const kl = el('div', 'row'); c.appendChild(kl); KIT.btns = [];
-  for (const p of NAMES.presets.filter(p => (NAMES.kinds[p.kind] || {}).name === 'KIT')) { const b = button(p.name, () => act(10, DRUM_T, p.i & 255, p.i >> 8), 'sm'); b.dataset.i = p.i; kl.appendChild(b); KIT.btns.push(b); }
+  for (const p of NAMES.presets.filter(p => (NAMES.kinds[p.kind] || {}).name === 'KIT')) { const b = button(p.name, () => act(10, activeKit(), p.i & 255, p.i >> 8), 'sm'); b.dataset.i = p.i; kl.appendChild(b); KIT.btns.push(b); }
   /* (3.3.6) your kits: USR1-4 (a sample slot as a kit, by its sample's name) and SYN1-4, as on the FM-1 (SOUNDS, YOUR KITS) */
   const ul = el('div', 'row'); ul.style.marginTop = '8px'; ul.append(el('span', 'dim', L('yourKits'))); c.appendChild(ul);
-  const ukBtn = (kit, name, ok) => { const v = UK_BASE + kit, b = button(name, () => act(10, DRUM_T, v & 255, v >> 8), 'sm'); b.dataset.i = v; b.disabled = !ok; ul.appendChild(b); KIT.btns.push(b); };
+  const ukBtn = (kit, name, ok) => { const v = UK_BASE + kit, b = button(name, () => act(10, activeKit(), v & 255, v >> 8), 'sm'); b.dataset.i = v; b.disabled = !ok; ul.appendChild(b); KIT.btns.push(b); };
   (async () => { let sl = null; try { const b = await ask(ED.SAMPLE, [0]); sl = []; for (let i = 0; i < b[1]; i++) { const o = 3 + 11 * i; sl.push({ nz: b[o], name: str(b, o + 1, 8) }); } } catch (e) {}
     for (let k = 0; k < 4; k++) { const s = sl && sl[k]; ukBtn(KIT_USR + k, s && s.nz ? s.name + ' (USR' + (k + 1) + ')' : 'USR' + (k + 1) + ' · ' + L('empty'), !!(s && s.nz)); }
     { const a3 = sl && sl[2] && sl[2].nz, a4 = sl && sl[3] && sl[3].nz; ukBtn(KIT_USR + 4, 'USR3+4' + (a3 || a4 ? '' : ' · ' + L('empty')), !!(a3 || a4)); }   /* (4.0.3: one kit over two slots) */
@@ -1466,10 +1475,10 @@ function drawKits() {
   const g = el('div', 'drumpads'); g.style.marginTop = '12px'; c.appendChild(g); KIT.knobs = [];
   PADS.forEach((n, p) => {
     const w = el('div', 'pgroup'); w.style.textAlign = 'center';
-    const pl = button('▶ ' + n, () => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 200); }, 'sm'); pl.style.width = '100%';
-    const send = () => soon('pad' + p, () => act(11, p, KIT.knobs[p][0].get() & 255, KIT.knobs[p][1].get() & 255).then(() => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 150); }));
-    const t = knob({ label: L('tune'), min: -8, max: 7, value: 0, def: 0, bip: true, color: TCOL[DRUM_T], id: 'kit.' + n + '.tune', onChange: send });
-    const d = knob({ label: L('dec'), min: -4, max: 3, value: 0, def: 0, bip: true, color: TCOL[DRUM_T], id: 'kit.' + n + '.dec', onChange: send });
+    const pl = button('▶ ' + n, () => { noteOut(activeKit(), p, 110, 1); setTimeout(() => noteOut(activeKit(), p, 0, 0), 200); }, 'sm'); pl.style.width = '100%';
+    const send = () => soon('pad' + p, () => act(11, p, KIT.knobs[p][0].get() & 255, KIT.knobs[p][1].get() & 255).then(() => { noteOut(activeKit(), p, 110, 1); setTimeout(() => noteOut(activeKit(), p, 0, 0), 150); }));
+    const t = knob({ label: L('tune'), min: -8, max: 7, value: 0, def: 0, bip: true, color: TCOL[activeKit()], id: 'kit.' + n + '.tune', onChange: send });
+    const d = knob({ label: L('dec'), min: -4, max: 3, value: 0, def: 0, bip: true, color: TCOL[activeKit()], id: 'kit.' + n + '.dec', onChange: send });
     KIT.knobs.push([t, d]); const ks = el('div', 'knobs'); ks.style.justifyContent = 'center'; ks.append(t, d); w.append(pl, ks); g.appendChild(w);
   });
   c.appendChild(button(L('resetPads'), async () => { for (let p = 0; p < 16; p++) await live(11, p, 0, 0); }, 'sm'));
@@ -1478,7 +1487,7 @@ function drawKits() {
 KIT.upd = st => {
   if (!$('tab_kits').classList.contains('on') || !KIT.knobs.length) return;
   st.pads.forEach((x, p) => { KIT.knobs[p][0].set(x.tune); KIT.knobs[p][1].set(x.dec); });
-  const cur = st.t[DRUM_T].preset & 0x7FFF; for (const b of KIT.btns) b.classList.toggle('on', +b.dataset.i === cur);
+  const cur = st.t[activeKit()].preset & 0x7FFF; for (const b of KIT.btns) b.classList.toggle('on', +b.dataset.i === cur);
 };
 liveHooks.push(st => KIT.upd(st));
 
@@ -1627,7 +1636,7 @@ function drawSamples() {
   c.appendChild(r2);
   if (SM.mode === 2) {                                    /* once sent */
     const r3 = el('div', 'tools'); const ck = (k, t) => { const l = el('label', 'dim'), i = el('input'); i.type = 'checkbox'; i.checked = SM[k]; i.onchange = () => SM[k] = i.checked; l.append(i, ' ' + t); return l; };
-    const ts = select(SHOWN.map(t => [t, trkName(t) + (t === DRUM_T ? L('padTag') : L('slcTag'))]), SM.tgt, v => SM.tgt = +v);   /* (3.3.6: a synth track: SLICE; the drums: a kit, a slice a pad) */
+    const ts = select(SHOWN.map(t => [t, trkName(t) + (isKitTrack(t) ? L('padTag') : L('slcTag'))]), SM.tgt, v => SM.tgt = +v);   /* (3.3.6: a synth track: SLICE; the drums: a kit, a slice a pad) */
     r3.append(el('span', 'dim', L('after')), ck('doTrack', L('onTrk')), ts, ck('doPat', L('patOn')), ck('doTempo', L('tempoOn')));
     c.appendChild(r3);
   }
@@ -1760,7 +1769,7 @@ async function uploadSamples() {
 /* the break sent: on a synth track, SLICE (USR SLICE, its SRC this slot); on the drum track, the slot as its kit (USR1-4:
  * slice k on pad k). Its tempo, its pattern (slice k where it was: key k for SLICE, pad k for the drums) */
 async function breakOnTrack(k, nz) {
-  const t = SM.tgt, bpm = bpmOf(), drums = t === DRUM_T;
+  const t = SM.tgt, bpm = bpmOf(), drums = isKitTrack(t);
   if (SM.doTrack && drums) {                               /* (one of YOUR KITS: named by the sample, found again in SOUNDS) */
     const v = UK_BASE + KIT_USR + k; await retryBusy(() => live(10, t, v & 255, v >> 8), 80);
   } else if (SM.doTrack) {
@@ -2043,8 +2052,8 @@ async function kSend() {
 }
 async function kUse() {
   const v = UK_BASE + KIT_USR + KD.dest;
-  try { await retryBusy(() => live(10, DRUM_T, v & 255, v >> 8), 80); await sleep(150);
-    const st = await live(0); if (KD.dest === KPAIR && st && st.t && (st.t[DRUM_T].preset & 0x7FFF) !== v) { log(L('mkOld'), 'bad'); return; }
+  try { await retryBusy(() => live(10, activeKit(), v & 255, v >> 8), 80); await sleep(150);
+    const st = await live(0); if (KD.dest === KPAIR && st && st.t && (st.t[activeKit()].preset & 0x7FFF) !== v) { log(L('mkOld'), 'bad'); return; }
     log(L('mkUsing').replace('{x}', kDest()), 'ok'); } catch (e) { fail(e); }
 }
 async function kZip() {
@@ -2307,7 +2316,7 @@ let yTry = 0;
 function yChanged() { clearTimeout(yTry); yTry = setTimeout(() => ask(14, [5, Y.kit, ...yKit(Y.kit)]).catch(fail), 80); }
 function yGet(p, f) { const b = yKit(Y.kit)[4 + 22 * p + f]; return f === 17 ? (b << 24) >> 24 : f === 21 ? b - 128 : f === 1 ? b & 15 : b; }
 function ySet(p, f, v) { const a = yKit(Y.kit), i = 4 + 22 * p + f; a[i] = f === 17 ? v & 255 : f === 21 ? (v + 128) & 255 : f === 1 ? (a[i] & 0x10) | (v & 15) : v & 255; yChanged(); }
-const yPlay = p => { noteOut(DRUM_T, p, 110, 1); setTimeout(() => noteOut(DRUM_T, p, 0, 0), 300); };
+const yPlay = p => { const kit = activeKit(); noteOut(kit, p, 110, 1); setTimeout(() => noteOut(kit, p, 0, 0), 300); };
 function drawSyn() {
   const P = $('tab_drumsynth'); P.innerHTML = '';
   const c = card(P, L('syn'), '', L('yhelp'), 'wide');

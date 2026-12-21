@@ -3299,6 +3299,18 @@ static void sc_text_fit(void)
         gfx_target(screen, 0, 0, GFX_W, GFX_H); gfx_audit_begin(name); ui_draw(&V);
         errors += gfx_audit_end(); n++;
     }
+    /* Exercise the physical output labels too, even though HOST has no radio or jack. */
+    home_sec = 3; wait_ms(150);
+    EXPECT(V.page == UI_MENU && !strcmp(V.knob[0].value, "AUTO FLAT"), "full-range host default");
+    for (int mode = OUT_AUTO; mode <= OUT_FLAT; ++mode) {
+        for (int route = 0; route < 3; ++route) {
+            const char *name = output_name(mode, route == 2, route == 1);
+            knob(&V, 0, HS_LABEL[HS_OUTPUT], name, mode * 50, 0);
+            gfx_target(screen, 0, 0, GFX_W, GFX_H);
+            gfx_audit_begin(name); ui_draw(&V);
+            errors += gfx_audit_end(); n++;
+        }
+    }
     menu_on = 0;
     printf("TEXT FIT: %u actual firmware views, %u violations\n", n, errors);
     EXPECT(!errors, "text fit: %u violations in %u views", errors, n);

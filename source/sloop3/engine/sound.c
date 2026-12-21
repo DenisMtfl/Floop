@@ -6,6 +6,7 @@
  *   G3 every gain smoothed                      G4 stealing by audibility, protected tracks last
  *   G5 only a note's owner ends it */
 #include "engine.h"
+#include "output.h"
 
 #ifndef __PI32V2__
 float snd_last_l[GB_BLOCK], snd_last_r[GB_BLOCK];        /* (the PC tests read the last block's mix) */
@@ -587,7 +588,7 @@ static float duck_gain(const gb_sound *s, float pos)
 /* Analog speaker only. Feed the second harmonic of the low band back
  * before the DC-blocking high pass. USB and Bluetooth have already taken
  * the dry stereo signal. State belongs to the output, not individual tracks. */
-void snd_speaker(int32_t *pcm, int frames, float st[8], int transition)
+void snd_speaker(int32_t *pcm, int frames, float st[SPEAKER_STATE], int transition)
 {
     float step = transition ? 1.0f / frames : 0;
     float l1 = st[4], l2 = st[5];
@@ -595,12 +596,24 @@ void snd_speaker(int32_t *pcm, int frames, float st[8], int transition)
         float l = pcm[2*i] * (1.0f/8388607), r = pcm[2*i+1] * (1.0f/8388607);
         l1 += 0.0197f * (0.5f*(l+r) - l1);
         l2 += 0.0197f * (l1 - l2);
-        float a = gb_absf(l2);
+        /* 170 Hz Butterworth low-pass at 44.1 kHz, transposed direct form II.
+         * Isolate the bass before rectification so leads do not generate
+         * bright upper octaves or beat against the bass in the nonlinear path. */
+        float in = 0.00014418657f * l2;
+        float bass = in + st[8];
+        st[8] = 2.0f*in + 1.96574975f*bass + st[9];
+        st[9] = in - 0.96632649f*bass;
+        float a = gb_absf(bass);
         float rect = a / (1.0f + 5.0f*a);
         /* Reject the rectifier DC and emphasize kick transients. */
         st[6] += 0.017f * (rect - st[6]);
         st[7] += 0.017f * (st[6] - st[7]);
         float harmonic = 2.85f * (rect - st[7]);
+        float t = 0;
+        if (transition) {
+            t = (i + 1) * step;
+            t = t*t*(3.0f - 2.0f*t);
+        }
         for (int c = 0; c < 2; ++c) {
             float x = (c ? r : l) + harmonic, *h = st + 2*c;
             h[0] += (x-h[0])*(1.0f/64); x -= h[0];
@@ -614,7 +627,6 @@ void snd_speaker(int32_t *pcm, int frames, float st[8], int transition)
             }
             /* Crossfade the analog branch over one DMA half on a change. */
             if (transition) {
-                float t = (i + 1) * step;
                 float dry = c ? r : l;
                 x = transition > 0 ? dry + t*(x-dry) : x + t*(dry-x);
             }
@@ -622,7 +634,45 @@ void snd_speaker(int32_t *pcm, int frames, float st[8], int transition)
         }
     }
     st[4]=l1; st[5]=l2;
-    for (int i=0; i<8; i++) st[i]=gb_flush(st[i]);
+    for (int i=0; i<SPEAKER_STATE; i++) st[i]=gb_flush(st[i]);
+}
+
+/* The radio can drop out for a single DMA half. Keep the DAC silent
+ * for two halves and fade it back over six only if the drop persists.
+ * A new stream cancels the return immediately, including mid-fade. */
+GB_SMALL void output_process(output_state *o, int32_t *pcm, int phones, int mode, int wireless, int quiet)
+{
+    enum { HOLD = 2, FADE = 6 };
+    int target = output_speaker(&o->jack, phones, mode);
+    o->wireless = wireless != 0;
+    if (wireless) o->resume = HOLD + FADE;
+    if (wireless || o->resume > FADE) {
+        if (!wireless) o->resume--;
+        memset(pcm, 0, 2u * OUTPUT_FRAMES * sizeof(*pcm));
+        if (o->wet) memset(o->filter, 0, sizeof o->filter);
+        o->wet = 0;
+        return;
+    }
+    if (target || o->wet) {
+        snd_speaker(pcm, OUTPUT_FRAMES, o->filter, target - o->wet);
+        if (!target || quiet) memset(o->filter, 0, sizeof o->filter);
+    }
+    /* A project load already faded the dry samples. Also taper any
+     * remaining speaker filter tail. */
+    if (o->resume || (quiet && (target || o->wet))) {
+        for (int i = 0; i < OUTPUT_FRAMES; ++i) {
+            float gain = 1.0f;
+            if (o->resume) {
+                float t = ((FADE - o->resume)*OUTPUT_FRAMES + i) * (1.0f/(FADE*OUTPUT_FRAMES-1));
+                gain = t*t*(3.0f - 2.0f*t);
+            }
+            if (quiet) gain *= (OUTPUT_FRAMES-1-i) * (1.0f/OUTPUT_FRAMES);
+            pcm[2*i] = (int32_t)(pcm[2*i] * gain);
+            pcm[2*i+1] = (int32_t)(pcm[2*i+1] * gain);
+        }
+        if (o->resume) o->resume--;
+    }
+    o->wet = target && !quiet;
 }
 
 GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)

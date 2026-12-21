@@ -12,9 +12,22 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.13 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.14 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
 
-### [Play Floop 3.13.0](https://denismtfl.github.io/Floop/#v3.13.0-BT-USB-R4.1-exp)
+### [Play Floop 3.14.0](https://denismtfl.github.io/Floop/#v3.14.0-BT-USB-R4.1-exp)
+
+Hold **HOME**, turn **SELECT** to **AUDIO** and check **OUTPUT**. The first knob shows the active output and lets you override it temporarily. The downloadable editor offers the same three modes on Floop 3.13 and newer.
+
+| AUTO display | What you hear |
+| --- | --- |
+| AUTO SPEAKER | The internal speaker uses bass enhancement. A new filter keeps midrange notes out of the bass effect. |
+| AUTO JACK | Wired headphones or line out get the full mix. |
+| AUTO BT | Bluetooth carries the mix. The local output stays silent through brief stream interruptions. |
+| AUTO FLAT | The app and browser start with the full-range mix. |
+
+When the Bluetooth stream stops, Floop waits two audio buffers (about 12 ms), then fades in the local output over about 35 ms. This also applies when playback over Bluetooth is paused. The local output follows the current jack state, including changes made during streaming.
+
+[Previous release 3.13.0](https://denismtfl.github.io/Floop/#v3.13.0-BT-USB-R4.1-exp) introduced automatic jack sensing.
 
 **HOME > AUDIO > OUTPUT** starts in **AUTO** on every boot, including when loading older projects.
 

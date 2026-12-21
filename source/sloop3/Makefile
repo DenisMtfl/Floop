@@ -33,7 +33,7 @@ build/store_test: tests/store_test.c app/store.c app/store.h app/project.c app/p
 	mkdir -p build && $(CC) $(CFLAGS) -o $@ tests/store_test.c app/store.c app/project.c app/psound.c app/xbank.c seq/seq.c $(ENGINE) -lm
 build/seq_test: tests/seq_test.c seq/seq.c seq/seq.h
 	mkdir -p build && $(CC) $(CFLAGS) -o $@ tests/seq_test.c seq/seq.c -lm
-build/sound_test: tests/sound_test.c $(ENGINE) engine/engine.h core/gb.h
+build/sound_test: tests/sound_test.c $(ENGINE) engine/engine.h engine/output.h core/gb.h
 	mkdir -p build && $(CC) $(CFLAGS) -o $@ tests/sound_test.c $(ENGINE) -lm
 # the denormal hunt (3.1.8): every sound, every effect, their tails, the FPU trapping on a denormal (x86-64)
 denorm: build/denorm_test
@@ -55,7 +55,7 @@ twin: build/twin build/fw/fw.area
 # (host/hal.c), as it would freeze the FM-1 (3.4.0: CPU OVERLOAD said during a save)
 TWINWIN = app/ui.c app/gfx.c app/fonts.c app/presets.c app/preset_data.c app/engdesc.c app/project.c app/harmony.c app/sloopimport.c app/sloop_kinds.c app/usersnd.c app/xbank.c app/vis.c app/demo_song.c engine/slice_scan.c engine/drumkits.c
 TWFLAGS = -DHOST -DGFX_TEXT_AUDIT -O1 -g -std=gnu11 -w -ffp-contract=off -fno-reorder-functions -fsanitize=address,undefined -fno-omit-frame-pointer -pthread
-build/twin: $(TWINSRC) fw/main.c host/twin.h
+build/twin: $(TWINSRC) fw/main.c host/twin.h engine/output.h
 	mkdir -p build/twobj && for f in $(TWINWIN); do o=build/twobj/$$(echo $$f | tr / _).o; gcc $(TWFLAGS) -finstrument-functions -c $$f -o $$o && objcopy --rename-section .text=tw_xt $$o || exit 1; done
 	gcc $(TWFLAGS) -finstrument-functions -finstrument-functions-exclude-file-list=engine/,seq/,core/,host/hal.c,app/midi.c,app/arp.c,app/edproto.c,app/psound.c -o $@ $(filter-out $(TWINWIN),$(TWINSRC)) $(foreach f,$(TWINWIN),build/twobj/$(subst /,_,$(f)).o) -lm
 demo: build/demo

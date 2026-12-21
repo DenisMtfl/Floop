@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.13.0-BT-USB-R4.1-exp"
+#define VERSION "3.14.0-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -87,6 +87,8 @@
 /* RAMCONST: a table the audio block reads (main.o's other constants are in the window: fw/ram.ld) */
 #define RAMCONST __attribute__((section(".data.ramconst")))
 #define HALF_FRAMES 256u
+_Static_assert(HALF_FRAMES == OUTPUT_FRAMES, "output must process one DMA half");
+static output_state monitor;
 #define NTRK SEQ_NTRK
 
 static int16_t fxmem[GB_FX_MEM - GB_REV_LOW];   /* (the reverb's first lines: in pmem, low RAM) */
@@ -1234,6 +1236,12 @@ static const char *const HOME_SEC[HOME_NSEC] = { "PROJECT", "SCREEN", "LIGHTS", 
 static const int8_t HOME_ROW[HOME_NSEC][4] = { { -1, -1, -1, -1 }, { -4, HS_ACCEL, -1, -1 }, { HS_LIGHTS, HS_KEYS, HS_NOTES, -1 },
                                        { HS_OUTPUT, HS_USB, HS_RATE, HS_RESO }, { HS_DPREV, -1, -1, -1 }, { HS_CORE2, -3, -2, -5 } };   /* (-5: the version, 3.4.0) */
 static const char *const HS_LABEL[HS_N] = { "KNOB ACCEL", "LIGHTS", "KEYS", "NOTES", "OUTPUT", "USB AUDIO", "USB RATE", "FILTER RESO", "DRUM PREVIEW", "2ND CORE" };
+COLD static const char *output_name(int mode, int wireless, int speaker)
+{
+    if (wireless) return mode == OUT_AUTO ? "AUTO BT" : mode == OUT_SPEAKER ? "SPKR / BT" : "FLAT / BT";
+    if (mode != OUT_AUTO) return mode == OUT_SPEAKER ? "SPKR" : "FLAT";
+    return speaker < 0 ? "AUTO FLAT" : speaker ? "AUTO SPEAKER" : "AUTO JACK";
+}
 COLD static const char *home_value(int i, char *b)
 {
     static const char *const LV[4] = { "OFF", "LOW", "MID", "HIGH" }, *const KY[4] = { "OFF", "C KEYS", "WHITE", "ALL" };
@@ -1241,7 +1249,12 @@ COLD static const char *home_value(int i, char *b)
     switch (i) {
     case HS_LIGHTS: return LV[hs[i] & 3];
     case HS_KEYS: return KY[hs[i] & 3];
-    case HS_OUTPUT: return hs[i] == OUT_AUTO ? "AUTO" : hs[i] == OUT_SPEAKER ? "SPKR" : "FLAT";
+    case HS_OUTPUT:
+#ifdef HOST
+        return output_name(hs[i], monitor.wireless, -1);
+#else
+        return output_name(hs[i], monitor.wireless, monitor.jack.speaker);
+#endif
     case HS_USB: return hs[i] ? "FULL" : "MASTER";
     case HS_RATE: return RT[hs[i] % 3];
     case HS_RESO: if (!hs[i]) return "OFF"; *put_u(b, hs[i]) = 0; return b;
@@ -2218,7 +2231,7 @@ COLD static void fm6_bank_poll(void)
         }
     }
 }
-/* the settings in effect: the low cut, the filters' resonance, the second core */
+/* The analog route is selected in audio_half after the digital outputs. */
 COLD static void home_apply(void)
 {
     S.flt_q = 0.75f + 0.45f * (float)hs[HS_RESO];
@@ -5314,29 +5327,14 @@ static void audio_half(void)
         for (uint32_t i = 0; i < HALF_FRAMES; i++) { int32_t g = (int32_t)(HALF_FRAMES - 1u - i); h[2 * i] = (int32_t)((int64_t)h[2 * i] * g / HALF_FRAMES); h[2 * i + 1] = (int32_t)((int64_t)h[2 * i + 1] * g / HALF_FRAMES); }
         ay_quiet = 2;
     }
-    static float speaker[8];
     int wireless = s3_bt_feed(h, HALF_FRAMES);
-    if (wireless) memset(h,0,2u*HALF_FRAMES*sizeof(*h));
-    static output_jack jack;
-    static int wet;
 #ifdef HOST
     int phones = -1;
 #else
     /* PB5 active low, read only. See fm1-base/bsp/boards/fm1/fm1_jack.h. */
     int phones = !(GPIO(PB, G_IN) & (1u << 5));
 #endif
-    int target = output_speaker(&jack, phones, hs[HS_OUTPUT]);
-    if ((target || wet) && !wireless) {
-        snd_speaker(h, HALF_FRAMES, speaker, target - wet);
-        /* Fade the filter tail too, before clearing its history on load. */
-        if (ay_quiet) for (uint32_t i = 0; i < HALF_FRAMES; ++i) {
-            float gain = (float)(HALF_FRAMES - 1u - i) / HALF_FRAMES;
-            h[2*i] = (int32_t)(h[2*i] * gain);
-            h[2*i+1] = (int32_t)(h[2*i+1] * gain);
-        }
-    }
-    wet = target && !wireless && !ay_quiet;
-    if (!wet) memset(speaker, 0, sizeof speaker);
+    output_process(&monitor, h, phones, hs[HS_OUTPUT], wireless, ay_quiet);
     if (audio_playing_half() != pl) late++;
     audio_half_done();
     uint32_t pct = (time_ticks() - t0) * 100u / half_ticks;
