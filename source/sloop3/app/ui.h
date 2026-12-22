@@ -28,12 +28,13 @@ enum {
     UI_GENERIC,                /* another engine's page: its four values as bars */
     UI_NOTES,                  /* SEQ tapped twice (a synth track): the pattern as a piano roll, a step edited */
     UI_SONG,                   /* SONG 2/2: the song's entries, each its pattern and its bars (as SLOOP's SONG screen) */
-    UI_VIS,                    /* HOME tapped on TRACKS: the visualiser (vis.h), the messages over it */
+    UI_JUMP,                   /* (3.17.15) HOME on BUBBLES: JUMP (jump.h) */
     UI_SPLASH,                 /* the start: the SLOOP logo drawn in (vis.h) */
     UI_REC,                    /* (4.0) REC armed, its count-in, a free take: as SLOOP 2.8.5's REC screen */
     UI_MENU,                   /* (4.0) HOME held: SLOOP 2.8.5's menu (dpage: the section 0..4, knob i: its row i) */
     UI_SLICER,                 /* (4.0.3) FX > SLICER: its pattern drawn, as SLOOP 2.8.5 */
     UI_EASY,                   /* numbered step switches */
+    UI_GAME,                   /* (3.17.14) HOME on TRACKS: BUBBLES (game.h) */
     UI_CONNECT                 /* Bluetooth / USB roles, with explicit controls and read-only status */
 };
 /* a step cell (TRACKS) */
@@ -61,6 +62,7 @@ typedef struct {
     uint16_t col[UI_NTRK];
     const char *sound[UI_NTRK];                    /* its sound's name */
     const char *kind[UI_NTRK];                     /* its engine, in words */
+    uint8_t act;                                  /* (3.17.10) the tracks heard now (bit = place) */
     uint8_t mute[UI_NTRK], solo[UI_NTRK], rec[UI_NTRK], level[UI_NTRK], edited[UI_NTRK];
     uint8_t cells[UI_NTRK][16];
     /* a layer: its title, a line beside it, its tiles */
@@ -77,6 +79,8 @@ typedef struct {
                 struct {
                     uint8_t step_span, step_offset, step_total;
                     char step_detail[32];
+                    uint8_t step_wide, step_first, step_page, step_at;   /* (3.17.13) zoomed out: the steps shown (32, 64, 128; 0 not), the first, the keys' first, the one playing (255 none) */
+                    uint8_t step_hits[16];         /* from the first, a bit a step */
                 };
             };
         };
@@ -105,7 +109,7 @@ typedef struct {
     uint8_t saving, save_pct;
     uint8_t batt, batt_usb;                        /* (3.3.6) the battery: 0..100 % (255: not read yet); USB: 1..8, the light's step */
     /* (4.0) as SLOOP 2.8.5 */
-    uint8_t rec_kind;                              /* UI_REC: 0 armed, free take; 1 armed, a note starts; 2 armed, PLAY counts in;
+    uint8_t rec_kind;     /* (5: recording, just begun) */                          /* UI_REC: 0 armed, free take; 1 armed, a note starts; 2 armed, PLAY counts in;
                                                       3 counting in (count_n 4..1); 4 a free take (take_*) */
     uint8_t count_n, take_secs, take_bars; uint16_t take_bpm;
     int8_t pat_badge; uint8_t pat_next;            /* TRACKS / the drums: the pattern playing (0..7, -1 none), the one waiting (255 none) */

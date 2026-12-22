@@ -19,6 +19,7 @@ typedef struct {
     uint8_t non;
     uint8_t brk;                      /* (3.3.6) its slices are its zones: how many (0: cut as above) */
 } slc_tab;
+uint32_t slc_muldiv(uint32_t a, uint32_t b, uint32_t d);   /* a * b / d, out of line (slice.c) */
 extern slc_tab slc_tabs[SLC_SRCS];
 void slice_scan(int src);             /* the material's table to be made (smp_bank_set and smp_user_scan ask for it) */
 int slice_scan_poll(void);            /* (main loop, the flash window on) a part of the scanning: 1 while some is left */

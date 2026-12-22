@@ -157,7 +157,7 @@ static void air_turn(int kn,int d) {
 static void ghost_poll(void) {
     static uint32_t last;
     if(!air_on) return;
-    if(sticky!=PG_WIFI || vis_on) {radio_close(); return;}
+    if(sticky!=PG_WIFI) {radio_close(); return;}
     if(saving || sbuf_held() || ed_rd.ok || !s3_bt_usb_ready()) { ghost_release(); return; }
     int db=s3_signal(sbuf);
     uint32_t now=time_ticks();

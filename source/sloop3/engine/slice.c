@@ -21,7 +21,10 @@ enum { M_ONE, M_GATE, M_LOOP };
 #define SEEK_BUDGET 4096
 #define RB 40
 #define NCK 20
-GB_INLINE uint32_t ck_pos(const gb_voice *v, int k) { return SV(v).a + (uint32_t)((uint64_t)(SV(v).b - SV(v).a) * (uint32_t)k / NCK); }
+/* a * b / d. (3.17.12) Out of line: a 64-bit multiply inlined beside loads now and then leaves a register a bit off on
+ * the FM-1 (fm1-base/bsp/docs/CPU.md; tools/mul64check.py) */
+__attribute__((noinline)) uint32_t slc_muldiv(uint32_t a, uint32_t b, uint32_t d) { return (uint32_t)((uint64_t)a * b / d); }
+GB_INLINE uint32_t ck_pos(const gb_voice *v, int k) { return SV(v).a + slc_muldiv(SV(v).b - SV(v).a, (uint32_t)k, NCK); }
 _Static_assert(sizeof(((gb_voice *)0)->s.slc) <= 232, "a SLICE voice in the voice's state");
 
 int slice_zone(int src)
@@ -49,11 +52,11 @@ __attribute__((noinline)) static int dec1(const uint8_t *d, uint32_t off, uint32
 static uint32_t known_state(int src, uint32_t zi, uint32_t len, uint32_t pos, uint32_t *st)
 {
     if (!(zi & SMP_USR)) { uint32_t k = pos >> SMP_SEEK_SHIFT; *st = smp_seek((int)zi, k); return k << SMP_SEEK_SHIFT; }
-    uint32_t k = (uint32_t)((uint64_t)pos * SLC_GRID / len), at;
+    uint32_t k = slc_muldiv(pos, SLC_GRID, len), at;
     if (k >= SLC_GRID) k = SLC_GRID - 1;
-    while (k && (at = (uint32_t)((uint64_t)k * len / SLC_GRID)) > pos) k--;
+    while (k && (at = slc_muldiv(k, len, SLC_GRID)) > pos) k--;
     *st = slc_tabs[src].grid[k];
-    return (uint32_t)((uint64_t)k * len / SLC_GRID);
+    return slc_muldiv(k, len, SLC_GRID);
 }
 
 GB_SMALL static void slc_start(gb_voice *v, const gb_patch *p, int fresh)
@@ -74,7 +77,7 @@ GB_SMALL static void slc_start(gb_voice *v, const gb_patch *p, int fresh)
         SV(v).zone = (uint16_t)zj; SV(v).src = (uint8_t)src; a = 0; b = q->n; SV(v).a = a; SV(v).b = b; SV(v).pos = 0; SV(v).pred = 0; SV(v).idx = 0;
         goto go;
     }
-    if (div < 4u) { a = (uint32_t)((uint64_t)len * (uint32_t)j / n); b = (uint32_t)((uint64_t)len * (uint32_t)(j + 1) / n); }
+    if (div < 4u) { a = slc_muldiv(len, (uint32_t)j, n); b = slc_muldiv(len, (uint32_t)(j + 1), n); }
     else { a = (uint32_t)t->on[j] * 4u; b = (uint32_t)j + 1u < t->non ? (uint32_t)t->on[j + 1] * 4u : len; }
     if (b > len) b = len;
     if (b <= a + 16u) return;
@@ -122,7 +125,7 @@ static int slc_render(gb_voice *v, const gb_patch *p, const gb_mod *m, float *ou
         int16_t pr = SV(v).pred; uint8_t ix = SV(v).idx;
         while (pos < tgt && left--) {
             if (pos >= a && SV(v).rev) {                   /* backwards: the states along the slice */
-                uint32_t k = (uint32_t)((uint64_t)(pos - a) * NCK / len);
+                uint32_t k = slc_muldiv(pos - a, NCK, len);
                 if (k < NCK && SV(v).ck[k] == 0xFFFFFFFFu && ck_pos(v, (int)k) == pos) SV(v).ck[k] = (uint32_t)(uint16_t)pr | (uint32_t)ix << 16;
                 else if (k + 1u < NCK && SV(v).ck[k + 1u] == 0xFFFFFFFFu && ck_pos(v, (int)k + 1) == pos) SV(v).ck[k + 1u] = (uint32_t)(uint16_t)pr | (uint32_t)ix << 16;
             }

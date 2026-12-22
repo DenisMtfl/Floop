@@ -281,8 +281,7 @@ static void proj_save_keys(void)
 static void save_and_wait(void)
 {
     /* (4.0, as SLOOP 2.8.5: SAVE on TRACKS the SONG screen, SAVE there saves) */
-    if (vis_on) { tap(B_HOME); wait_ms(80); }
-    else if (sticky != PG_TRACKS && sticky != PG_SONG2) { tap(B_HOME); wait_ms(80); if (vis_on) { tap(B_HOME); wait_ms(80); } }
+    for (int i = 0; i < 3 && sticky != PG_TRACKS && sticky != PG_SONG2; i++) { tap(B_HOME); wait_ms(80); }
     uint32_t m = msg_mark(); proj_save_keys();
     EXPECT(wait_msg(m, "SAVED", 4000), "SAVE > PROJECT > SAVE: no PROJECT SAVED");
     wait_saved(4000); wait_ms(300);
@@ -874,6 +873,57 @@ static void sc_midi(void)
     uint32_t on = out_count(0x90, 1);
     printf("[%8.3f]    notes sent out in 3 s of the demo: %u\n", tw_s(), on);
     EXPECT(on > 4, "the sequencer sent no notes out (%u)", on);
+    /* (3.17.6) OUT TRACK n: the keys and the sequencer of that track alone; a change lets go what sounded */
+    { static uint8_t pk[8192][4];
+      for (int s = 0; s < 6; s++) {
+        int t = POS[s], want = midi_ch_of_track(t);
+        MC.out = MIDI_OUT_OFF; out_set(MIDI_OUT_TRACK + s); trk = t; wait_ms(100); tw_usb_take_out(pk, 8192);
+        tapkey(white_key[4]); wait_ms(150);
+        uint32_t n = tw_usb_take_out(pk, 8192); int mine = 0, other = 0;
+        for (uint32_t i = 0; i < n; i++) if ((pk[i][1] & 0xF0) == 0x90 && pk[i][3]) { if ((pk[i][1] & 15) == want) mine++; else other++; }
+        EXPECT(mine > 0 && !other, "OUT TRACK %d: its keys: %d notes, %d of others", s + 1, mine, other);
+        trk = POS[(s + 1) % 6]; wait_ms(100); tapkey(white_key[4]); wait_ms(150);
+        EXPECT(out_count(0x90, 1) == 0, "OUT TRACK %d: another track's keys sent", s + 1);
+      }
+      seq_step_toggle(&Q, 0, 2, 60, 100); if (!seq_count(&Q, 0)) seq_step_toggle(&Q, 0, 2, 60, 100);
+      out_set(MIDI_OUT_TRACK); tw_usb_take_out(pk, 8192);
+      tap(B_PLAY); wait_ms(3000); tap(B_PLAY); wait_ms(300);
+      uint32_t n = tw_usb_take_out(pk, 8192); int mine = 0, other = 0, left[128] = { 0 }, hang = 0;
+      for (uint32_t i = 0; i < n; i++) { int st = pk[i][1] & 0xF0; if (st != 0x90 && st != 0x80) continue;
+        if ((pk[i][1] & 15) != 0) { other++; continue; }
+        if (st == 0x90 && pk[i][3]) { mine++; left[pk[i][2]]++; } else left[pk[i][2]]--; }
+      for (int i = 0; i < 128; i++) hang += left[i] > 0;
+      EXPECT(mine > 0 && !other && !hang, "OUT TRACK 1, playing: %d notes, %d of others, %d left on", mine, other, hang);
+      out_set(MIDI_OUT_SEQ); wait_ms(50); n = tw_usb_take_out(pk, 8192); int off = 0;
+      for (uint32_t i = 0; i < n; i++) off += (pk[i][1] & 0xF0) == 0xB0 && pk[i][2] == 123;
+      EXPECT(off == NTRK, "OUT changed: all notes off on %d channels", off);
+      trk = 0; }
+    /* (3.17.7) MIDI OUT found at once: HOME + key 13 its page; after a radio page GLO starts over, not there */
+    { splash_on = 0; sticky = PG_TRACKS; wait_ms(100);
+      press(B_HOME); wait_ms(150); tapkey(white_key[12]); wait_ms(100); release(B_HOME); wait_ms(200);
+      EXPECT(sticky == PG_MIDI, "HOME + 13: page %d, not MIDI", sticky);
+      sticky = PG_TRACKS; grp_last[BTN_GLO] = 0; wait_ms(100); tap(B_GLO); wait_ms(150);
+      for (int i = 0; i < 9 && sticky != PG_WIFI; i++) { tap(B_GLO); wait_ms(150); EXPECT(sticky != PG_GAME, "GLO opens BUBBLES"); }
+      EXPECT(sticky == PG_WIFI, "GLO to WI-FI: page %d", sticky);
+      tap(B_HOME); wait_ms(200); tap(B_GLO); wait_ms(200);
+      EXPECT(sticky != PG_WIFI, "GLO came back to the radio page");
+      sticky = PG_TRACKS; wait_ms(100); }
+    /* (3.17.10) HOME + the black keys 1-6: the tracks on and off, more than one with HOME held; TRACKS shows which are heard */
+    { static const uint8_t BK[6] = { 1, 3, 5, 8, 10, 13 };
+      sticky = PG_GLOBAL; int lit = 0;
+      for (int t = 0; t < NTRK; t++) seq_mute(&Q, t, 0);
+      if (!Q.playing) { tap(B_PLAY); } wait_ms(200);
+      press(B_HOME); wait_ms(100);
+      for (int i = 0; i < 6; i++) { tapkey(BK[i]); wait_ms(40); }
+      int off = 0; for (int t = 0; t < NTRK; t++) off += Q.t[t].mute;
+      EXPECT(off == NTRK && sticky == PG_TRACKS && !menu_on, "HOME + black 1-6: %d off, page %d, menu %d", off, sticky, menu_on);
+      wait_ms(900); EXPECT(!menu_on, "HOME kept held after a key: the menu");
+      tapkey(BK[2]); wait_ms(60); tapkey(BK[5]); wait_ms(60); release(B_HOME); wait_ms(200);
+      EXPECT(!Q.t[POS[2]].mute && !Q.t[POS[5]].mute && Q.t[POS[0]].mute && sticky == PG_TRACKS, "HOME + black 3, 6: not on again");
+      wait_ms(6000); for (int i = 0; i < 80; i++) { wait_ms(50); lit |= V.act; }
+      EXPECT(lit && !(lit & ~0x24), "tracks 3 and 6 on: heard %02x", lit);
+      for (int t = 0; t < NTRK; t++) seq_mute(&Q, t, 0);
+      tap(B_PLAY); wait_ms(200); }
     /* MIDI files' worth of junk: never a crash */
     for (int i = 0; i < 20000; i++) { uint8_t pk[4] = { (uint8_t)(tw_rnd() & 15), (uint8_t)tw_rnd(), (uint8_t)(tw_rnd() & 127), (uint8_t)(tw_rnd() & 127) }; tw_usb_put_in(pk); if (i % 64 == 0) wait_ms(2); }
     wait_ms(2000);
@@ -1004,8 +1054,8 @@ static void sc_settings(void)
 {
     boot_wait();
     /* (3.3.8, as SLOOP 2.8.5) HOME tapped: no menu, no flash of it; HOME + SELECT: the menu, open when let go */
-    { int flash = 0; press(B_HOME); for (int i = 0; i < 25; i++) { wait_ms(10); flash += V.page != UI_TRACKS && V.page != UI_VIS && sticky == PG_TRACKS; } release(B_HOME); wait_ms(300);
-      EXPECT(!menu_on && !flash, "HOME tapped: the menu (%d) or a flash of it (%d frames)", menu_on, flash); if (vis_on) { tap(B_HOME); wait_ms(200); } }
+    { int flash = 0; press(B_HOME); for (int i = 0; i < 25; i++) { wait_ms(10); flash += V.page != UI_TRACKS && sticky == PG_TRACKS; } release(B_HOME); wait_ms(300);
+      EXPECT(!menu_on && !flash, "HOME tapped: the menu (%d) or a flash of it (%d frames)", menu_on, flash); while (IN_GAME) { tap(B_HOME); wait_ms(200); } }
     press(B_HOME); wait_ms(150); turn(ENC_SELECT, 1); wait_ms(100); release(B_HOME); wait_ms(300);
     EXPECT(menu_on && home_sec == 2, "HOME + SELECT, let go: the menu not open on LIGHTS (open %d, section %d)", menu_on, home_sec);
     tap(B_HOME); wait_ms(300);
@@ -1151,7 +1201,7 @@ static int live(int op, int a, int b, int c, uint8_t *rep)
     EXPECT(r == ED_LIVE && rn == 1 + 45 + 22 * NTRK + 16, "LIVE op %d: %d (%u bytes)", op, r, rn);
     return r;
 }
-/* the start's logo, then the visualiser (3.1.6): each style drawn while the demo plays, the sound's cost unchanged,
+/* the start's logo, then the game (3.1.6): each style drawn while the demo plays, the sound's cost unchanged,
  * a save and the editor's reads while it shows, its style kept with the settings */
 static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
 static double cost20(void) { double c[20]; for (int i = 0; i < 20; i++) { wait_ms(50); c[i] = (double)tw_half_cpu_ns; } qsort(c, 20, sizeof c[0], cmp_d); return 20.0 * 0.5 * (c[9] + c[10]); }
@@ -1164,53 +1214,34 @@ static void sc_vis(void)
     EXPECT(!splash_on && !said_since(m, "SLOOP"), "the logo did not end by itself, or a popup with the version after it");
     tap(B_PLAY); wait_ms(600);
     EXPECT(Q.playing, "PLAY");
-    /* (the PC's own time, a half's: its median over 20, x 20 as before: one half slowed by the PC's other work is not
-     * the visualiser's cost; a sum over 20 failed now and then on a busy PC) */
-    double c0 = cost20();
-    tap(B_HOME); wait_ms(300);
-    EXPECT(vis_on && V.page == UI_VIS, "HOME on TRACKS: no visualiser");
-    for (int st = 0; st < VIS_N; st++) {
-        if (st) turn(ENC_SELECT, 1);
-        wait_ms(1600);
-        EXPECT(vis_style == st, "SELECT: style %d, not %d", vis_style, st);
-        char nm[32]; snprintf(nm, sizeof nm, "vis-%02d", st + 1); shot(nm);
-    }
-    double c1 = cost20();
-    for (int k = 0; k < 2 && !(c1 < c0 * 1.6 + 2e5); k++) { double c = cost20(); if (c < c1) c1 = c; }   /* (3.3.6: measured again before concluding: the PC busy now and then) */
-    printf("[%8.3f]    the sound's cost, visualiser off / on: %.0f / %.0f us a half\n", tw_s(), c0 / 20e3, c1 / 20e3);
-    EXPECT(c1 < c0 * 1.6 + 2e5, "the visualiser costs the sound: %.0f -> %.0f", c0, c1);   /* (3.3.6: 1.25 -> 1.6: a 2-CPU PC, the drawing on the other, slows the sound's thread by 1.3-1.4; the visualiser's work in the sound would be several times) */
-    /* a layer held shows its screen, then the visualiser again */
-    press(B_GLO); wait_ms(1100); EXPECT(V.page != UI_VIS, "GLO held: the visualiser stayed"); release(B_GLO); wait_ms(300);   /* (3.3.8: a tap up to 1 s, as SLOOP 2.8.5) */
-    EXPECT(V.page == UI_VIS, "GLO let go: the visualiser did not come back");
+    tap(B_HOME); wait_ms(300); EXPECT(V.page == UI_GAME, "HOME on TRACKS: not BUBBLES");
+    /* a layer held shows its screen, then the game again */
+    press(B_GLO); wait_ms(1100); EXPECT(V.page != UI_GAME, "GLO held: the game stayed"); release(B_GLO); wait_ms(300);   /* (3.3.8: a tap up to 1 s, as SLOOP 2.8.5) */
+    EXPECT(V.page == UI_GAME, "GLO let go: the game did not come back");
     /* a save while it shows: the project written whole (sbuf lent back) */
-    m = msg_mark(); save_project(1);                     /* (as the autosave: SAVE tapped is a page, it closes the visualiser) */
-    EXPECT(wait_msg(m, "SAVED", 4000), "a save while the visualiser shows: no PROJECT SAVED");
-    EXPECT(vis_on && V.page == UI_VIS, "the visualiser gone after a save");
+    m = msg_mark(); save_project(1);                     /* (as the autosave: SAVE tapped is a page, it closes the game) */
+    EXPECT(wait_msg(m, "SAVED", 4000), "a save while the game shows: no PROJECT SAVED");
+    EXPECT(V.page == UI_GAME, "the game gone after a save");
     wait_saved(3000); wait_ms(300);
-    check_project_roundtrip("a save under the visualiser");
+    check_project_roundtrip("a save under the game");
     uint8_t rep[700]; uint32_t rn; uint8_t raw[8] = { 2, 0, 0, 0, 0, 0, 128, 1 };   /* the editor reads the project now */
     uint32_t off = 0, total = 1, crc = 0; static uint8_t got[STORE_MAX];
     while (off < total) { raw[2] = (uint8_t)off; raw[3] = (uint8_t)(off >> 8); raw[4] = (uint8_t)(off >> 16); raw[6] = 128; raw[7] = 1;
         if (tw_ed(ED_READ, raw, 8, rep, &rn, 3000) != ED_READ || rn < 14) break;
         total = rep[6] | rep[7] << 8 | (uint32_t)rep[8] << 16; crc = rep[10] | rep[11] << 8 | (uint32_t)rep[12] << 16 | (uint32_t)rep[13] << 24;
         memcpy(got + off, rep + 14, rn - 14); off += rn - 14; wait_ms(30); }
-    EXPECT(off == total && crc32_ieee(0, got, total) == crc, "the editor's read under the visualiser: %u of %u, crc", off, total);
+    EXPECT(off == total && crc32_ieee(0, got, total) == crc, "the editor's read under the game: %u of %u, crc", off, total);
     tap(B_HOME); wait_ms(300);
-    EXPECT(!vis_on && V.page == UI_TRACKS, "HOME again: the visualiser stayed");
+    EXPECT(V.page == UI_JUMP, "HOME again: not JUMP"); tap(B_HOME); wait_ms(300); EXPECT(V.page == UI_TRACKS, "HOME a third time: not TRACKS");
     turn(ENC_SELECT, 2); wait_ms(100);
     tap(B_PLAY); wait_ms(300);
     m = msg_mark(); proj_save_keys(); EXPECT(wait_msg(m, "SAVED", 4000), "no save"); wait_saved(3000); tap(B_HOME); wait_ms(200);
-    printf("[%8.3f]    style kept: %d\n", tw_s(), vis_style);
-    /* 3.3.6: six styles; a style kept by 3.0-3.3.5 (twelve) finds its place, the six taken out the oscilloscope */
-    EXPECT(VIS_N == 6 && !strcmp(vis_name[vis_from12[0]], "OSCILLOSCOPE") && !strcmp(vis_name[vis_from12[1]], "SPECTRUM") && !strcmp(vis_name[vis_from12[4]], "VU METERS") &&
-           !strcmp(vis_name[vis_from12[7]], "LCD") && !strcmp(vis_name[vis_from12[10]], "WIRES") && !strcmp(vis_name[vis_from12[11]], "SLOOP") && vis_from12[2] == 0 && vis_from12[9] == 0,
-           "the twelve styles' places among the six");
     /* SAVE on the SONG pages (3.1.6): tapped, the song saved and the page kept, as SLOOP 2.8.5's SONG screen */
     /* (4.0, as SLOOP 2.8.5) SAVE tapped on TRACKS: the SONG screen; SAVE on it: saved, the screen kept */
     tap(B_SAVE); wait_ms(700); EXPECT(sticky == PG_SONG2, "SAVE tapped: not the SONG screen (%d)", sticky);
     tap(B_SAVE); wait_ms(300); EXPECT(sticky == PG_PROJ, "SAVE on SONG: not PROJECT (page %d)", sticky);   /* (4.0.6) */
     m = msg_mark(); turn(ENC_KNOB1, 1); EXPECT(wait_msg(m, "SAVED", 4000) && sticky == PG_PROJ, "PROJECT > SAVE: not saved (page %d)", sticky); wait_saved(3000);
-    tap(B_HOME); wait_ms(300); EXPECT(sticky == PG_TRACKS && !vis_on, "HOME from the SONG pages: not TRACKS");
+    tap(B_HOME); wait_ms(300); EXPECT(sticky == PG_TRACKS, "HOME from the SONG pages: not TRACKS");
 }
 /* serve: the twin as an FM-1 on stdin / stdout for the web editor in a browser (tests/editor_e2e.js): each line
  * in, "M" and the hex of MIDI bytes sent to it ("S name": a screenshot; "Q": the end); each USB packet out, "M" and
@@ -2186,7 +2217,7 @@ static void sc_film2(void)
             for (int s = 0; s < 16; s += 2) drum(b * 16 + s, 4, s % 4 ? 70 : 96); drum(b * 16 + 15, 8, 40); }
         base_from_sound(); ps_all(); HIST.n_undo = HIST.n_redo = 0;
         seg_film_open(); tap(B_PLAY); mark("play");
-        film_wait(7000); trk = 1; vis_style = 3; tap(B_HOME); mark("vis"); film_wait(9000);
+        film_wait(7000); trk = 1; tap(B_HOME); mark("vis"); film_wait(9000);
     } else if (!strcmp(seg, "tracks5")) {
         /* g-funk, 94: a funk bass, the whiny lead, a clavinet, a warm pad and the 4th synth: five tracks */
         seg_reset(94, 18);
@@ -2357,7 +2388,7 @@ static void sc_film2(void)
         press(B_HOME); mark("projects"); film_wait(3500); release(B_HOME); film_wait(800);
         proj_save_keys(); mark("saved"); film_wait(4500);
     } else if (!strcmp(seg, "hands") || !strcmp(seg, "vis6") || !strcmp(seg, "vis4")) {
-        /* (launch video 3.3.6) the golden-era beat: HOME, SAVE and REC held (the keys that light); or the six visualisers */
+        /* (launch video 3.3.6) the golden-era beat: HOME, SAVE and REC held (the keys that light); or the six games */
         seg_reset(92, 26);
         set_sound(0, "UP BASS"); set_sound(1, "JAZZ ORGAN"); set_sound(2, "VIBES"); set_sound(3, "BOOMBAP"); set_sound(4, "SOFT KEYS");
         lvl(0, .62f); lvl(1, .3f); lvl(2, .2f); lvl(3, .9f); lvl(4, .2f);
@@ -2377,15 +2408,14 @@ static void sc_film2(void)
             press(B_SAVE); mark("save"); film_wait(4500); release(B_SAVE); film_wait(1200);
             press(B_REC); mark("rec"); film_wait(2600); release(B_REC); mark("erased"); film_wait(3500);
         } else if (!strcmp(seg, "vis4")) {
-            /* the narration's order: the oscilloscope, the spectrum, the VU meters, the sailboat */
-            trk = 1; vis_style = 0;
+            /* the narration's order: the first picture, the spectrum, the VU meters, the sailboat */
+            trk = 1; 
             seg_film_open(); tap(B_PLAY); mark("play"); film_wait(1550); tap(B_HOME); mark("vis");
             film_wait(5000); turn(ENC_SELECT, -2); mark("spectrum"); film_wait(1000); turn(ENC_SELECT, -1); mark("vu");
             film_wait(1550); turn(ENC_SELECT, -2); mark("sloop"); film_wait(6500);
         } else {
-            trk = 1; vis_style = 0;
+            trk = 1; 
             seg_film_open(); tap(B_PLAY); mark("play"); film_wait(1500); tap(B_HOME); mark("vis");
-            for (int i = 0; i < 6; i++) { film_wait(2600); if (i < 5) { turn(ENC_SELECT, 1); mark("next"); } }
             film_wait(800);
         }
     } else if (!strcmp(seg, "screen")) {
@@ -2458,7 +2488,7 @@ static void sc_film(void)
     static const int PK[] = { PK_GATE, PK_LOOP16, PK_ECHO, PK_LOOP32, PK_REVERSE, PK_TAPESTOP };
     for (int i = 0; i < 6; i++) { int k = key_of_punch(PK[i]); keydown(k); film_wait(1100); keyup(k); film_wait(200); }
     release(B_FX); film_wait(1000);
-    tap(B_HOME); film_wait(2200);                            /* the visualiser (HOME on TRACKS) */
+    tap(B_HOME); film_wait(2200);                            /* the game (HOME on TRACKS) */
     for (int st = 1; st < 7; st++) { turn(ENC_SELECT, 1); film_wait(1600); }
     tap(B_HOME); film_wait(14000);                           /* (the editor, the end: TRACKS under the cards) */
     if (tw_film) { fclose(tw_film); tw_film = 0; }
@@ -2536,7 +2566,7 @@ static void sc_ukit(void)
     EXPECT(send_sample(1, len, 384) >= 0, "the slot not sent");
     wait_ms(1500);
     int dt = -1; for (int t = 0; t < NTRK; t++) if (is_drum(t)) dt = t;
-    trk = dt; tap(B_HOME); wait_ms(200); if (vis_on) { tap(B_HOME); wait_ms(200); }
+    trk = dt; tap(B_HOME); wait_ms(200); while (IN_GAME) { tap(B_HOME); wait_ms(200); }
     int want = UK_BASE + GB_KIT_USR + 1, found = 0, kits = 0;
     for (int i = 0; i < 60 && !found; i++) { turn(ENC_PRESETS, 1); if (preset_of[trk] == want) found = 1; else if (preset_of[trk] >= 0 && preset_of[trk] < gb_npresets) kits++; }
     EXPECT(found && kits >= 30, "PRESETS on the drums: USR2 not among the kits (%d kits walked)", kits);
@@ -2578,8 +2608,8 @@ static void sc_sounds(void)
     EXPECT(fm6_bank_used == 0xFFFFFu && fb_ok(19) && !fb_ok(20), "the bank's voices: %X", fm6_bank_used);
     EXPECT(!strcmp(fb_name(0), "TWIN VC 1") && !strcmp(fb_name(19), "TWIN VC 20"), "the voices' names: '%s' '%s'", fb_name(0), fb_name(19));
     /* PRESETS on TRACKS: SOUNDS shows where the knob is, the keys play as ever, and it goes back by itself (on the
-     * visualiser: the sound changes, the visualiser stays) */
-    tap(B_HOME); wait_ms(200); if (vis_on) { tap(B_HOME); wait_ms(200); }
+     * game: the sound changes, the game stays) */
+    tap(B_HOME); wait_ms(200); while (IN_GAME) { tap(B_HOME); wait_ms(200); }
     int before = sticky, p0 = preset_of[trk];
     turn(ENC_PRESETS, 1); wait_ms(200);
     EXPECT(sticky == PG_SND && sb_back == before, "PRESETS did not open SOUNDS (page %d, back %d)", sticky, sb_back);
@@ -2740,14 +2770,26 @@ static void sc_sections(void)
     /* the autosave keeps what plays (its saved version too): opened again, the same */
     save_project(0); wait_saved(5000); load_project(0); wait_ms(300);
     EXPECT(Q.t[t].pat[0].n == 3 && keep[t].n == 2 && preset_of[t] != po, "opened again: %d notes playing (3), %d saved (2), sound %d", Q.t[t].pat[0].n, keep[t].n, preset_of[t]);
-    /* SAVE + 1 tapped (the one playing): back as saved, notes and sound */
-    press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(200); release(B_SAVE); wait_ms(300);
+    /* SAVE + 1 tapped (the one playing): asked first (3.17.12), nothing lost; tapped again within 3 s: back as saved, notes and sound */
+    uint32_t ml = msg_mark(); int p3 = preset_of[t];
+    press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(200);
+    EXPECT(said_since(ml, "AGAIN: CHANGES LOST") && Q.t[t].pat[0].n == 3 && preset_of[t] == p3, "SAVE + 1 tapped once: %d notes (3), sound %d (%d)", Q.t[t].pat[0].n, preset_of[t], p3);
+    release(B_SAVE); wait_ms(3300); ml = msg_mark(); press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(200);
+    EXPECT(said_since(ml, "AGAIN: CHANGES LOST") && Q.t[t].pat[0].n == 3, "tapped again after 3 s: not asked again (%d notes)", Q.t[t].pat[0].n);
+    tapkey(white_key[0]); wait_ms(200); release(B_SAVE); wait_ms(300);
     EXPECT(Q.t[t].pat[0].n == 2 && preset_of[t] == po, "SAVE + 1 tapped: %d notes (2), sound %d (%d)", Q.t[t].pat[0].n, preset_of[t], po);
     shot("sections-back");
+    ml = msg_mark(); press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(200); release(B_SAVE); wait_ms(200);
+    EXPECT(!said_since(ml, "AGAIN") && said_since(ml, "AS SAVED"), "SAVE + 1 with nothing changed: asked");
+    turn(ENC_PRESETS, 2); wait_ms(200); ml = msg_mark(); press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(200);
+    EXPECT(said_since(ml, "AGAIN: CHANGES LOST") && preset_of[t] != po, "the sound alone changed: not asked"); tapkey(white_key[0]); wait_ms(200); release(B_SAVE); wait_ms(200);
+    EXPECT(preset_of[t] == po, "the sound not back");
     /* changed again, then another pattern played: the first comes back as saved when played again */
     seq_add(&Q, t, 8 * SEQ_TPS, SEQ_TPS, 64, 100);
     tap(B_PLAY); wait_ms(100);
-    press(B_SAVE); wait_ms(200); tapkey(white_key[1]); wait_ms(200); release(B_SAVE);
+    ml = msg_mark(); press(B_SAVE); wait_ms(200); tapkey(white_key[1]); wait_ms(200);
+    EXPECT(said_since(ml, "AGAIN: CHANGES LOST") && Q.t[t].next == SEQ_NONE, "SAVE + 2 with notes not saved: not asked");
+    tapkey(white_key[1]); wait_ms(200); release(B_SAVE);
     for (int i = 0; i < 400 && Q.t[t].cur != 1; i++) wait_ms(10);
     EXPECT(Q.t[t].cur == 1 && Q.t[t].pat[0].n == 2, "pattern 2 played: pattern 1 has %d notes (2: as saved)", Q.t[t].pat[0].n);
     /* saved into another pattern: SAVE + 3 held while 2 plays (3 empty: at once) */
@@ -2767,9 +2809,29 @@ static void sc_sections(void)
     press(B_SAVE); wait_ms(200); tapkey(white_key[15]); wait_ms(100); release(B_SAVE); wait_ms(200);
     EXPECT(sticky == PG_SONG2, "SAVE + 16: not the SONG screen (%d)", sticky);
     tap(B_HOME); wait_ms(200);
-    press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(100); tapkey(white_key[2]); wait_ms(100); release(B_SAVE); wait_ms(200);
+    press(B_SAVE); wait_ms(200); tapkey(white_key[0]); wait_ms(100); tapkey(white_key[0]); wait_ms(100); tapkey(white_key[2]); wait_ms(100); release(B_SAVE); wait_ms(200);   /* (3.17.12: asked at the first key, not again) */
     EXPECT(chain_on && chain_n == 2 && chain[0] == 0 && chain[1] == 2, "SAVE + 1, 3 tapped: no chain (%d, %d)", chain_on, chain_n);
     tap(B_PLAY); wait_ms(200);
+}
+/* (3.17.12) the autosave while it plays: a minute after PLAY, a note put meanwhile is in the flash, no half dark, none late; nothing
+ * touched: nothing written; the saves by hand still find room after it */
+static void sc_autoplay(void)
+{
+    boot_wait(); new_project(0); wait_ms(200);
+    for (int i = 0; i < 200 && !store_proj_ready(); i++) wait_ms(100);
+    int t = POS[0]; trk = t; tap(B_HOME); wait_ms(200);
+    tap(B_PLAY); wait_ms(3000);
+    uint32_t d0 = dark_halves, u0 = tw_underruns, m = msg_mark();
+    seq_add(&Q, t, 0, SEQ_TPS, 60, 100); turn(ENC_KNOB1, 1);
+    wait_ms(50000); EXPECT(!said_since(m, "SAVED"), "saved before its minute");
+    wait_ms(14000); EXPECT(said_since(m, "PROJECT SAVED (AUTO)") && Q.playing, "a minute of playing: no autosave");
+    wait_saved(3000); check_project_roundtrip("the autosave while it plays");
+    EXPECT(dark_halves == d0, "the autosave while it plays: %u halves with the flash off", dark_halves - d0);
+    printf("[%8.3f]    the autosave while it plays: %u halves late\n", tw_s(), tw_underruns - u0);
+    m = msg_mark(); wait_ms(64000); EXPECT(!said_since(m, "SAVED"), "nothing touched: written again");
+    seq_add(&Q, t, 4 * SEQ_TPS, SEQ_TPS, 62, 100); m = msg_mark(); save_project(1); wait_saved(5000); wait_ms(300);
+    EXPECT(said_since(m, "PROJECT SAVED") && !said_since(m, "WHEN YOU STOP"), "a save by hand after it: no room");
+    tap(B_PLAY); wait_ms(300);
 }
 static void sc_savestutter(void)
 {
@@ -2799,6 +2861,89 @@ static void sc_recsave(void)
     press(B_HOME); wait_ms(700); release(B_HOME); wait_ms(300); tap(B_HOME); wait_ms(300);
     save_and_wait();
     tap(B_REC); wait_ms(300); save_and_wait();
+}
+/* (3.17.13) the count-in: off as before; on, REC alone gives a bar of clicks at the tempo, then records from step 1, in an empty
+ * project too; REC or KNOB 3 to the left stops it; kept with the project */
+static void sc_bubbles(void);
+static void sc_countin(void)
+{
+    boot_wait(); new_project(0); wait_ms(200); tap(B_HOME); trk = POS[0]; rec_count = 0; rec_mode = 0; Q.bpm = 120.0f;
+    tap(B_REC); wait_ms(200); EXPECT(recording_armed && !countin && V.page == UI_REC && V.rec_kind == 0, "off: REC READY, free (armed %d, count %d, kind %d)", recording_armed, countin, V.rec_kind);
+    EXPECT(V.knob[2].label && !strcmp(V.knob[2].label, "COUNT") && !strcmp(V.knob[2].value, "OFF"), "KNOB 3 is not COUNT-IN OFF");
+    shot("count-off"); turn(ENC_KNOB3, 1); wait_ms(150); EXPECT(rec_count && !countin && V.rec_kind == 2, "turned on: %d, kind %d", rec_count, V.rec_kind);
+    shot("count-on"); tap(B_REC); wait_ms(200); EXPECT(!recording_armed && !countin, "REC again: not off");
+    press(B_REC); wait_ms(30); release(B_REC); for (int i = 0; i < 100 && !countin; i++) wait_ms(5);
+    double t0 = tw_s();
+    wait_ms(60); EXPECT(countin && !Q.playing && !V.toast && !V.info && V.knob[1].label && V.knob[2].label && V.knob[3].label, "REC: no count-in, or its settings not shown"); wait_ms(700); EXPECT(V.rec_kind == 3 && V.count_n == 3, "the second beat shows %d (3)", V.count_n); shot("count-run");
+    tapkey(white_key[2]); EXPECT(!Q.playing, "a note started the take before the count ended");
+    for (int i = 0; i < 1000 && !Q.recording; i++) wait_ms(5);
+    double d = tw_s() - t0; EXPECT(Q.recording && Q.playing && !countin && d > 1.9 && d < 2.03, "the take after %.2f s (2.0)", d);
+    keydown(white_key[4]); wait_ms(200); keyup(white_key[4]); wait_ms(300);
+    EXPECT(seq_count(&Q, trk) == 1, "%d notes taken (1: the count's not)", seq_count(&Q, trk));
+    tap(B_REC); wait_ms(100); tap(B_PLAY); wait_ms(200);
+    tap(B_REC); wait_ms(300); EXPECT(countin, "a project with notes: no count-in"); tap(B_REC); wait_ms(200); EXPECT(!countin && !recording_armed && !Q.playing, "REC did not stop the count");
+    tap(B_REC); wait_ms(300); turn(ENC_KNOB3, -1); wait_ms(200); EXPECT(!countin && !rec_count && recording_armed, "KNOB 3 left: count %d", countin);
+    tapkey(white_key[1]); wait_ms(200); EXPECT(Q.recording, "off: the first note does not start the take"); tap(B_REC); tap(B_PLAY); wait_ms(200);
+    sticky = PG_GREC; wait_ms(100); turn(ENC_KNOB2, 1); wait_ms(100); EXPECT(rec_count && !strcmp(V.knob[1].value, "ON"), "GLO > REC: not on"); shot("count-glo");
+    /* the tempo of the clicks, slow and fast */
+    for (int b = 60; b <= 180; b += 40) { Q.bpm = (float)b; tap(B_REC); for (int i = 0; i < 1000 && cin_ticks < 4 * SEQ_TPS; i++) wait_ms(2); t0 = tw_s();   /* (from the second click: three beats) */ for (int i = 0; i < 3000 && !Q.recording; i++) wait_ms(2);
+        d = tw_s() - t0; EXPECT(d > 180.0 / b - 0.015 && d < 180.0 / b + 0.015, "%d BPM: three beats took %.3f s (%.3f)", b, d, 180.0 / b); tap(B_REC); tap(B_PLAY); wait_ms(200); }
+    tap(B_HOME); wait_ms(200); save_and_wait(); rec_count = 0; load_project(0); wait_ms(300); EXPECT(rec_count, "not kept with the project");
+    /* (3.17.13) NOTES: ADD or REPLACE, on the REC screen and GLO > REC, taken back at power-on */
+    count_set(-1); int tr = trk; seq_clear(&Q, tr); for (int i = 0; i < 16; i += 4) seq_add(&Q, tr, i * SEQ_TPS, SEQ_TPS, 60, 100);
+    seq_set_len(&Q, tr, 16); Q.bpm = 120.0f; tap(B_HOME); wait_ms(150); tap(B_REC); wait_ms(200);
+    EXPECT(V.page == UI_REC && !strcmp(V.knob[0].label, "NOTES") && !strcmp(V.knob[0].value, "ADD"), "KNOB 1 is not NOTES ADD"); turn(ENC_KNOB1, 1); wait_ms(150);
+    EXPECT(rec_repl && !strcmp(V.knob[0].value, "REPLACE"), "KNOB 1: not REPLACE"); shot("rec-replace");
+    tapkey(white_key[5]); wait_ms(2200); EXPECT(Q.recording && seq_count(&Q, tr) == 1, "REPLACE: %d notes after a bar (1)", seq_count(&Q, tr));
+    tap(B_REC); tap(B_PLAY); wait_ms(200); EXPECT(seq_undo(&Q) && seq_count(&Q, tr) == 4, "undo: %d notes (4)", seq_count(&Q, tr));
+    save_and_wait(); rec_repl = 0; midi_kept = 0; load_project(0); wait_ms(300); EXPECT(rec_repl, "REPLACE not kept");
+    sticky = PG_GREC; wait_ms(100); EXPECT(!strcmp(V.knob[2].value, "REPLACE"), "GLO > REC: %s", V.knob[2].value); turn(ENC_KNOB3, -1); wait_ms(100); EXPECT(!rec_repl, "GLO > REC: not back to ADD"); tap(B_HOME);
+    tap(B_PLAY); wait_ms(300); int pg = V.page; tap(B_REC); wait_ms(200); EXPECT(Q.recording && !countin, "while playing REC records at once");
+    /* (3.17.13) its settings at hand: the REC screen for 4 s, each turn longer; then, or at another page's button, the page before */
+    EXPECT(V.page == UI_REC && V.rec_kind == 5 && !V.toast && !V.info && !strcmp(V.knob[0].label, "NOTES"), "REC while playing: page %d, kind %d", V.page, V.rec_kind); shot("rec-live");
+    wait_ms(2500); int ln = Q.t[trk].pat[Q.t[trk].cur].steps; turn(ENC_KNOB2, 1); wait_ms(100); EXPECT(Q.t[trk].pat[Q.t[trk].cur].steps == 2 * ln, "KNOB 2: length %d", Q.t[trk].pat[Q.t[trk].cur].steps);
+    int qu = Q.t[trk].quant; turn(ENC_KNOB4, qu ? -1 : 1); wait_ms(100); EXPECT(!Q.t[trk].quant == !!qu, "KNOB 4: QUANT %d", Q.t[trk].quant);
+    turn(ENC_KNOB1, 1); wait_ms(100); EXPECT(rec_repl && Q.rec_over, "KNOB 1 in the take: over %d", Q.rec_over); wait_ms(2500); EXPECT(V.page == UI_REC, "a turn does not keep it open");
+    wait_ms(1800); EXPECT(V.page == pg && Q.recording, "still open after 4 s: page %d", V.page);
+    int rr = rec_repl; turn(ENC_KNOB1, -1); wait_ms(100); EXPECT(rec_repl == rr, "closed, KNOB 1 still sets it");
+    tap(B_REC); wait_ms(100); tap(B_REC); wait_ms(100); EXPECT(V.page == UI_REC, "REC again: not shown"); tap(B_SEQ); wait_ms(200); EXPECT(V.page != UI_REC && Q.recording, "SEQ does not close it");
+    tap(B_HOME); tap(B_REC); tap(B_PLAY); wait_ms(200);
+}
+/* (3.17.15) HOME on TRACKS: BUBBLES, again: JUMP, again: TRACKS. JUMP walked and jumped by the keys, smooth, no note of the tracks */
+static void sc_jump(void)
+{
+    boot_wait(); wait_ms(3000); trk = POS[0]; while (sticky != PG_TRACKS) { tap(B_HOME); wait_ms(100); } int n0 = seq_count(&Q, trk), o = oct;
+    tap(B_HOME); wait_ms(200); EXPECT(V.page == UI_GAME, "HOME: page %d, not BUBBLES", V.page);
+    tap(B_HOME); wait_ms(300); EXPECT(V.page == UI_JUMP, "HOME again: page %d, not JUMP", V.page); shot("jump-1");
+    tap(B_PLAY); wait_ms(300); EXPECT(Q.playing, "PLAY in the game");
+    uint32_t f0 = game_frames; press(B_OCTU); wait_ms(1000); int fw = (int)(game_frames - f0); shot("jump-walk");
+    f0 = game_frames; int heard = 0; keydown(white_key[4]); for (int i = 0; i < 25; i++) { wait_ms(20); heard |= gm_n; if (i == 11) shot("jump-air"); } keyup(white_key[4]); int fj = (int)(game_frames - f0) * 2;
+    EXPECT(!key_nn[white_key[4]] && heard, "the jump: a note of the track, or no sound of its own"); release(B_OCTU);
+    printf("[%8.3f]    pictures a second: walking %d, jumping %d\n", tw_s(), fw, fj); EXPECT(fw >= 35 && fj >= 35, "not smooth: %d, %d", fw, fj);
+    turn(ENC_KNOB1, 3); turn(ENC_SELECT, 2); for (int i = 0; i < 30; i++) { press(B_OCTU); keydown(white_key[i % 16]); wait_ms(300); keyup(white_key[i % 16]); wait_ms(150); release(B_OCTU); if (i == 14) shot("jump-later"); }
+    shot("jump-end"); EXPECT(sticky == PG_JUMP && oct == o && seq_count(&Q, trk) == n0, "a button or a knob did more than play the game");
+    tap(B_REC); wait_ms(200); EXPECT(sticky == PG_TRACKS && Q.recording, "REC in the game"); tap(B_REC); wait_ms(100);
+    tap(B_HOME); tap(B_HOME); tap(B_HOME); wait_ms(200); EXPECT(V.page == UI_TRACKS, "HOME three times: page %d", V.page);
+}
+/* (3.17.14) BUBBLES: opened, aimed, shot, smooth, silent on the tracks, left; REC REPLACE with PLAY by mistake */
+static void sc_bubbles(void)
+{
+    boot_wait(); wait_ms(3000); trk = POS[0]; while (sticky != PG_TRACKS) { tap(B_HOME); wait_ms(100); } int n0 = seq_count(&Q, trk);
+    press(B_HOME); wait_ms(100); tapkey(white_key[14]); release(B_HOME); wait_ms(300);
+    EXPECT(sticky == PG_GAME && V.page == UI_GAME, "HOME + 15: page %d", V.page); shot("bubbles-1");
+    uint32_t f0 = game_frames; wait_ms(500); EXPECT(game_frames == f0, "nothing moves, %u frames", game_frames - f0);
+    int o = oct; press(B_OCTD); wait_ms(50); f0 = game_frames; wait_ms(400); int fa = (int)(game_frames - f0) * 5 / 2; shot("bubbles-aim"); release(B_OCTD); EXPECT(oct == o, "OCT moved the octave");
+    turn(ENC_KNOB1, 5); turn(ENC_SELECT, 3); wait_ms(100); EXPECT(sticky == PG_GAME, "a knob left the game");
+    keydown(white_key[3]); wait_ms(60); EXPECT(!key_nn[white_key[3]], "a key played a note"); f0 = game_frames; double t0 = tw_s(), t1 = t0; uint32_t fl = f0; while (tw_s() - t1 < 0.12) { wait_ms(2); if (game_frames != fl) { fl = game_frames; t1 = tw_s(); } } int ff = (int)((double)(fl - f0) / (t1 - t0) + 0.5); shot("bubbles-fly"); keyup(white_key[3]); wait_ms(800);
+    printf("[%8.3f]    pictures a second: aiming %d, flying %d\n", tw_s(), fa, ff); EXPECT(fa >= 30 && ff >= 30, "not smooth: aiming %d, flying %d a second", fa, ff);
+    tap(B_PLAY); wait_ms(300); EXPECT(Q.playing, "PLAY in the game");
+    int heard = 0; for (int i = 0; i < 40; i++) { turn(ENC_KNOB1, i % 7 < 3 ? 6 : -5); tapkey(white_key[i % 16]); for (int j = 0; j < 14; j++) { wait_ms(50); heard |= gm_n; } if (i == 12) shot("bubbles-later"); }
+    shot("bubbles-end"); EXPECT(heard, "no burst heard in 40 shots"); EXPECT(seq_count(&Q, trk) == n0, "the game wrote notes");
+    tap(B_HOME); tap(B_HOME); wait_ms(200); EXPECT(sticky == PG_TRACKS && V.page == UI_TRACKS, "HOME twice does not leave the games");
+    press(B_HOME); wait_ms(100); tapkey(white_key[14]); release(B_HOME); wait_ms(200); tap(B_REC); wait_ms(200); EXPECT(sticky == PG_TRACKS && Q.recording, "REC in the game"); tap(B_REC); tap(B_PLAY); wait_ms(200);
+    seq_clear(&Q, trk); for (int i = 0; i < 16; i += 4) seq_add(&Q, trk, i * SEQ_TPS, SEQ_TPS, 60, 100);
+    rec_repl = 1; rec_count = 0; tap(B_REC); wait_ms(100); tap(B_PLAY); wait_ms(5000); EXPECT(Q.recording && seq_count(&Q, trk) == 4, "REC REPLACE, PLAY by mistake: %d notes (4)", seq_count(&Q, trk));
+    tapkey(white_key[5]); wait_ms(5000); EXPECT(seq_count(&Q, trk) == 1, "then a note: %d (1)", seq_count(&Q, trk)); tap(B_REC); tap(B_PLAY); rec_repl = 0;
 }
 extern uint32_t tw_half_us;
 static void sc_oversave(void)
@@ -2929,6 +3074,26 @@ static void sc_easy_steps(void)
         tapkey(white_key[6]);
         turn(ENC_SELECT, -4); wait_ms(140);
         EXPECT(V.step_span == 16 && V.step_offset == 0, "restore full grid");
+        /* (3.17.13) further out, as far as the whole pattern: 17 steps in 32, then 32, 64, 128; the keys write the page underlined */
+        turn(ENC_SELECT, -3); wait_ms(140);
+        EXPECT(V.step_wide == 32 && step_zoom == -1, "17 steps zoomed out: %d", V.step_wide);
+        for (int len = 32; len <= 128; len *= 2) {
+            seq_set_len(&Q, trk, len); turn(ENC_SELECT, -4); wait_ms(140);
+            EXPECT(V.step_wide == len && V.step_first == 0 && V.step_total == len, "%d steps zoomed out: %d from %d", len, V.step_wide, V.step_first);
+            char want[16]; sprintf(want, "1-%d/%d", len, len); EXPECT(!strcmp(V.head_r, want), "head %s, not %s", V.head_r, want);
+            int bad = 0; for (int q = 0; q < len; q++) bad += (V.step_hits[q >> 3] >> (q & 7) & 1) != !!(is_drum(trk) ? seq_step_has(&Q, trk, q, last_note & 15) : seq_step_get(&Q, trk, q, &(int){ 0 }, &(int){ 0 }, 0));
+            EXPECT(!bad, "%d steps: %d drawn wrong", len, bad);
+            page = 0; step_focus = 0; for (int o = 0; o < len / 16 - 1; o++) tap(B_OCTU);
+            wait_ms(120); EXPECT(V.step_page == len / 16 - 1 && V.step_first == 0, "the last page: %d", V.step_page);
+            int was = V.step_hits[len / 8 - 1] >> 7 & 1; tapkey(white_key[15]); wait_ms(120);
+            EXPECT((V.step_hits[len / 8 - 1] >> 7 & 1) == !was, "step %d by its key: not shown", len);
+            char nm[24]; sprintf(nm, "steps-%d-t%d", len, i + 1); shot(nm);
+            tapkey(white_key[15]); page = 0; wait_ms(60);
+        }
+        if (i == 5) { for (int q = 0; q < 128; q += 3) seq_add(&Q, trk, q * SEQ_TPS, SEQ_TPS, last_note & 15, 100); page = 2; tap(B_PLAY); wait_ms(700); EXPECT(V.step_at == seq_step_of(&Q, trk) || V.step_at + 1 == seq_step_of(&Q, trk), "the step playing: %d", V.step_at); shot("steps-128-play"); tap(B_PLAY); wait_ms(200); page = 0; seq_clear(&Q, trk); }
+        seq_set_len(&Q, trk, 32); wait_ms(120); EXPECT(V.step_wide == 32, "the pattern shorter: %d shown", V.step_wide);
+        seq_set_len(&Q, trk, 16); wait_ms(120); EXPECT(!V.step_wide && V.step_span == 16, "16 steps: %d shown", V.step_wide);
+        seq_set_len(&Q, trk, 17); step_zoom = 0; wait_ms(100);
     }
     tap(B_SEQ);
     EXPECT(sticky == PG_STEPS, "advanced drums");
@@ -2941,6 +3106,37 @@ static void sc_easy_steps(void)
     seq_add(&Q, trk, 0, 15 * SEQ_TPS, 57, 100);
     seq_add(&Q, trk, 0, 15 * SEQ_TPS, 60, 100);
     seq_add(&Q, trk, 0, 15 * SEQ_TPS, 65, 100);
+    /* (3.17.5) KNOB 4 moves the note selected, a turn is one undo; its force is a row of the sheet; a copy is moved the same way */
+    {
+        const seq_pat *q = &Q.t[trk].pat[Q.t[trk].cur];
+        ne_step = 4; seq_add(&Q, trk, 4 * SEQ_TPS, SEQ_TPS, 72, 100); wait_ms(150);
+        EXPECT(ne_sel() >= 0 && V.knob[3].label && !strcmp(V.knob[3].label, "MOVE"), "KNOB 4 is %s", V.knob[3].label);
+        turn(ENC_KNOB4, 3); wait_ms(100);
+        EXPECT(ne_step == 7 && ne_sel() >= 0 && q->ev[ne_sel()].tick == 7 * SEQ_TPS && q->ev[ne_sel()].note == 72 && q->ev[ne_sel()].vel == 100, "a note moved 3 steps on: step %d", ne_step);
+        turn(ENC_KNOB4, -9); wait_ms(100);
+        EXPECT(ne_step == 0 && ne_sel() >= 0 && q->n == 4 && q->ev[ne_sel()].note == 72, "a note moved to the start and no further: step %d, %d notes", ne_step, q->n);
+        hold(B_OCTU, 600); EXPECT(ne_sheet, "OCT+ held: the sheet");
+        ne_row = 3; wait_ms(100);
+        EXPECT(V.knob[1].label && !strcmp(V.knob[1].label, "FORCE") && !strcmp(V.knob[1].value, "NORM"), "the sheet's FORCE: %s", V.knob[1].value);
+        turn(ENC_KNOB2, -1); wait_ms(100);
+        EXPECT(q->ev[ne_sel()].vel == 70, "SOFT: velocity %d", q->ev[ne_sel()].vel);
+        turn(ENC_KNOB1, 1); tap(B_OCTU); wait_ms(100);
+        EXPECT(!ne_sheet, "COPY closes the sheet");
+        int copies = 0, from = ne_step; for (int i = 0; i < q->n; i++) copies += q->ev[i].note == 72;
+        turn(ENC_KNOB4, 2); wait_ms(100);
+        EXPECT(copies == 2 && ne_step == from + 2, "the copy moved: %d, step %d", copies, ne_step);
+        for (int i = q->n; i-- > 0; ) if (q->ev[i].note == 72) seq_ev_del(&Q, trk, i);
+        ne_step = ne_sub = 0;
+    }
+    /* (3.17.13) EDIT deletes and goes to the next note, the one before when it was the last */
+    {
+        seq_pat was = Q.t[trk].pat[Q.t[trk].cur]; int sb = ne_sub, sp = ne_step; seq_clear(&Q, trk);
+        seq_add(&Q, trk, 2 * SEQ_TPS, SEQ_TPS, 60, 100); seq_add(&Q, trk, 5 * SEQ_TPS, SEQ_TPS, 62, 100); seq_add(&Q, trk, 5 * SEQ_TPS, SEQ_TPS, 65, 100); seq_add(&Q, trk, 9 * SEQ_TPS, SEQ_TPS, 67, 100);
+        ne_step = 5; ne_sub = 0; wait_ms(100);
+        static const int8_t WANT[4][2] = { { 5, 0 }, { 9, 0 }, { 2, 0 }, { 2, 0 } };
+        for (int i = 0; i < 4; i++) { tap(B_EDIT); wait_ms(150); EXPECT(sticky == PG_NOTES && seq_count(&Q, trk) == 3 - i && ne_step == WANT[i][0] && ne_sub == WANT[i][1], "EDIT %d: %d notes, step %d.%d", i + 1, seq_count(&Q, trk), ne_step, ne_sub); if (i < 3) EXPECT(ne_sel() >= 0, "EDIT %d: no note chosen", i + 1); }
+        Q.t[trk].pat[Q.t[trk].cur] = was; ne_step = sp; ne_sub = sb; wait_ms(100);
+    }
     turn(ENC_KNOB1, 1); wait_ms(150);
     int chosen = ne_sel();
     EXPECT(chosen >= 0 && ne_sub == 1 && V.nr_cols == 16, "choose second chord tone");
@@ -3109,7 +3305,7 @@ static void sc_drums285(void)
     }
     /* 4.0: on TRACKS, KNOB 4 the pan again, as SLOOP 2.8.5 (the track's swing: SEQ + KNOB 3, SEQ > PATTERN) */
     {
-        tap(B_HOME); wait_ms(200); if (vis_on) { tap(B_HOME); wait_ms(200); }
+        tap(B_HOME); wait_ms(200); while (IN_GAME) { tap(B_HOME); wait_ms(200); }
         int s0 = Q.t[trk].swing; float p0 = S.trk[trk].pan.tgt;
         turn(ENC_KNOB4, 5); wait_ms(200);
         EXPECT(sticky == PG_TRACKS && Q.t[trk].swing == s0 && S.trk[trk].pan.tgt > p0 && V.knob[3].label && !strcmp(V.knob[3].label, "PAN"), "TRACKS KNOB 4: track swing %d -> %d, pan %.2f -> %.2f", s0, Q.t[trk].swing, p0, S.trk[trk].pan.tgt);
@@ -3187,7 +3383,7 @@ static void sc_transfer(void) {
         EXPECT(!menu_on && sticky==PG_TRACKS && POS[trk]==i && !key_nn[white_key[6+i]],"HOME track %d",i+1);
     }
     hold(B_HOME,850);tapkey(white_key[14]);wait_ms(200);
-    EXPECT(!menu_on && sticky==PG_BT && V.page==UI_CONNECT,"sticky HOME to headphones");
+    EXPECT(!menu_on && sticky==PG_GAME,"HOME + 15: page %d, not BUBBLES",sticky);
     press(B_HOME);tapkey(white_key[13]);release(B_HOME);wait_ms(200);
     EXPECT(!menu_on && sticky==PG_DISK,"HOME to USB stick");
     uint8_t *w=test_wav;
@@ -3239,7 +3435,6 @@ static void sc_text_fit(void)
     wait_ms(3000);
     unsigned n = 0, errors = 0;
     sticky = PG_TRACKS;
-    vis_on = 0;
     trk = 0;
     for (int i = 0; i < NTRK; i++) {
         if (i) turn_track(1);
@@ -3318,7 +3513,7 @@ static const struct { const char *name; void (*fn)(void); } SC[] = {
     { "easy_steps", sc_easy_steps }, { "freetake", sc_freetake }, { "drums285", sc_drums285 }, { "savestutter", sc_savestutter }, { "savepat", sc_savepat }, { "oversave", sc_oversave }, { "recsave", sc_recsave }, { "sections", sc_sections },
     { "transfer", sc_transfer }, { "text_fit", sc_text_fit }, { "boot", sc_boot }, { "reboot", sc_reboot }, { "sounds", sc_sounds }, { "ukit", sc_ukit }, { "pages", sc_pages }, { "record", sc_record },
     { "powercut", sc_powercut }, { "aftercut", sc_after_cut }, { "sample", sc_sample }, { "editor", sc_editor },
-    { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan } };
+    { "monkey", sc_monkey }, { "import", sc_import }, { "midi", sc_midi }, { "usb_loss", sc_usb_loss }, { "rescue", sc_rescue }, { "calib", sc_calib }, { "settings", sc_settings }, { "play", sc_play }, { "levels", sc_levels }, { "mixui", sc_mixui }, { "fx", sc_fx }, { "editor2", sc_editor2 }, { "serve", sc_serve }, { "vis", sc_vis }, { "banksave", sc_banksave }, { "punch", sc_punch }, { "film", sc_film }, { "inst", sc_inst }, { "lowend", sc_lowend }, { "tour", sc_tour }, { "saveproj", sc_saveproj }, { "selwalk", sc_selwalk }, { "punchsnd", sc_punchsnd }, { "midiimp", sc_midiimp }, { "arpall", sc_arpall }, { "chordrec", sc_chordrec }, { "songeng", sc_songeng }, { "midi2", sc_midi2 }, { "savecrackle", sc_savecrackle }, { "pagecost", sc_pagecost }, { "punchbig", sc_punchbig }, { "film2", sc_film2 }, { "bigproj", sc_bigproj }, { "bigcut", sc_bigcut }, { "punch2", sc_punch2 }, { "crumb", sc_crumb }, { "nan", sc_nan }, { "autoplay", sc_autoplay }, { "countin", sc_countin }, { "bubbles", sc_bubbles }, { "jump", sc_jump } };
 static void (*tw_sc)(void);
 static void *tw_script(void *arg)
 {

@@ -88,6 +88,38 @@ static void switch_test(void)
     seq_play(&S, 0);
 }
 
+/* (3.17.13) a take in place of what is there: the old notes go once round, unheard; what is played stays; after that a key
+ * over a note takes its place (synths), a chord whole; drums layer; one undo for all */
+static void replace_test(void)
+{
+    printf("a take replacing: the old notes unheard and gone, the new ones kept, one undo\n");
+    for (int over = 1; over <= 2; over++) for (int q = 0; q <= 100; q += 100) {
+        reset(120.0f); S.t[1].quant = (uint8_t)q;
+        for (int i = 0; i < 16; i += 2) seq_add(&S, 1, i * SEQ_TPS + (i % 4 ? 20 : 0), SEQ_TPS, 50 + i, 100);
+        seq_add(&S, 0, 0, SEQ_TPS, 40, 100);
+        const seq_pat *p = &S.t[1].pat[0];
+        seq_play(&S, 1); run_to(SEQ_BAR + 4 * SEQ_TPS + 50); nlog = 0;      /* in the middle of the loop */
+        S.rec_over = (uint8_t)over; seq_record(&S, 1, 1); CHECK(p->n == 8, "REC alone took notes: %d", p->n);
+        seq_key(&S, 90, 100, 1, 400); run_to(SEQ_BAR + 5 * SEQ_TPS); seq_key(&S, 90, 0, 0, 400);   /* at once, heard before REC */
+        run_to(SEQ_BAR + 9 * SEQ_TPS); seq_key(&S, 91, 100, 1, 0); run_to(SEQ_BAR + 10 * SEQ_TPS); seq_key(&S, 91, 0, 0, 0);
+        run_to(2 * SEQ_BAR + 4 * SEQ_TPS + 60);
+        int old = 0; for (int i = 0; i < nlog; i++) old += log_[i].on && log_[i].note >= 50 && log_[i].note < 80;
+        CHECK(!old, "over %d quant %d: %d old notes heard", over, q, old);
+        CHECK(p->n == 2 && p->ev[0].note == 90 && p->ev[1].note == 91, "over %d quant %d: %d notes left (90, 91)", over, q, p->n);
+        run_to(3 * SEQ_BAR + 4 * SEQ_TPS); CHECK(p->n == 2, "a round without playing: %d notes", p->n);
+        run_to(3 * SEQ_BAR + 9 * SEQ_TPS + 10); seq_key(&S, 71, 100, 1, 0); run_to(3 * SEQ_BAR + 9 * SEQ_TPS + 16); seq_key(&S, 74, 100, 1, 0);
+        run_to(3 * SEQ_BAR + 10 * SEQ_TPS); seq_key(&S, 71, 0, 0, 0); seq_key(&S, 74, 0, 0, 0);
+        CHECK(p->n == (over == 2 ? 3 : 4), "over %d: a chord over a note: %d notes", over, p->n);
+        seq_record(&S, 0, 1); CHECK(S.t[0].pat[0].n == 1, "another track touched");
+        CHECK(seq_undo(&S) && p->n == 8, "one undo: %d notes (8)", p->n);
+        /* (3.17.14) REC and PLAY by mistake, nothing played: nothing goes; the first note at the very start replaces */
+        seq_play(&S, 0); S.tick = 0; S.pos = 0; seq_play(&S, 1); S.rec_over = (uint8_t)over; seq_record(&S, 1, 1); run_to(2 * SEQ_BAR); seq_record(&S, 0, 1); CHECK(p->n == 8, "nothing played: %d notes (8)", p->n);
+        S.rec_over = 0; seq_record(&S, 1, 1); run_to(5 * SEQ_BAR); CHECK(p->n == 8, "adding: %d notes (8)", p->n);
+        seq_rec_over(&S, over); run_to(6 * SEQ_BAR + 60); CHECK(p->n == 8, "to replacing in the take, nothing played: %d notes (8)", p->n);   /* turned on in the middle of a take */
+        seq_key(&S, 90, 100, 1, 0); seq_key(&S, 90, 0, 0, 0); run_to(7 * SEQ_BAR + 60); CHECK(p->n == 1 && p->ev[0].note == 90, "then a note: %d notes (1)", p->n);
+        seq_record(&S, 0, 1); CHECK(seq_undo(&S) && p->n == 8, "its undo: %d notes (8)", p->n);
+    }
+}
 static void record_test(void)
 {
     printf("live: written where it was heard, length on release, overdub, grid pull\n");
@@ -648,7 +680,7 @@ static void cells_test(void)
 int main(void)
 {
     cells_test(); add_test(); div_test(); swing_switch_test();
-    timing_test(); polymeter_test(); switch_test(); record_test(); edit_test(); step_test(); song_test(); song_hand_test(); move_test(); lenmax_test(); put_test(); sloop_test(); accent_slide_test(); loop_stack_test();
+    timing_test(); polymeter_test(); switch_test(); record_test(); replace_test(); edit_test(); step_test(); song_test(); song_hand_test(); move_test(); lenmax_test(); put_test(); sloop_test(); accent_slide_test(); loop_stack_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

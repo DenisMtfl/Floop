@@ -9,11 +9,11 @@
  *   HOME   tap: TRACKS (each track's sound, steps, level; KNOB swing, level, steps, pan) · hold: the projects (keys
  *          1-8, 16 SAVE NOW); held + SELECT: the menu (SCREEN · LIGHTS, AUDIO, SEQ · SYSTEM, the calibration)
  *   SEQ    tap: the steps (QUANT, GATE; drums: the DRUMS grid, 16 sounds x 16 steps), again: NOTES (a synth track:
- *          the piano roll; keys write the step, KNOB STEP NOTE LEN FORCE, PRESETS the zoom, OCT+ held the note's sheet) · hold: STEPS (KNOB 2 DIV,
+ *          the piano roll; keys write the step, KNOB STEP NOTE LEN MOVE, PRESETS the zoom, OCT+ held the note's sheet) · hold: STEPS (KNOB 2 DIV,
  *          3 SWING, 4 the length) (a key a step; a step held: KNOB note, velocity, ratchet, nudge;
  *          PRESETS a lock, ALGORITHM which parameter; OCT+ its condition, OCT- clears it) · drums: black keys
  *          pick the sound, as on SLOOP
- *   GLO    tap: GLOBAL (tempo, swing, click, level), again: TEXTURE 2/6 and 3/6, MIDI 4/6 (IN, OUT, SYNC, CLK),
+ *   GLO    tap: GLOBAL (tempo, swing, click, level), again: MASTER, SYSTEM, MIDI (IN, OUT, SYNC, CLK),
  *          5/6 (the drums' notes, REMOTE, FX CH, BEND; USB, what came) and REC 6/6 (a track changed while recording: REC stops or goes on; START) · GLO + F#3: MIDI LEARN · hold: MIX (1-6 mute, 7-12 solo, the tracks in order; 13 fill,
  *          14 fill bar, 16 tap tempo; KNOB 1-4 level, pan, delay, reverb)
  *   SAVE   tap: SONG, its keys free (again: SONG 2/2, the song's lines by hand: KNOB LINE PAT BARS LINES; again: back) · tapped twice: the project saved · hold: SONG (1-8 the pattern at the next bar, 15 CHAIN: the patterns touched next play in turn, 13 loop / song, 14 SONG REC, 16 every track / this)
@@ -50,7 +50,6 @@
 #include "../hal/fm1/panel.h"
 #include "../engine/engine.h"
 #include "../engine/output.h"
-#include "../app/demo_song.h"
 #include "../engine/sample.h"
 #include "../engine/slice.h"
 #include "../engine/fm6.h"
@@ -61,6 +60,8 @@
 #include "../app/ui.h"
 #include "../app/gfx.h"
 #include "../app/vis.h"
+#include "../app/game.h"
+#include "../app/jump.h"
 #include "../app/presets.h"
 #include "../app/harmony.h"
 #include "../app/engdesc.h"
@@ -76,7 +77,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.17.4-BT-USB-R4.1-exp"
+#define VERSION "3.17.15-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -100,7 +101,6 @@ static seq_t Q __attribute__((section(".lowbss")));
 static seq_hist HIST __attribute__((section(".lowbss")));         /* (seq_init clears what is read) */
 static int16_t pmem[GB_PUNCH_MEM] __attribute__((section(".lowbss")));   /* the master bus's lines (master_init clears) */
 static float base[NTRK][GB_NPARAM];          /* each sound's own values (a step's locks change the live ones) */
-static uint32_t bt_selected;
 static unsigned disk_pick, disk_slot;
 static char disk_name[13];
 static uint32_t disk_armed;
@@ -237,26 +237,27 @@ static const char *const PAD[16] = { "KICK", "KICK2", "SNARE", "CLAP", "HAT", "O
                                      "SNR 2", "TOM L", "TOM H", "CRASH", "RIDE", "SHAKE", "CONGA", "BELL" };
 /* the pages; what KNOB 1..4 turn on each sound page (the VA engine's parameters, engine/va.c; -2: the unison's
  * voices, -1: nothing); a drum kit has four */
+#define IN_GAME (sticky == PG_GAME || sticky == PG_JUMP)
 enum { PG_TRACKS, PG_STEPS, PG_OSC, PG_FILTER, PG_VOICE, PG_ENV, PG_ENVDEST, PG_FX, PG_KIT, PG_GLOBAL, PG_SONG,
        PG_LFO, PG_SEL, PG_ARP, PG_LFODEST, PG_MASTER, PG_PLAY, PG_ARP2, PG_FX2, PG_DSOUND, PG_SEL2, PG_MIDI, PG_MIDI2, PG_NOTES,
-       PG_LFO3, PG_INS, PG_INSMIX, PG_SLC, PG_USER, PG_TEX1, PG_TEX2, PG_SONG2, PG_SND, PG_FX3, PG_GREC,
+       PG_LFO3, PG_INS, PG_INSMIX, PG_SLC, PG_USER, PG_TEX1, PG_TEX2 /* (3.17.8: no pages any more; the numbers kept) */, PG_SONG2, PG_SND, PG_FX3, PG_GREC,
        /* (4.0, as SLOOP 2.8.5) */
-       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_BT, PG_USB_HOST, PG_WIFI, PG_DISK, PG_EASY, PG_QUICK, PG_NPG };
+       PG_PAT, PG_AFLT, PG_VOICE2, PG_TFLT, PG_SYS, PG_GDRUM, PG_PRESETS, PG_SAVEPAT, PG_TOOLS, PG_PROJ, PG_GAME /* (3.17.14; HEADPHONES' number) */, PG_USB_HOST, PG_WIFI, PG_DISK, PG_EASY, PG_QUICK, PG_JUMP, PG_NPG };
 /* (4.0) each button's pages, in SLOOP 2.8.5's order: tapped again, the next; SELECT, the previous / next (it stops at
  * the ends). PG_PLAY (3.x's PLUS) is gone: its values went where SLOOP 2.8.5 has them (GLMOD to VOICE, TYPE to
  * FILTER, DST to FX, TRIM to VOICE 2). (PG_PLAY PG_SONG PG_SND: kept, no button opens them) */
 static const uint8_t GRP_EDIT[6] = { PG_OSC, PG_FILTER, PG_AFLT, PG_VOICE, PG_VOICE2, PG_SND },   /* (4.0.1: SOUNDS back, as SLOOP 3, Sam) */
-                     GRP_FX[7] = { PG_FX, PG_TFLT, PG_SLC, PG_INS, PG_INSMIX, PG_FX2, PG_FX3 },
+                     GRP_FX[5] = { PG_FX, PG_TFLT, PG_SLC, PG_FX2, PG_FX3 },
                      GRP_LFO[3] = { PG_LFO, PG_LFO3, PG_LFODEST }, GRP_ENV[2] = { PG_ENV, PG_ENVDEST },
                      GRP_SEL[2] = { PG_SEL, PG_SEL2 }, GRP_ARP[2] = { PG_ARP, PG_ARP2 },
-                     GRP_GLO[13] = { PG_GLOBAL, PG_MASTER, PG_SYS, PG_GDRUM, PG_TEX1, PG_TEX2, PG_MIDI, PG_MIDI2, PG_GREC, PG_BT, PG_WIFI, PG_DISK, PG_USB_HOST },
+                     GRP_GLO[10] = { PG_GLOBAL, PG_MASTER, PG_SYS, PG_MIDI, PG_MIDI2, PG_GDRUM, PG_GREC, PG_WIFI, PG_DISK, PG_USB_HOST },
                      GRP_SAVE[4] = { PG_PRESETS, PG_USER, PG_SAVEPAT, PG_TOOLS },   /* (as SLOOP 2.8.5; 4.0.7: PROJECT only after SONG) */
                      GRP_SEQ[4] = { PG_EASY, PG_NOTES, PG_PAT, PG_SONG2 },                    /* a synth track (SONG: a screen of its own) */
                      GRP_DSEQ[6] = { PG_EASY, PG_STEPS, PG_KIT, PG_DSOUND, PG_PAT, PG_SONG2 };   /* the drums: GRID, KIT, SOUND, then PATTERN, SONG */
 static const char *const PG_NAME[PG_NPG] = { "TRACKS", "GRID", "", "", "VOICE", "ENV", "ENV DEST", "FX", "KIT", "GLOBAL", "SONG",
     "LFO", "SEL", "ARP", "LFO DEST", "MASTER", "PLUS", "ARP 2", "DLY", "SOUND", "SEL 2", "MIDI", "MIDI 2", "NOTES",
-    "LFO 2", "INSERT", "INSERT 2", "SLICER", "USER", "TEXTURE", "TEXTURE 2", "SONG", "SOUNDS", "REV/CHO", "REC",
-    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "HEADPHONES", "USB HOST", "WI-FI", "USB STICK", "STEPS", "QUICK" };
+    "LFO 2", "", "", "SLICER", "USER", "", "", "SONG", "SOUNDS", "REV/CHO", "REC",
+    "PATTERN", "FILTER", "VOICE 2", "FILTER", "SYSTEM", "DRUMS", "PRESETS", "PATTERNS", "TOOLS", "PROJECT", "BUBBLES", "USB HOST", "WI-FI", "USB STICK", "STEPS", "QUICK", "JUMP" };
 /* the sound's pages (SLOOP's model, engine.h SP_*): EDIT 1/4 and 2/4 the engine's eight (its own names, engdesc.c),
  * 3/4 how it plays, 4/4 the rest; ENV, ENV DEST; LFO, its depths, its trigger */
 static const int8_t P_OSC[4] = { SP_E0, SP_E1, SP_E2, SP_E3 }, P_FLT[4] = { SP_E4, SP_E5, SP_E6, SP_E7 },
@@ -265,10 +266,9 @@ static const int8_t P_OSC[4] = { SP_E0, SP_E1, SP_E2, SP_E3 }, P_FLT[4] = { SP_E
                     P_ENV[4] = { SP_ATK, SP_DEC, SP_SUS, SP_REL }, P_EDS[4] = { SP_EFLT, SP_EPIT, SP_ESHP, SP_ESYNC },
                     P_LFO[4] = { SP_LRATE, SP_LWAVE, SP_LPHASE, SP_LFADE }, P_LFD[4] = { SP_LPIT, SP_LFLT, SP_LSHP, SP_LAMP },
                     P_LF3[4] = { SP_LSYNC, SP_LTRIG, SP_LPOL, -1 },   /* (4.0: LFO 2 as 2.8.5: SYNC TRIG POL) */ P_DRUM[4] = { SP_E0, SP_E1, SP_E2, SP_E3 },
-                    P_INS[4] = { SP_ITYPE, SP_IA, SP_IB, SP_IC }, P_INSMIX[4] = { SP_IMIX, -1, -1, -1 },
                     P_SLC[4] = { SP_SLCR, SP_SLPAT, SP_SLRATE, SP_SLDEPTH };
 /* the track's own effects (the drum track's too): INSERT, its MIX, SLICER */
-#define FX_TRACK_PG(pg) ((pg) == PG_INS || (pg) == PG_INSMIX || (pg) == PG_SLC)
+#define FX_TRACK_PG(pg) ((pg) == PG_SLC)
 /* the track's values every engine shares: how each reads (engdesc.h PF_*) and its choices */
 static const char *const N_VOICE[4] = { "POLY", "MONO", "LEG", "UNI" }, *const N_PRIO[3] = { "LAST", "LOW", "HIGH" };
 static const char *const N_GLMODE[2] = { "RATE", "TIME" }, *const N_FTYPE[3] = { "LP", "BP", "HP" }, *const N_ONOFF[2] = { "OFF", "ON" };
@@ -276,14 +276,6 @@ static const char *const LFO_WAVE[5] = { "SIN", "TRI", "SAW", "SQR", "S&H" }, *c
 static const char *const N_LSYNC[11] = { "OFF", "4BAR", "2BAR", "1BAR", "1/2", "1/4", "1/8", "8T", "1/16", "16T", "1/32" };
 static const char *const N_ITYPE[9] = { "OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR" };
 static const char *const N_SLCR[3] = { "OFF", "GATE", "STUT" }, *const N_SLDIV[6] = { "1/8", "1/16", "1/32", "8T", "16T", "32T" };
-static const char *const N_IBITS[16] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
-static const char *const N_IRATE[16] = { "689", "919", "1.1k", "1.4k", "1.8k", "2.2k", "2.8k", "3.4k", "4.4k", "5.5k", "7.4k", "8.8k",
-                                         "11k", "15k", "22k", "44k" };
-/* the INSERT's A B C as its type means them: the drives DRIVE TONE LEVEL, CRUSH BITS RATE LPF, the swept RATE DEPTH FDBK */
-static const pdesc INS_UI[3][3] = {
-    { { "DRIVE", PF_PCT, 0, 0 }, { "TONE", PF_CUT, 0, 0 }, { "LEVEL", PF_LVL, 0, 0 } },
-    { { "BITS", PF_LIST8, 16, N_IBITS }, { "RATE", PF_LIST8, 16, N_IRATE }, { "LPF", PF_CUT, 0, 0 } },
-    { { "RATE", PF_HZ, 0, 0 }, { "DEPTH", PF_PCT, 0, 0 }, { "FDBK", PF_PCT, 0, 0 } } };
 static const pdesc SP_UI[SP_N] = {
     [SP_ATK] = { "ATK", PF_TIME, 0, 0 }, [SP_DEC] = { "DEC", PF_TIME, 0, 0 }, [SP_SUS] = { "SUS", PF_PCT, 0, 0 }, [SP_REL] = { "REL", PF_TIME, 0, 0 },
     [SP_EFLT] = { "FLT", PF_BI, 0, 0 }, [SP_EPIT] = { "PIT", PF_BI, 0, 0 }, [SP_ESHP] = { "SHP", PF_BI, 0, 0 }, [SP_TRIM] = { "TRIM", PF_DB, 0, 0 },
@@ -303,16 +295,12 @@ COLD static const pdesc *pdesc_of(int engine, int k)
 {
     static const pdesc none = { "", PF_NUM, 0, 0 };
     if (k < 0 || k >= SP_N) return &none;
-    if (k >= SP_IA && k <= SP_IC) {                                    /* (as the track's INSERT names them) */
-        int ty = gb_pv(S.trk[trk].patch.p, SP_ITYPE);
-        if (ty) return &INS_UI[ty < 5 ? 0 : ty == 5 ? 1 : 2][k - SP_IA];
-    }
     return k < 8 ? &gb_edesc[engine < ENG_N ? engine : 0].p[k] : &SP_UI[k];
 }
 /* the values a lock can be on (ALGORITHM, a step held) */
 static const int8_t LOCKABLE[] = { SP_E4, SP_E5, SP_EFLT, SP_ATK, SP_DEC, SP_SUS, SP_REL, SP_E0, SP_E1, SP_E2, SP_E3, SP_E6, SP_E7,
                                    SP_EPIT, SP_ESHP, SP_DIST, SP_LRATE, SP_LPIT, SP_LFLT, SP_LSHP, SP_LAMP, SP_GLIDE, SP_DETUNE,
-                                   SP_IA, SP_IB, SP_IC, SP_IMIX, SP_SLCR, SP_SLPAT, SP_SLRATE, SP_SLDEPTH,
+                                   SP_SLCR, SP_SLPAT, SP_SLRATE, SP_SLDEPTH,
                                    SEQ_LK_LEVEL, SEQ_LK_PAN, SEQ_LK_CHO, SEQ_LK_DLY, SEQ_LK_REV, SEQ_LK_FILT };
 static const int8_t DLOCKABLE[] = { 0, 1, 2, 3, SEQ_LK_LEVEL, SEQ_LK_PAN, SEQ_LK_DLY, SEQ_LK_REV, SEQ_LK_FILT };   /* the drums: their four, the mix */
 static const char *const LK_NAME[6] = { "LEVEL", "PAN", "CHO", "DLY", "REV", "FILT" };
@@ -336,8 +324,12 @@ static int click_mode;                      /* 0 OFF, 1 REC (while a track recor
 /* the REC screen (REC armed, stopped), as SLOOP's: MODE (an empty project: LIBRE, a free take; TEMPO, at the tempo
  * set), BARS (the track's loop: 1, 2 or 4 bars), START (NOTE: the first note starts it; COUNT-IN: PLAY, a bar of
  * clicks, then it records), QUANT (the track's grid pull: ON, or OFF: as played). Kept as the MIDI settings are */
-static uint8_t rec_mode, rec_bars = 1, rec_count, rec_keep;   /* rec_bars: 1, 2, 4; rec_keep (3.3.6, GLO REC 6/6): a track changed while recording, the take goes on there (else REC stops) */
-static int countin, cin_trk; static uint32_t cin_ticks;     /* the count-in under way, its track, its ticks so far */
+static uint8_t rec_mode, rec_bars = 1, rec_count, rec_keep, rec_repl;   /* rec_bars: 1, 2, 4; rec_keep (3.3.6, GLO REC 6/6): a track changed while recording, the take goes on there (else REC stops) */
+static int rec_free(void);
+/* (3.17.13) REC tapped while it plays: the REC screen, its knobs, until 4 s after the last turn (0: closed) */
+static uint32_t t_rec_set;
+static int rec_panel(void);
+static int countin, cin_trk; static uint32_t cin_ticks; static float cin_fr;     /* the count-in under way, its track, its ticks so far */
 static int project_empty(void);
 static const char *const CLICK_NAME[3] = { "OFF", "REC", "ON" };
 /* the delay's time, in 1/24 of a beat, following the tempo */
@@ -445,7 +437,7 @@ static int arp_on(int t) { return t >= 0 && t < NTRK && !is_drum(t) && arpc[t].m
 
 /* ---------------------------------------------------------------- MIDI out (app/midi.c; the wires: hal/fm1/usb.c,
  * hal/fm1/uart.c). Every note the firmware starts goes through play_on / play_off: the keys' are sent with OUT
- * KEYS, the sequencer's, the arpeggiator's and the rolls' with OUT SEQ too; MIDI's own notes are never sent back */
+ * KEYS, the sequencer's, the arpeggiator's and the rolls' with OUT ALL too, OUT TRACK n only that track's; MIDI's own notes are never sent back */
 static midi_cfg MC;
 static int out_seq;                          /* (set while the rolls play: their notes count as the sequencer's) */
 static uint32_t midi_n;                      /* the messages come so far, USB and TRS (the screen) */
@@ -459,11 +451,19 @@ static void out_note(gb_owner o, int t, int n, int vel, int on)
 {
     int kind = o >> 8, seqlike = kind == OWN_SEQ || kind == OWN_ARP || (kind == OWN_KEY && out_seq);
     if (MC.out == MIDI_OUT_OFF || t < 0 || t >= NTRK || (kind != OWN_KEY && !seqlike)) return;
-    if (seqlike && MC.out != MIDI_OUT_SEQ) return;
+    if (MC.out >= MIDI_OUT_TRACK) { if ((t == 3 || t == 4 ? 7 - t : t) != MC.out - MIDI_OUT_TRACK) return; }   /* (as shown: POS) */
+    else if (seqlike && MC.out != MIDI_OUT_SEQ) return;
     if (is_drum(t)) n = midi_drum_out(n, MC.dmap);
     if (n < 0 || n > 127) return;
     vel = vel < 1 ? 1 : vel > 127 ? 127 : vel;
     midi_out((uint8_t)((on ? 0x90 : 0x80) | midi_ch_of_track(t)), (uint8_t)n, (uint8_t)(on ? vel : 64), 3);
+}
+/* (3.17.6) OUT changed: what it sent until now is let go first (all notes off on each track's channel) */
+COLD static void out_set(int v)
+{
+    if (v < 0 || v >= MIDI_OUT_N || v == MC.out) return;
+    if (MC.out) for (int t = 0; t < NTRK; t++) midi_out((uint8_t)(0xB0 | midi_ch_of_track(t)), 123, 0, 3);
+    MC.out = (uint8_t)v;
 }
 static void play_on(gb_owner o, int t, int n, float vel) { snd_note_on(&S, o, t, n, vel); out_note(o, t, n, (int)(vel * 127.0f + 0.5f), 1); }
 static void play_off(gb_owner o, int t, int n) { snd_note_off(&S, o, t, n); out_note(o, t, n, 0, 0); }
@@ -558,12 +558,15 @@ static void strum_step(void);
 static int click_on(void);
 static float click_amp, click_ph, click_inc;
 static uint32_t click_beat = 0xFFFFFFFFu;
+/* (3.17.14) BUBBLES' bursts: up to five short tones upwards, in the song's key, 45 ms apart; into the output only */
+static float gm_inc[5]; static volatile uint8_t gm_n; static uint8_t gm_i; static uint16_t gm_wait;
 static void click_block(int32_t *out)                   /* the metronome: a short tick, higher on the bar's first beat */
 {
     if ((Q.playing && click_on()) || countin) {
         uint32_t beat = (Q.playing ? Q.tick : cin_ticks) / (4 * SEQ_TPS);
         if (beat != click_beat) { click_beat = beat; click_amp = 0.25f; click_ph = 0.0f; click_inc = (beat % 4u ? 1100.0f : 1650.0f) * GB_ISR; }
     } else click_beat = 0xFFFFFFFFu;
+    if (gm_n && (gm_wait = (uint16_t)(gm_wait + GB_BLOCK)) >= 2000u) { gm_wait = 0; click_amp = 0.2f; click_ph = 0.0f; click_inc = gm_inc[gm_i++]; gm_n--; }
     if (click_amp < 0.001f) return;
     float g = S.master.cur * 2.0f;
     for (int n = 0; n < GB_BLOCK; n++) {
@@ -635,7 +638,8 @@ __attribute__((noinline)) static void render_block(int32_t *out)
     crumb.fx = (uint32_t)(S.pk.fx + 1); crumb.blocks = gb_blocks; crumb_at(W_SEQ);
     gb_flash_ok = (uint8_t)flash_xip_on();               /* (a save has the window off: the sample bank is not read) */
     if (countin) {                                       /* the count-in: a bar of clicks at the tempo, then REC */
-        cin_ticks += (uint32_t)(Q.bpm * 4.0f * (float)SEQ_TPS / 60.0f / rate_hz * (float)GB_BLOCK + 0.5f);
+        cin_fr += Q.bpm * 4.0f * (float)SEQ_TPS / 60.0f / rate_hz * (float)GB_BLOCK;   /* (3.17.13: the fraction kept; rounded each block, the clicks were up to a third off the tempo) */
+        cin_ticks = (uint32_t)cin_fr;
         if (cin_ticks >= SEQ_BAR) { countin = 0; record_now(cin_trk); }
     }
     ps_follow();                                         /* (3.4.2, #24: a song's start, PLAY: the sound before the notes) */
@@ -856,6 +860,7 @@ COLD static int drum_black(int k, int cur)
     for (int i = 0; i < 11; i++) if (DB_KEY[i] == k) return cur == DB_A[i] ? DB_B[i] : DB_A[i];
     return -1;
 }
+COLD static int black_rank(int k) { int r = k; for (int i = 0; i < 16; i++) { if (white_key[i] == k) return -1; r -= white_key[i] < k; } return r; }   /* (3.17.10) the black keys from 0 */
 COLD static int drum_black_key(int n) { for (int i = 0; i < 11; i++) if (DB_A[i] == n || DB_B[i] == n) return DB_KEY[i]; return DB_KEY[0]; }   /* (3.3.8) lit */
 COLD static int pattern_has_note(int t, int n)
 {
@@ -902,6 +907,7 @@ COLD static void say(const char *s)
     int i = 0; for (; s[i] && i < (int)sizeof info - 1; i++) info[i] = s[i]; info[i] = 0;
     info_at = time_ticks(); info_live = 1; msg_gen++;
 }
+COLD static void info_off(void) { info_live = 0; msg_gen++; }
 COLD static void msg_tick(void)
 {
     if (msg_live && !msg_forever && (uint32_t)(time_ticks() - msg_at) >= 1500000u * lsb) msg_live = 0;
@@ -910,12 +916,8 @@ COLD static void msg_tick(void)
 COLD static void say_bad(const char *s) { say_k(s, 1); }
 static uint32_t held_btn, locked;           /* locked: a layer kept open (its button's bit) */
 static int sticky = PG_TRACKS;              /* the page a tap opened */
-/* the visualiser (app/vis.h): on (HOME tapped on TRACKS), its style (kept with the settings), its name shown (passes) */
-static uint8_t vis_on, vis_style, vis_named;
 /* the start's logo (3.1.6): drawn in for VIS_SPLASH_MS, or until a button, a key or a knob; the first message after it */
 static uint8_t splash_on, splash_bad; static uint32_t splash_t0; static const char *splash_say;
-static int8_t vis_ring[2 * GB_VIS_RING];
-_Static_assert(GB_VIS_RING == VIS_RING, "the visualiser's ring");
 static int layer_used;                      /* the layer held now did something (its release is no tap) */
 static uint32_t t_btn_down, t_input, t_midi_play;   /* t_midi_play (3.3.8): the last note or control from MIDI */        /* when the layer's button went down; the last touch */
 #define LAYER_BITS ((1u << BTN_SEQ) | (1u << BTN_GLO) | (1u << BTN_SAVE) | (1u << BTN_EDIT) | (1u << BTN_SEL) | (1u << BTN_ARP) | (1u << BTN_FX))
@@ -946,7 +948,7 @@ static int grp_of(int b, const uint8_t **l)  /* (4.0) a button's pages */
 {
     switch (b) {
     case BTN_EDIT: *l = GRP_EDIT; return 6;
-    case BTN_FX: *l = GRP_FX; return 7;
+    case BTN_FX: *l = GRP_FX; return 5;
     case BTN_LFO: *l = GRP_LFO; return 3;
     case BTN_ENV: *l = GRP_ENV; return 2;
     case BTN_SEL: *l = GRP_SEL; return 2;
@@ -983,8 +985,6 @@ COLD static void pg_title(char *b, int pg)
 static int is_va(int t) { return S.trk[t].patch.engine == ENG_VA; }
 COLD static const int8_t *params_of(int pg, int t)
 {
-    if (pg == PG_INS) return P_INS;
-    if (pg == PG_INSMIX) return P_INSMIX;
     if (pg == PG_SLC) return P_SLC;
     if (is_drum(t)) return P_DRUM;
     switch (pg) {
@@ -1084,6 +1084,12 @@ COLD static void knob(ui_view *v, int i, const char *label, const char *val, int
     }
     k->value[j] = 0;
 }
+COLD static void knob_out(ui_view *v, int i)              /* MIDI OUT: OFF, KEYS, ALL, TRACK 1-6 */
+{
+    char b[12]; const char *n = b;
+    if (MC.out < MIDI_OUT_TRACK) n = midi_out_name[MC.out]; else *put_u(put_s(b, "TRACK "), MC.out - MIDI_OUT_TRACK + 1u) = 0;
+    knob(v, i, "MIDI OUT", n, MC.out * 100 / (MIDI_OUT_N - 1), 0);
+}
 COLD static void knob_n(ui_view *v, int i, const char *label, int val, int bar) { char b[12]; *put_u(b, (uint32_t)(val < 0 ? 0 : val)) = 0; knob(v, i, label, b, bar, 0); }
 COLD static void tile(ui_view *v, int i, const char *text, int style, int flags, uint16_t col)
 {
@@ -1137,15 +1143,15 @@ COLD static void step_tiles(ui_view *v)                  /* the 16 steps of the 
 /* ---------------------------------------------------------------- NOTES (SEQ tapped twice, a synth track), as SLOOP's:
  * the pattern as a piano roll and one step edited. The keys write the step edited (the keys held together: a chord,
  * POLY; one note otherwise), and when they are all let go it moves on to the next step. KNOB 1 goes note by note (a
- * chord's notes, then the next step, the empty ones too), 2 its pitch, 3 its length in steps, 4 its force (GHOST,
- * SOFT, NORM, HARD, ACC); EDIT tapped deletes the note */
+ * chord's notes, then the next step, the empty ones too), 2 its pitch, 3 its length in steps, 4 moves it a step
+ * earlier or later (3.17.5; its force went to the sheet: GHOST, SOFT, NORM, HARD, ACC); EDIT tapped deletes the note */
 static int ne_step, ne_sub, ne_n, ne_wrote;
-/* SELECT zooms in clockwise, PRESETS retains its original direction. OCT+ held opens the sheet (SLIDE NUDGE FILL MOVE
+/* SELECT zooms in clockwise, PRESETS retains its original direction. OCT+ held opens the sheet (SLIDE NUDGE FILL FORCE
  * COPY DELETE: KNOB 1 the row, KNOB 2 its value, OCT+ tapped does it, OCT- closes); OCT+ tapped as before */
 static int ne_zoom = 4, ne_sheet, ne_row = 3; /* log2 of the window in steps */
 _Static_assert(UI_NOTES_MAX >= SEQ_PATEV, "the entire pattern must fit on the roll");
 static uint32_t t_octup;
-static const char *const NE_ROW[6] = { "SLIDE", "NUDGE", "FILL", "MOVE", "COPY", "DELETE" };
+static const char *const NE_ROW[6] = { "SLIDE", "NUDGE", "FILL", "FORCE", "COPY", "DELETE" };
 static uint8_t ne_buf[4];
 static int ev_step(const seq_pat *p, uint32_t tick)          /* (as the sequencer: the nearest step) */
 {
@@ -1168,6 +1174,15 @@ COLD static void ne_follow(int at)                             /* the note edite
     if (ne_step < 0) ne_step = 0;
     for (int i = 0; i < at; i++) if (ev_step(p, p->ev[i].tick) == ne_step) ne_sub++;
 }
+/* the note edited deleted; (3.17.13) then the next one is, the one before when none comes after */
+COLD static void ne_delete(int i)
+{
+    Q.batch = 0; seq_ev_del(&Q, trk, i); say("NOTE DELETED");
+    if (ne_count(ne_step) > ne_sub) return;                  /* (the chord's next) */
+    for (int s = ne_step + 1; s < Q.t[trk].pat[Q.t[trk].cur].steps; s++) if (ne_count(s)) { ne_step = s; ne_sub = 0; return; }
+    for (int s = ne_step; s >= 0; s--) { int c = ne_count(s); if (c) { ne_step = s; ne_sub = c - 1; return; } }
+    ne_sub = 0;
+}
 COLD static void ne_sheet_do(void)                              /* OCT+ tapped in the sheet: the row done */
 {
     int sel = ne_sel();
@@ -1181,8 +1196,8 @@ COLD static void ne_sheet_do(void)                              /* OCT+ tapped i
     } else if (ne_row == 4) {
         int at = seq_ev_move(&Q, trk, sel, 0, 1);
         if (at < 0) { say_bad("NO ROOM AFTER IT"); return; }
-        ne_follow(at); ne_row = 3; say("COPIED · KNOB 2 MOVES IT");
-    } else if (ne_row == 5) { seq_ev_del(&Q, trk, sel); if (ne_sub > 0) ne_sub--; ne_sheet = 0; say("NOTE DELETED"); }
+        ne_follow(at); ne_sheet = 0; say("COPIED · KNOB 4 MOVES IT");
+    } else if (ne_row == 5) { ne_delete(sel); ne_sheet = 0; }
 }
 COLD static int notes_on(void) { return sticky == PG_NOTES && !is_drum(trk) && hold_step < 0 && !Q.recording && !recording_armed && !ft_on && !countin; }
 /* (3.3.8, SLOOP 2.8.5's DRUMS grid) SEQ tapped on the drums: the white keys are the 16 steps of the page for the sound
@@ -1196,8 +1211,10 @@ COLD static int dg_steps(void) { return Q.t[trk].pat[Q.t[trk].cur].steps; }
 /* One tap opens the same 16 switches on every track. Live recording
  * takes precedence so playing a take can never erase existing steps. */
 static int step_velocity = 100;
-static int step_zoom, step_focus;   /* 0..4, and the last touched key on this bank */
-static int step_span(void) { return 16 >> step_zoom; }
+static int step_zoom, step_focus;   /* 0..4 (3.17.13: down to -3, 32, 64, 128 steps), and the last touched key on this bank */
+static int step_span(void) { return step_zoom < 0 ? 16 : 16 >> step_zoom; }
+/* (3.17.13) as far out as the whole pattern */
+COLD static void step_zoom_by(int d) { int m = 0; while ((16 << m) < dg_steps()) m++; step_zoom = clampi(step_zoom + d, -m, 4); }
 COLD static void step_browse(int dir)
 {
     int span = step_span(), first = (page * 16 + step_focus) / span * span + dir * span;
@@ -1226,12 +1243,14 @@ COLD static void easy_view(ui_view *v)
     int first = page * 16, at = Q.playing ? (int)seq_step_of(&Q, trk) : -1;
     seq_cells sc;
     seq_cells_get(&Q, trk, first, drum ? last_note & 15 : -1, &sc);
+    step_zoom_by(0);
     v->page = UI_EASY;
     v->title_col = TRK_COL[trk];
     *put_u(put_s(v->title, "TRACK "), POS[trk] + 1u) = 0;
     if (first + step_focus >= steps) step_focus = 0;
     int span = step_span(), offset = step_focus / span * span;
-    int start = first + offset, end = start + span < steps ? start + span : steps;
+    int wide = step_zoom < 0 ? 16 << -step_zoom : 0, start = wide ? first / wide * wide : first + offset, len = wide ? wide : span;
+    int end = start + len < steps ? start + len : steps;
     char *p = put_u(v->head_r, (uint32_t)start + 1u);
     if (end > start + 1) { *p++ = '-'; p = put_u(p, (uint32_t)end); }
     *p++ = '/'; *put_u(p, (uint32_t)steps) = 0;
@@ -1258,6 +1277,11 @@ COLD static void easy_view(ui_view *v)
         return;
     }
     v->step_span = (uint8_t)span; v->step_offset = (uint8_t)offset; v->step_total = (uint8_t)steps;
+    v->step_wide = (uint8_t)wide; v->step_first = (uint8_t)start; v->step_page = (uint8_t)page; v->step_at = (uint8_t)at;
+    for (int i = 0; i < wide / 16; i++) {
+        seq_cells w; seq_cells_get(&Q, trk, start + i * 16, drum ? last_note & 15 : -1, &w);
+        v->step_hits[2 * i] = (uint8_t)w.hit; v->step_hits[2 * i + 1] = (uint8_t)(w.hit >> 8);
+    }
     if (span == 1) {
         int note = last_note, vel = step_velocity;
         int hit = drum ? seq_hit_get(&Q, trk, start, note & 15, &vel, 0)
@@ -1475,6 +1499,7 @@ COLD static void fill_view(ui_view *v)
         *p = 0;
     }
     /* each track */
+    v->act = 0;
     for (int t = 0; t < NTRK; t++) {                     /* (each at its place on the screen: POS) */
         const seq_track *q = &Q.t[t];
         int s = POS[t];
@@ -1485,6 +1510,7 @@ COLD static void fill_view(ui_view *v)
         v->kind[s] = gb_edesc[S.trk[t].patch.engine < ENG_N ? S.trk[t].patch.engine : 0].name;
         v->mute[s] = q->mute; v->solo[s] = solo[t]; v->rec[s] = (uint8_t)(Q.recording && Q.rec_trk == t);
         v->level[s] = (uint8_t)level_of(t);
+        if (S.trk[t].meter > 0.004f) v->act |= (uint8_t)(1u << s);   /* (heard: above -48 dB) */
         seq_cells sc; seq_cells_get(&Q, t, first, -1, &sc);   /* (3.4.4: one pass over the events, not two a step) */
         for (int i = 0; i < 16; i++) {
             int st = first + i; uint8_t f = 0; uint32_t b = 1u << i;
@@ -1518,7 +1544,7 @@ COLD static void fill_view(ui_view *v)
     int pg = sticky, sel_page = 0;
     /* REC armed: its screen, on the page it was armed on (3.4.1: SAVE, EDIT... opened then show their own page, and
      * the knobs are theirs: SAVE > PROJECT > KNOB 1 changed the loop's length and saved nothing) */
-    int rec_screen = (recording_armed || countin) && !Q.playing && !ft_on && layer < 0 && sticky == armed_page;
+    int rec_screen = (((recording_armed || countin) && !Q.playing && sticky == armed_page) || rec_panel()) && !ft_on && layer < 0;
     if ((pg == PG_DSOUND || pg == PG_KIT) && !is_drum(trk)) pg = PG_OSC;   /* (a synth track: its own pages) */
     if ((pg == PG_EASY || pg == PG_QUICK) && !easy_visible()) pg = PG_TRACKS;
     if (layer < 0 && pg == PG_STEPS) layer = BTN_SEQ;                 /* (these pages are tiles too) */
@@ -1546,18 +1572,19 @@ COLD static void fill_view(ui_view *v)
         for (int i = 0; i < 4; i++) v->knob[i].label = 0;
     } else if (rec_screen) {                                /* REC: MODE, LONG, START, QUANT (as SLOOP 2.8.5's REC screen) */
         v->page = UI_REC;
-        int empty = project_empty(), spb = seq_steps_per_bar(&Q, trk), st = k->pat[k->cur].steps;
-        v->rec_kind = (uint8_t)(countin ? 3 : empty && !rec_mode ? 0 : rec_count ? 2 : 1);
+        int spb = seq_steps_per_bar(&Q, trk), st = k->pat[k->cur].steps;
+        v->rec_kind = (uint8_t)(Q.playing ? 5 : countin ? 3 : rec_free() ? 0 : rec_count ? 2 : 1);
         v->count_n = (uint8_t)(countin ? 4u - cin_ticks / (4 * SEQ_TPS) : 0u);
-        knob(v, 0, "MODE", empty ? (rec_mode ? "TEMPO" : "FREE") : "TEMPO", empty ? rec_mode * 100 : 100, 0);
-        if (empty && !rec_mode) v->knob[1].label = 0;
+        if (Q.playing || !project_empty()) knob(v, 0, "NOTES", rec_repl ? "REPLACE" : "ADD", rec_repl * 100, 0);
+        else knob(v, 0, "MODE", rec_free() ? "FREE" : "TEMPO", rec_free() ? 0 : 100, 0);
+        if (!Q.playing && rec_free()) v->knob[1].label = 0;
         else { if (st % spb == 0) { p = put_u(b, (uint32_t)(st / spb)); p = put_s(p, st / spb == 1 ? " BAR" : " BARS"); } else { p = put_u(b, (uint32_t)st); p = put_s(p, " ST"); } *p = 0;
                knob(v, 1, "LENGTH", b, st * 100 / SEQ_MAXSTEPS, 0); }
-        if (empty && !rec_mode) v->knob[2].label = 0;
-        else knob(v, 2, "START", rec_count ? "COUNT" : "NOTE", rec_count * 100, 0);
+        knob(v, 2, "COUNT", rec_count ? "ON" : "OFF", rec_count * 100, 0);
         int qv = k->quant; if (qv == 100) put_s(b, "ON")[0] = 0; else if (!qv) put_s(b, "OFF")[0] = 0; else { *put_s(put_u(b, (uint32_t)qv), "%") = 0; }
         knob(v, 3, "QUANT", b, qv, 0);
-        if (countin) for (int i = 0; i < 4; i++) v->knob[i].label = 0;
+    } else if (layer < 0 && (pg == PG_GAME || pg == PG_JUMP)) {
+        v->page = pg == PG_GAME ? UI_GAME : UI_JUMP;
     } else if (layer < 0 && easy_visible()) {
         easy_view(v);
     } else if (layer < 0 && pg == PG_SONG2) {              /* SONG 2/2: the song's entries (as SLOOP's SONG screen) */
@@ -1854,7 +1881,7 @@ COLD static void fill_view(ui_view *v)
                 else if (ne_row == 0) { int sl = seq_step_flags(&Q, trk, ne_step) & SEQ_SLIDE; knob(v, 1, "SLIDE", sl ? "ON" : "OFF", sl ? 100 : 0, 0); }
                 else if (ne_row == 1) { int nd = 0; seq_step_get(&Q, trk, ne_step, 0, 0, &nd); int n64 = nd * 64 / SEQ_TPS; *put_i(b, n64) = 0; knob(v, 1, "NUDGE", b, 50 + n64 * 50 / 32, 0); }
                 else if (ne_row == 2) { int c = 0; seq_step_info(&Q, trk, ne_step, &c, 0); knob(v, 1, "FILL", c == SEQ_FILL ? "FILL" : c == SEQ_NOFILL ? "NO FILL" : "NORMAL", c == SEQ_FILL ? 50 : c == SEQ_NOFILL ? 100 : 0, 0); }
-                else if (ne_row == 3) { *put_u(b, (uint32_t)ne_step + 1u) = 0; knob(v, 1, "STEP", b, ne_step * 100 / (pp->steps > 1 ? pp->steps - 1 : 1), 0); }
+                else if (ne_row == 3) { int f = force_of(pp->ev[sel].vel, pp->ev[sel].ratchet & SEQ_ACCENT); knob(v, 1, "FORCE", FORCE[f], f * 25, f == 4); }
                 else knob(v, 1, NE_ROW[ne_row], "OCT+", -1, 1);
                 knob(v, 2, "OCT+", ne_row == 0 || ne_row == 2 ? "CHANGE" : ne_row == 4 ? "COPY" : ne_row == 5 ? "DELETE" : "--", -1, 0);
                 knob(v, 3, "OCT-", "CLOSE", -1, 0);
@@ -1868,11 +1895,11 @@ COLD static void fill_view(ui_view *v)
                 note_name(b, trk, e->note); knob(v, 1, "NOTE", b, e->note * 100 / 127, 0);
                 int l10 = e->len * 10 / SEQ_TPS; p = put_u(b, (uint32_t)l10 / 10u); if (l10 % 10) { *p++ = '.'; p = put_u(p, (uint32_t)l10 % 10u); } *p = 0;
                 knob(v, 2, "LEN", b, e->len * 100 / (pp->steps * SEQ_TPS), 0);
-                int f = force_of(e->vel, e->ratchet & SEQ_ACCENT); knob(v, 3, "FORCE", FORCE[f], f * 25, f == 4);
-            } else { knob(v, 1, "NOTE", "--", -1, 0); knob(v, 2, "LEN", "--", -1, 0); knob(v, 3, "FORCE", "--", -1, 0); }
+            } else { knob(v, 1, "NOTE", "--", -1, 0); knob(v, 2, "LEN", "--", -1, 0); }
+            knob(v, 3, "MOVE", sel >= 0 ? "< >" : "--", -1, 0);
             }
         } else if (pg == PG_TRACKS) {
-            v->page = vis_on ? UI_VIS : UI_TRACKS;
+            v->page = UI_TRACKS;
             knob_n(v, 0, "SWING", Q.swing, Q.swing);
             knob_n(v, 1, "LEVEL", level_of(trk), level_of(trk));
             knob_n(v, 2, "STEPS", k->pat[k->cur].steps, k->pat[k->cur].steps * 100 / SEQ_MAXSTEPS);
@@ -1941,22 +1968,6 @@ COLD static void fill_view(ui_view *v)
                 knob(v, 2, "VLEAD", vlead[trk] ? "ON" : "OFF", vlead[trk] * 100, 0);
                 v->knob[3].label = 0;
             }
-        } else if (pg == PG_TEX1 || pg == PG_TEX2) {          /* TEXTURE: the bed under the mix */
-            static const char *const SRC[11] = { "OFF", "VINYL", "TAPE", "RAIN", "WIND", "RADIO", "ROOM", "USR1", "USR2", "USR3", "USR4" };
-            static const char *const RT[5] = { "1BAR", "2BAR", "4BAR", "8BAR", "16BAR" };
-            v->page = UI_GENERIC;
-            if (pg == PG_TEX1) {
-                knob(v, 0, "SRC", SRC[S.tx[0] % 11], S.tx[0] * 10, 0);
-                knob_n(v, 1, "LEVEL", S.tx[1] * 100 / 127, S.tx[1] * 100 / 127);
-                int tn = (int8_t)S.tx[2]; p = put_s(b, tn < 0 ? "LP " : tn > 0 ? "HP " : "OFF"); if (tn) p = put_u(p, (uint32_t)(tn < 0 ? -tn : tn)); *p = 0;
-                knob(v, 2, "TONE", b, 50 + tn * 50 / 64, 0);
-                knob_n(v, 3, "MOVE", S.tx[3] * 100 / 127, S.tx[3] * 100 / 127);
-            } else {
-                knob(v, 0, "RATE", RT[S.tx[4] % 5], S.tx[4] * 25, 0);
-                knob(v, 1, "WHEN", S.tx[5] ? "ALWAYS" : "PLAY", S.tx[5] * 100, 0);
-                knob(v, 2, "DUCK", S.tx[6] ? "ON" : "OFF", S.tx[6] * 100, 0);
-                v->knob[3].label = 0;
-            }
         } else if (pg == PG_DISK) {
             v->page=UI_CONNECT;
             knob(v,0,"USB HOST",s3_usb_host_enabled()?s3_usb_host_status():"RIGHT TO START",-1,0);
@@ -1995,34 +2006,18 @@ COLD static void fill_view(ui_view *v)
             knob(v,2,"STATUS",s3_usb_host_status(),-1,0);
             knob(v,3,"HOST SWITCH","RIGHT ON / LEFT OFF",-1,0);
             v->knob[0].dial = v->knob[1].dial = v->knob[2].dial = 0;
-        } else if (pg == PG_BT) {
-            v->page = UI_CONNECT;
-            #ifdef S3_RFM1
-            knob(v,3,"AUDIO OUTPUT","PHONE OR TABLET",-1,0);
-            knob(v,0,"PAIR HEADPHONES","OPEN OS SETTINGS",-1,0);
-            knob(v,1,"CHOOSE","BLUETOOTH",-1,0);
-            knob(v,2,"THEN SELECT","HEADPHONES",-1,0);
-            for (int j=0; j<4; j++) v->knob[j].dial = 0;
-#else
-            uint32_t n=s3_bt_devices();
-            knob(v,0,"SCAN",Q.playing?"STOP PLAY FIRST":"TURN RIGHT",-1,0);
-            knob(v,1,"CHOOSE",n?s3_bt_name(bt_selected<n?bt_selected:0):"SCAN FIRST",-1,0);
-            knob(v,2,"CONNECT","RIGHT ON / LEFT OFF",-1,0);
-            knob(v,3,"STATE",s3_bt_status(),-1,0);
-            v->knob[3].dial = 0;
-#endif
         } else if (pg == PG_MIDI || pg == PG_MIDI2 || pg == PG_SYS) {   /* (4.0, as SLOOP 2.8.5) SYSTEM, MIDI, MIDI 2 */
             v->page = UI_GENERIC;
             if (pg == PG_SYS) {
-                knob(v, 0, "OUT", midi_out_name[MC.out], MC.out * 50, 0);
+                knob_out(v, 0);
                 knob(v, 1, "SYNC", midi_sync_name[MC.sync], MC.sync * 100, 0);
-                knob(v, 2, "IN", midi_in_name[MC.in], MC.in * 50, 0);
+                knob(v, 2, "MIDI IN", midi_in_name[MC.in], MC.in * 50, 0);
                 if (usb_midi_ready() || s3_usb_host_enabled()) { *put_s(put_u(b, load_avg), "%") = 0; knob(v, 3, "CPU", b, (int)load_avg, 0); }
                 else knob(v, 3, "USB", "WAIT", -1, 0);
             } else if (pg == PG_MIDI) {
-                knob(v, 0, "IN", midi_in_name[MC.in], MC.in * 50, 0);
+                knob(v, 0, "MIDI IN", midi_in_name[MC.in], MC.in * 50, 0);
                 *put_u(b, midi_n % 100000u) = 0; knob(v, 1, "GOT", b, -1, 0);   /* (what came in, USB and TRS: a keyboard that reaches us) */
-                knob(v, 2, "OUT", midi_out_name[MC.out], MC.out * 50, 0);
+                knob_out(v, 2);
                 p = put_s(b, "+"); p = put_u(p, (uint32_t)m_bend); p = put_s(p, " ST"); *p = 0; knob(v, 3, "BEND", b, m_bend * 100 / 12, 0);
             } else {
                 if (m_fxch) knob_n(v, 0, "FX CH", m_fxch, m_fxch * 100 / 16); else knob(v, 0, "FX CH", "OFF", 0, 0);
@@ -2033,18 +2028,24 @@ COLD static void fill_view(ui_view *v)
         } else if (pg == PG_GREC) {                           /* (3.3.6) REC: a track changed while recording; how a take starts */
             v->page = UI_GENERIC;
             knob(v, 0, "TRACK", rec_keep ? "KEEP" : "STOP", rec_keep * 100, 0);   /* (a track changed while recording: REC STOP or KEEP) */
-            knob(v, 1, "START", rec_count ? "CLICK" : "NOTE", rec_count * 100, 0);
-            v->knob[2].label = 0; v->knob[3].label = 0;
+            knob(v, 1, "COUNT-IN", rec_count ? "ON" : "OFF", rec_count * 100, 0);
+            knob(v, 2, "NOTES", rec_repl ? "REPLACE" : "ADD", rec_repl * 100, 0);
+            v->knob[3].label = 0;
         } else if (pg == PG_MASTER) {                            /* (4.0, as SLOOP 2.8.5) GLO > MASTER: DUST DUCK FILT ROLL */
             v->page = UI_GENERIC;
             knob_n(v, 0, "DUST", (int)(S.dust * 100.0f + 0.5f), (int)(S.dust * 100.0f + 0.5f));
             knob_n(v, 1, "DUCK", (int)(S.duck * 100.0f + 0.5f), (int)(S.duck * 100.0f + 0.5f));
             bip_text(b, S.mfilt.tgt); knob(v, 2, "FILT", b, (int)(S.mfilt.tgt * 50.0f + 50.5f), 0);
             knob(v, 3, "ROLL", ROLL_NAME[roll_rate], roll_rate * 25, 0);
-        } else if (pg == PG_TFLT) {                              /* (4.0) FX > FILTER: the track's one-knob filter */
+        } else if (pg == PG_TFLT) {                              /* (3.17.9) FX > FILTER: the track's filter, LOW pass or HIGH pass, its frequency */
             v->page = UI_GENERIC;
-            bip_text(b, S.trk[trk].filt.tgt); knob(v, 0, "FILT", b, (int)(S.trk[trk].filt.tgt * 50.0f + 50.5f), 0);
-            for (int i = 1; i < 4; i++) v->knob[i].label = 0;
+            float x = S.trk[trk].filt.tgt;
+            for (int i = 0; i < 2; i++) {
+                int on = i ? x > 0.0f : x < 0.0f;
+                if (on) { int hz = (int)((i ? 20.0f : 20000.0f) * gb_exp2f(9.5f * x)); *put_s(put_u(b, (uint32_t)hz), "HZ") = 0; }
+                knob(v, i, i ? "HIGH PASS" : "LOW PASS", on ? b : "OFF", on ? (int)((i ? x : 1.0f + x) * 100.0f) : i ? 0 : 100, 0);
+            }
+            v->knob[2].label = v->knob[3].label = 0;
         } else if (pg == PG_PAT) {                               /* (4.0) SEQ > PATTERN: LEN DIV SWG GATE */
             v->page = UI_GENERIC;
             knob_n(v, 0, "LEN", k->pat[k->cur].steps, k->pat[k->cur].steps * 100 / SEQ_MAXSTEPS);
@@ -2174,21 +2175,32 @@ uint32_t floop_notes(void)
     return V.nr_cols | ((uint32_t)dg_steps() << 8) | ((uint32_t)ne_step << 16) | ((uint32_t)V.nr_now << 24);
 }
 #endif
-COLD static int vis_busy(void);
-_Static_assert(sizeof sbuf >= VIS_MEM, "the visualiser's memory in sbuf");
-/* the visualiser's picture: what the sound left for it, worked out in sbuf (lent: the editor's read starts again) */
-COLD static void vis_pass(void)
+/* (3.17.14) BUBBLES: a frame worked out; the strips to draw (0: nothing moved) */
+static uint32_t ek_held;
+static uint32_t game_m, game_frames; static uint8_t jump_key;
+COLD static uint32_t game_pass(uint32_t now)
 {
-    static uint32_t b256, t_last;
-    uint32_t now = time_ticks(), dt = (now - t_last) / lsb; t_last = now;
-    if (Q.playing) b256 = (uint32_t)((Q.pos >> 16) * 256u / (4u * SEQ_TPS));
-    else b256 += (uint32_t)((float)(dt > 200000u ? 0u : dt) * Q.bpm * (256.0f / 60e6f));
-    vis_in in; in.ring = vis_ring; in.w = S.vis_w; in.kick = S.vis_kick;
-    for (int t = 0; t < NTRK; t++) { int i = POS[t]; in.col[i] = TRK_COL[t]; in.lvl[i] = S.trk[t].meter; in.hit[i] = S.vis_hit[t]; in.vel[i] = S.vis_vel[t]; in.note[i] = S.vis_note[t]; }
-    in.bpm10 = (uint16_t)(Q.bpm * 10.0f + 0.5f); in.bar = (uint16_t)(Q.pos / ((uint64_t)SEQ_BAR << 16));
-    in.beat = (uint8_t)(((Q.pos >> 16) % SEQ_BAR) / (4 * SEQ_TPS)); in.playing = (uint8_t)Q.playing; in.rec = (uint8_t)(Q.recording || recording_armed);
-    in.beats256 = b256; in.style = vis_style; in.name = vis_named; if (vis_named) vis_named--;
-    sbuf_used(); vis_frame(sbuf, &in);
+    static uint32_t t_last; static uint8_t begun;
+    if (!begun) { begun = 1; game_new(now, TRK_COL); jump_new(); }
+    int dir = lay() ? 0 : (int)((held_btn >> BTN_OCT_UP) & 1u) - (int)((held_btn >> BTN_OCT_DOWN) & 1u), n = 0, at = 0;
+    uint32_t m, us = (now - t_last) / lsb; t_last = now;
+    if (W.page == UI_GAME) {                                 /* (its strips: two tiles each) */
+        uint32_t s = game_frame(us, dir); m = 0; for (int i = 0; i < 15; i++) if ((s >> i) & 1u) m |= 3u << (2 * i);
+        n = game_pops();
+    } else {
+        static const uint8_t AT[6] = { 0, 2, 3, 0, 0, 0 }, N[6] = { 0, 1, 2, 1, 2, 5 };   /* (JS_: none, jump, note, stomp, hurt, goal) */
+        m = jump_frame(us, dir, jump_key, (panel_keys() | ek_held) != 0); int s = jump_sound(); n = N[s]; at = AT[s];
+    }
+    jump_key = 0;
+    if (n && !gm_n) {
+        static const float UP[5] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f };
+        float f = 261.63f * GB_ISR; int t = 0; while (t < NTRK - 1 && is_drum(t)) t++;
+        for (int i = harm[t].root % 12; i > 0; i--) f *= 1.0594631f;
+        for (int i = 0; i < 5; i++) gm_inc[i] = f * UP[i];
+        gm_i = (uint8_t)at; gm_wait = 2000; gm_n = (uint8_t)(n > 5 ? 5 : n);
+    }
+    if (V.page != W.page || gen_drawn != msg_gen || V.saved != W.saved || V.toast != W.toast || V.info != W.info) m = 0x3FFFFFFFu;
+    return m;
 }
 /* one step of drawing: a few tiles drawn (a quarter of a millisecond at most), the first that changed sent (its
  * DMA runs on alone). A pass starts only when the view changed. 1 while a pass is under way */
@@ -2197,15 +2209,16 @@ COLD static int ui_step(void)
     if (lcd_tile_busy()) return 1;
     uint32_t now = time_ticks();
     if (tile_i < 0) {
-        if ((uint32_t)(now - t_pass) < 40000u * lsb) return 0;       /* 25 passes a second at most */
+        if ((uint32_t)(now - t_pass) < (V.page == UI_GAME || V.page == UI_JUMP ? 20000u : 40000u) * lsb) return 0;       /* 25 passes a second at most (BUBBLES: 50, of a few tiles) */
         t_pass = now;
         uint8_t *z = (uint8_t *)&W; for (uint32_t i = 0; i < sizeof W; i++) z[i] = 0;   /* (the padding too) */
         TWP("fill_view", fill_view(&W)); audio_yield();
         if (W.page == UI_SPLASH) {                           /* the start's logo: a picture each pass */
             { uint16_t c[NTRK]; for (int t = 0; t < NTRK; t++) c[POS[t]] = TRK_COL[t]; vis_splash((now - splash_t0) / lsb / 1000u, 0, c);   /* (3.3: the logo alone; the version is in HOME) */ } V = W; gen_drawn = msg_gen; tile_i = 0;
-        } else if (W.page == UI_VIS) {                       /* the visualiser: a new picture each pass, in sbuf when free */
-            if (vis_busy()) return 0;
-            vis_pass(); V = W; gen_drawn = msg_gen; tile_i = 0;
+        } else if (W.page == UI_GAME || W.page == UI_JUMP) {
+            game_m = game_pass(now); V = W; gen_drawn = msg_gen;
+            if (!game_m) return 0;
+            game_frames++; tile_i = 0;
         } else {
             const uint8_t *a = (const uint8_t *)&W, *b = (const uint8_t *)&V;
             uint32_t i = 0; while (i < sizeof W && a[i] == b[i]) i++;
@@ -2215,6 +2228,7 @@ COLD static int ui_step(void)
     }
     for (int n = 0; n < 8 && tile_i < NTILES && (uint32_t)(time_ticks() - now) < 250u * lsb; n++) {
         int i = tile_i++, tx = (i % (GFX_W / TILE_W)) * TILE_W, ty = (i / (GFX_W / TILE_W)) * TILE_H;
+        if ((V.page == UI_GAME || V.page == UI_JUMP) && tile_sent[i] && !((game_m >> i) & 1u)) { n--; continue; }
         gfx_target(tilebuf, tx, ty, TILE_W, TILE_H);
         TWP("ui_draw(tile)", ui_draw(&V)); audio_yield();
         uint32_t h = gfx_finish(tilebuf, TILE_W * TILE_H);
@@ -2256,13 +2270,13 @@ COLD static void proj_extra(project_extra *xp)
         x.harm[t][3] = h ? h->chord : 0; x.harm[t][4] = (uint8_t)(64 + (h ? h->transpose : 0));
     }
     x.midi[0] = MC.in; x.midi[1] = MC.sync; x.midi[2] = MC.out; x.midi[3] = MC.clk_out; x.midi[4] = MC.dmap;
-    x.midi[5] = (uint8_t)(rec_mode | rec_keep << 1); x.midi[6] = rec_bars; x.midi[7] = rec_count;   /* (the REC screen's, kept with them; 3.3.6: bit 1 REC KEEP) */
+    x.midi[5] = (uint8_t)(rec_mode | rec_keep << 1 | rec_repl << 2); x.midi[6] = rec_bars; x.midi[7] = rec_count;   /* (the REC screen's, kept with them; 3.3.6: bit 1 REC KEEP) */
     memset(x.home, 0xFF, sizeof x.home);
     for (int i = 0; i < HS_N; i++) x.home[i] = i == HS_OUTPUT ? OUT_AUTO : hs[i];
     for (int i = 0; i < 7; i++) x.tex[i] = S.tx[i];
     for (int i = 0; i < 4; i++) x.fxv[i] = fxv[i];
     x.tex[7] = 0;
-    x.home[40] = m_rmch; x.home[41] = m_fxch; x.home[42] = m_bend; x.home[75] = scr_color; x.home[76] = (uint8_t)(0x80u | vis_style);   /* (3.3.6: bit 7, one of the six) */
+    x.home[40] = m_rmch; x.home[41] = m_fxch; x.home[42] = m_bend; x.home[75] = scr_color; x.home[76] = 0x81u;   /* (3.3.6: bit 7, one of the six; 3.17.12: 0, the oscilloscope, is gone) */
     for (int i = 0; i < ML_N; i++) { x.home[43 + 2 * i] = (uint8_t)(ml_tab[i] & 0xFF); x.home[44 + 2 * i] = (uint8_t)(ml_tab[i] >> 8); }
     if (cal_ok) { x.home[10] = 1; for (int i = 0; i < 14; i++) x.home[11 + i] = cal_btn[i]; for (int i = 0; i < 7; i++) { x.home[25 + i] = cal_enc[i]; x.home[32 + i] = (uint8_t)(cal_dir[i] > 0); } }
     *xp = x;
@@ -2317,7 +2331,6 @@ COLD static void home_from(const uint8_t *h)
     if (h[41] <= 16) m_fxch = h[41];
     if (h[42] >= 1 && h[42] <= 12) m_bend = h[42];
     if (h[75] <= UI_NTHEMES) { scr_color = h[75]; color_apply(); }
-    if (h[76] & 0x80u) { if ((h[76] & 0x7Fu) < VIS_N) vis_style = (uint8_t)(h[76] & 0x7Fu); } else if (h[76] < 12) vis_style = vis_from12[h[76]];   /* (3.3.6: the six; a style of the twelve, its place now) */
     for (int i = 0; i < ML_N; i++) { uint16_t e = (uint16_t)(h[43 + 2 * i] | h[44 + 2 * i] << 8); ml_tab[i] = e == 0xFFFF || (e >> 10) > ML_CHO || ((e >> 7) & 7) >= NTRK ? 0 : e; }
     if (h[10] == 1) {
         uint8_t b[14], e[7]; int8_t d[7];
@@ -2366,7 +2379,7 @@ COLD static void load_after(project_extra *xp)
         { static const uint8_t FX0[4] = { 70, 90, 60, 40 }; for (int i = 0; i < 4; i++) fxv[i] = x.fxv[i] <= 127 ? x.fxv[i] : FX0[i]; fxv_apply(); }
         if (!midi_kept && x.midi[0] != 0xFF) {             /* the MIDI settings: the device's, taken at power-on only */
             MC.in = x.midi[0]; MC.sync = x.midi[1]; MC.out = x.midi[2]; MC.clk_out = x.midi[3]; MC.dmap = x.midi[4];
-            rec_mode = (uint8_t)(x.midi[5] & 1u); rec_keep = (uint8_t)((x.midi[5] >> 1) & 1u); rec_bars = x.midi[6] == 2 || x.midi[6] == 4 ? x.midi[6] : 1; rec_count = x.midi[7] == 1;
+            rec_mode = (uint8_t)(x.midi[5] & 1u); rec_keep = (uint8_t)((x.midi[5] >> 1) & 1u); rec_repl = (uint8_t)(x.midi[5] < 8u && (x.midi[5] & 4u)); rec_bars = x.midi[6] == 2 || x.midi[6] == 4 ? x.midi[6] : 1; rec_count = x.midi[7] == 1;
             midi_cfg_check(&MC);
         }
         if (!midi_kept && x.home[0] != 0xFF) home_from(x.home);   /* the device's settings, as the MIDI's */
@@ -2450,9 +2463,12 @@ static struct { uint8_t on; uint32_t next; } roll[27];      /* ARP + a key: it r
 #define FT_MAX 256
 static struct { uint32_t on, off; uint8_t note, vel, trk, open; } ft_ev[FT_MAX] __attribute__((section(".lowbss")));   /* (written before read) */
 static int ft_on, ft_n;
-static uint32_t ft_t0, ft_said;
+static uint32_t ft_t0;
 static uint32_t ft_us(void) { return (uint32_t)(time_ticks() - ft_t0) / lsb; }   /* since the take began (< 72 s) */
 static int project_empty(void) { for (int t = 0; t < NTRK; t++) if (Q.t[t].pat[Q.t[t].cur].n) return 0; return 1; }
+static int rec_panel(void) { return t_rec_set && Q.playing && Q.recording && sticky == armed_page && (uint32_t)(time_ticks() - t_rec_set) < 4000000u * lsb; }
+/* the free take: an empty project, no tempo asked for, no count-in (3.17.13: the count-in gives the tempo) */
+static int rec_free(void) { return project_empty() && !rec_mode && !rec_count; }
 COLD static void ft_fit(uint32_t d, int *nb, float *bpm)
 {
     static const int NB[3] = { 1, 2, 4 };
@@ -2677,12 +2693,16 @@ static int click_on(void) { return click_mode == 2 || (click_mode == 1 && (Q.rec
  * Played as the keys are: on the track of their channel (midi.h), through its arpeggiator, recorded while REC, a
  * free take or an armed REC started by the first note. Each note held is kept with where it went, so its end
  * reaches it even if the track selected changed; the sustain pedal keeps the ends until it is let go */
+/* (3.17.13) a take begins on track t: added to what is there, or in its place (drums: layered after the first time round) */
+static int rec_ov(int t) { return !rec_repl ? 0 : is_drum(t) ? 1 : 2; }
+static void rec_on(int t) { Q.rec_over = (uint8_t)rec_ov(t); seq_record(&Q, 1, t); }
+COLD static void repl_set(int d) { rec_repl = (uint8_t)(d > 0); seq_rec_over(&Q, rec_ov(Q.recording ? Q.rec_trk : trk)); say(rec_repl ? "REC REPLACES THE OLD NOTES" : "REC ADDS TO THE OLD NOTES"); }
 COLD static void transport(int on)                       /* PLAY, and the clock in's START / STOP */
 {
     if (on) {
         if (Q.playing) return;
         seq_play(&Q, 1);
-        if (recording_armed) { seq_record(&Q, 1, trk); recording_armed = 0; }
+        if (recording_armed) { rec_on(trk); recording_armed = 0; }
         mclk_start(&MK);                             /* (following a clock: from its next pulse, the downbeat) */
     } else {
         if (!Q.playing) return;
@@ -2692,7 +2712,14 @@ COLD static void transport(int on)                       /* PLAY, and the clock 
 static void step_write(int st, int on);
 static void record_now(int t)                       /* REC armed: the loop from step 1, recording track t */
 {
-    seq_play(&Q, 1); seq_record(&Q, 1, t); recording_armed = 0; mclk_start(&MK);
+    seq_play(&Q, 1); rec_on(t); recording_armed = 0; mclk_start(&MK);
+}
+/* (3.17.13) the count-in: REC tapped while stopped, a bar of clicks, then the take; on or off on the REC screen, GLO > REC */
+COLD static void count_in(void) { countin = 1; cin_ticks = 0; cin_fr = 0.0f; cin_trk = trk; }
+COLD static void count_set(int d)
+{
+    rec_count = (uint8_t)(d > 0); if (!rec_count) countin = 0;
+    say(!rec_count ? "COUNT-IN OFF" : recording_armed ? "COUNT-IN ON · PRESS PLAY" : "COUNT-IN ON · PRESS REC");
 }
 #define MH 32
 static struct { uint8_t on, ch, note, raw, trk, sus, arp; } mh[MH];
@@ -2748,7 +2775,6 @@ COLD static int sbuf_held(void) { return disk_busy || ap_on || ed_wr.on || ed_sm
 static uint32_t ed_t_last;           /* (3.1.1) the editor's last request: a transfer left 10 s without one is dropped */
 COLD static void sbuf_used(void) { ed_rd.ok = 0; }
 /* sbuf needed elsewhere: a save, the editor's transfer, its read of a file (2 s since its last request) */
-COLD static int vis_busy(void) { return saving || sbuf_held() || (ed_rd.ok && (uint32_t)(time_ticks() - ed_t_last) < 2000000u * lsb); }
 static int ed_job(uint32_t sector, uint32_t off, const uint8_t *d, uint32_t n, int erase)
 {
     if (store_raw_begin(sector, off, d, n, erase)) return -1;
@@ -2787,7 +2813,7 @@ COLD static void midi_note(int ch, int t, int n, int vel)
     int slot = -1; for (int i = 0; i < MH; i++) if (!mh[i].on) { slot = i; break; }
     if (slot < 0) return;
     if (recording_armed && !Q.playing && !countin) {  /* armed: the first note starts it, as a key does */
-        if (project_empty() && !rec_mode) { if (!ft_on) { ft_on = 1; ft_n = 0; ft_t0 = time_ticks(); ft_said = 0; } }
+        if (rec_free()) { if (!ft_on) { ft_on = 1; ft_n = 0; ft_t0 = time_ticks(); } }
         else if (!rec_count) { record_now(t); lat = 0; }
     }
     mh[slot].on = 1; mh[slot].ch = (uint8_t)ch; mh[slot].note = (uint8_t)n; mh[slot].raw = (uint8_t)raw; mh[slot].trk = (uint8_t)t; mh[slot].sus = 0;
@@ -2921,7 +2947,7 @@ COLD static void select_track(int t)
     if (!Q.recording) return;
     seq_record(&Q, 0, trk);
     char b[24], *p;
-    if (rec_keep) { seq_record(&Q, 1, trk); p = put_s(b, "REC TRACK "); }
+    if (rec_keep) { rec_on(trk); p = put_s(b, "REC TRACK "); }
     else p = put_s(b, "REC STOPPED · TRACK ");
     p = put_u(p, (uint32_t)POS[trk] + 1u); *p = 0; say(b);
 }
@@ -3018,6 +3044,7 @@ COLD static void ed_request(void)
     uint8_t *r = ed_raw;
     switch (cmd) {
     case ED_COMPANION: {
+        if (n && r[0] == 1) { memcpy(r, crash_msg, sizeof crash_msg); ed_send(cmd, sizeof crash_msg); return; }          /* (the last stop, for a look from outside) */
         const char *status=s3_bt_status();
         r[0]=1; r[1]=(uint8_t)Q.playing;
         r[2]=(uint8_t)(saving || sbuf_held()); r[3]=SMP_NUSR;
@@ -3373,7 +3400,7 @@ COLD static void ed_request(void)
             int id = r[0], v = r[1];
             if (id < HS_N) { if (v <= HS_MAX[id]) { hs[id] = (uint8_t)v; home_apply(); } }
             else switch (id) {
-            case 32: MC.in = (uint8_t)v; break; case 33: MC.sync = (uint8_t)v; break; case 34: MC.out = (uint8_t)v; break;
+            case 32: MC.in = (uint8_t)v; break; case 33: MC.sync = (uint8_t)v; break; case 34: out_set(v); break;
             case 35: MC.clk_out = (uint8_t)v; break; case 36: MC.dmap = (uint8_t)v; break;
             case 37: m_rmch = (uint8_t)(v <= 16 ? v : 0); break; case 38: m_fxch = (uint8_t)(v <= 16 ? v : 0); break;
             case 39: if (v >= 1 && v <= 12) m_bend = (uint8_t)v; break;
@@ -3595,6 +3622,7 @@ COLD static void leds(void)
         static const uint8_t HK[3] = { HK_OPEN, HK_NEW, HK_SAVE };
         for (int j = 0; j < NTRK; j++) panel_level(14 + white_key[6+j], POS[trk] == j ? 4 : 1);
         for (int j = 13; j < 16; j++) led_(14 + white_key[j], 1);
+        for (int k = 0; k < 27; k++) { int r = black_rank(k); if (r >= 0 && r < NTRK) led_(14 + k, !Q.t[POS[r]].mute); }
         for (int i = 0; i < 3; i++) {
             int w = HK[i], on = w != HK_OPEN || proj_used;
             if (w == armed) led_(14 + white_key[w], (bl >> 1) & 1u);
@@ -3722,10 +3750,34 @@ COLD static void pat_go(int w, int held)
         *q = 0; say(c);
     }
 }
+/* (3.17.12) would tapping pattern w lose something? The notes playing not saved into their pattern; for the one playing (back
+ * as saved, at once) its sound too. Another pattern: the notes alone, so that a sound turned live does not stop the change */
+COLD static int pat_loses(int w)
+{
+    for (int t = 0; t < NTRK; t++) {
+        if (scope_one && t != trk) continue;
+        int c = Q.t[t].cur;
+        if (project_pat_diff(&keep[t], &Q.t[t].pat[c])) return 1;
+        if (w == c) {
+            uint8_t x[PS_BYTES + PS_DRUM_BYTES], y[PS_BYTES + PS_DRUM_BYTES]; int n = ps_write(&PS, t, c, x);
+            ps_keep(t); ps_write(&PS, t, c, y); ps_read(&PS, t, c, x, (uint32_t)n, 0);
+            if (memcmp(x, y, (uint32_t)n)) return 1;
+        }
+    }
+    return 0;
+}
 COLD static void pat_tick(uint32_t rel)
 {
+    static int lose_arm; static uint32_t t_lose;            /* (the pattern + 1 asked about; not again for a chain's next keys) */
     if (pat_key < 0) return;
-    if (rel & (1u << pat_key)) { if (!pat_done) pat_go(pat_w, 0); pat_key = -1; return; }
+    if (rel & (1u << pat_key)) {
+        if (!pat_done) {
+            if (!ctap_n && !(lose_arm == pat_w + 1 && (uint32_t)(time_ticks() - t_lose) < 3000000u * lsb) && pat_loses(pat_w)) {
+                lose_arm = pat_w + 1; t_lose = time_ticks(); say_imp("AGAIN: CHANGES LOST");
+            } else { lose_arm = 0; pat_go(pat_w, 0); }
+        }
+        pat_key = -1; return;
+    }
     if (!pat_done && (uint32_t)(time_ticks() - pat_t0) > 1500000u * lsb) {   /* (3.3.8: 1.5 s, was 0.6: saved by mistake) */
         pat_done = 1;
         int over = 0;                                 /* (4.0, as SLOOP 2.8.5) over another saved pattern: the key again within 3 s */
@@ -3848,6 +3900,7 @@ COLD static void keys(void)
             layer_used = 1; punch_key = k; snd_punch(&S, punch_of_key(k));
             continue;
         }
+        if (!L && IN_GAME) { if (sticky == PG_GAME) game_shoot(); else jump_key = 1; continue; }   /* BUBBLES: any key shoots; JUMP: it jumps */
         if (tools) {
             if (tools == 1 && w >= 0) { quick_key(w); tools = 2; }  /* ignore chords on action keys */
             continue;
@@ -3902,13 +3955,22 @@ COLD static void keys(void)
             continue;
         }
         if (L & (1u << BTN_HOME)) {                          /* PROJECT (3.3.5: one) */
+            int br = black_rank(k);
+            if (br >= 0) {                                   /* (3.17.10) black keys 1-6: the track on, off (TRACKS stays: several with HOME held) */
+                if (br >= NTRK) continue;
+                home_key_used = 1; home_arm = 0; 
+                if (!menu_on) sticky = PG_TRACKS;
+                seq_mute(&Q, POS[br], !Q.t[POS[br]].mute);
+                char b[16]; char *p = put_u(put_s(b, "TRACK "), (uint32_t)br + 1u); *put_s(p, Q.t[POS[br]].mute ? " OFF" : " ON") = 0; say(b);
+                continue;
+            }
             layer_used = 1;
-            if ((w >= 6 && w < 6 + NTRK) || w >= 13) {
+            if ((w >= 6 && w < 6 + NTRK) || w >= 12) {
                 /* A shortcut consumes HOME, including its delayed menu and the temporary preset browser. */
                 home_key_used = 1; home_arm = menu_on = 0; home_eat = !!(held_btn & HOME_BIT);
-                vis_on = 0; S.vis_ring = 0; sb_back = -1; sb_was = 0;
-                if (w < 13) { select_track(POS[w-6]); sticky = PG_TRACKS; }
-                else sticky = w == 13 ? PG_DISK : w == 14 ? PG_BT : PG_WIFI;
+                sb_back = -1; sb_was = 0;
+                if (w < 12) { select_track(POS[w-6]); sticky = PG_TRACKS; }
+                else sticky = w == 12 ? PG_MIDI : w == 13 ? PG_DISK : w == 14 ? PG_GAME : PG_WIFI;
                 continue;
             }
             if (w != HK_OPEN && w != HK_NEW && w != HK_SAVE) continue;
@@ -3990,7 +4052,7 @@ COLD static void keys(void)
         if (is_drum(trk)) { if (held_btn & (1u << BTN_OCT_DOWN)) vel = 0.35f; else if (held_btn & (1u << BTN_OCT_UP)) vel = 1.0f; }
         uint32_t lat = latency_frames();
         if (recording_armed && !Q.playing && !countin && !(L & ~(1u << BTN_ARP))) {   /* armed: the first note starts it */
-            if (project_empty() && !rec_mode) { if (!ft_on) { ft_on = 1; ft_n = 0; ft_t0 = time_ticks(); ft_said = 0; } }
+            if (rec_free()) { if (!ft_on) { ft_on = 1; ft_n = 0; ft_t0 = time_ticks(); } }
             else if (!rec_count) { record_now(trk); lat = 0; }   /* (this note: step 1; COUNT-IN: notes only sound) */
         }
         key_on(k, trk, nts, nn, vel, lat);
@@ -4011,16 +4073,16 @@ static uint32_t t_rec_down; static uint8_t rec_hint;
 static uint8_t grp_last[16];                         /* (4.0) the page each button showed last (0: its first) */
 COLD static void open_page(int b)
 {
-    int pg = sticky;
-    if (b == BTN_HOME && sticky == PG_TRACKS && !vis_on) { vis_on = 1; vis_named = 25; S.vis_ring = vis_ring; return; }
-    if (vis_on) { vis_on = 0; S.vis_ring = 0; if (b == BTN_HOME) return; }
+    int pg = sticky; t_rec_set = 0;
+    if (b == BTN_HOME && sticky == PG_TRACKS) { sticky = PG_GAME; return; }   /* (3.17.15) HOME: BUBBLES, again JUMP, again TRACKS */
+    if (b == BTN_HOME && sticky == PG_GAME) { sticky = PG_JUMP; return; }
     if (b == BTN_HOME) { sticky = PG_TRACKS; return; }
     if (b == BTN_EDIT && easy_on()) { sticky = sticky == PG_QUICK ? PG_EASY : PG_QUICK; return; }
     if (b == BTN_EDIT && sticky == PG_SND && sb_back >= 0) { sb_back = -1; grp_last[BTN_EDIT] = 5; return; }   /* (PRESETS' SOUNDS: it stays, the keys choose) */
     if (b == BTN_EDIT && sticky == PG_NOTES && !is_drum(trk)) {   /* (NOTES: the note edited deleted) */
         int i = ne_sel();
         if (i < 0) { say_bad("NO NOTE HERE"); return; }
-        Q.batch = 0; seq_ev_del(&Q, trk, i); if (ne_sub > 0) ne_sub--; say("NOTE DELETED"); return;
+        ne_delete(i); return;
     }
     if (b == BTN_SAVE) {                                 /* (4.0, as SLOOP 2.8.5) on TRACKS or the drums' screen: the SONG
                                                             screen; on it: the project saved (its song with it);
@@ -4043,7 +4105,7 @@ COLD static void open_page(int b)
     else { at = b == BTN_SEQ ? 0 : grp_last[b] < n ? grp_last[b] : 0; if (!pg_shown(l[at])) at = 0; }   /* the page it showed last */
     if (b == BTN_SEQ && l[at] == PG_STEPS) dg_cur = page * 16;
     if (b == BTN_SEQ && l[at] == PG_NOTES) { ne_step = page * 16 + (sticky == PG_EASY ? step_focus : 0); ne_sub = 0; }
-    grp_last[b] = (uint8_t)at;
+    if (b != BTN_GLO || at < 7) grp_last[b] = (uint8_t)at;   /* (3.17.7: the radio pages have keys of their own, HOME + 14-16: GLO does not come back to them) */
     sticky = l[at];
 }
 COLD static void buttons(void)
@@ -4057,7 +4119,7 @@ COLD static void buttons(void)
         int g = grid_on();                                           /* (3.3.8) the DRUMS grid: the hit's sheet; let go soon, the next page */
         if (!notes_on() && !g) t_octup = 0;
         else if (rel & (1u << BTN_OCT_UP)) { t_octup = 0; if (g) { if (dg_cur + 16 < dg_steps()) { dg_cur += 16; dg_fix(); } } else if (oct < 3) oct++; }
-        else if ((uint32_t)(time_ticks() - t_octup) > 400000u * lsb) { t_octup = 0; if (g) dg_sheet = 1; else ne_sheet = 1; say("SHEET: KNOB 1 THE ROW · OCT+ DOES IT"); }
+        else if ((uint32_t)(time_ticks() - t_octup) > 400000u * lsb) { t_octup = 0; if (g) dg_sheet = 1; else ne_sheet = 1; say("KNOB 1 THE ROW · OCT+ DOES IT"); }
     }
     if (ne_sheet && !notes_on()) ne_sheet = 0;
     if (dg_sheet && !grid_on()) dg_sheet = 0;
@@ -4100,7 +4162,7 @@ COLD static void buttons(void)
         uint32_t now = time_ticks();
         if (pr & HOME_BIT) { t_home = now | 1u; home_fired = 0; home_key_used = 0; home_sec = home_last; if (!(held_btn & LAYER_BITS) && !locked) layer_used = 0; }
         if (t_home && (held_btn & HOME_BIT) && !home_fired && !home_key_used && !(held_btn & LAYER_BITS) && (int32_t)(now - (t_home & ~1u)) > (int32_t)(700000u * lsb)) {
-            home_fired = 1; menu_on = 1; home_sec = home_last; say("MENU · HOME CLOSES IT");
+            home_fired = 1; menu_on = 1; home_sec = home_last; say("BLACK 1-6: TRACK ON OFF");
         }
         if ((rel & HOME_BIT) && t_home) {
             if (!home_fired && !home_eat) {
@@ -4115,6 +4177,7 @@ COLD static void buttons(void)
     }
     for (int b = 0; b < 14; b++) {
         if (!(pr & (1u << b))) continue;
+        if (IN_GAME && !lay() && (b == BTN_OCT_DOWN || b == BTN_OCT_UP)) continue;   /* (they aim, held: game_pass) */
         switch (b) {
         case BTN_OCT_DOWN:
             if (lay_on(BTN_FX)) layer_used = 1;              /* (FX: the reverb throw, above) */
@@ -4154,8 +4217,8 @@ COLD static void buttons(void)
         case BTN_PLAY:
             if (ft_on) { ft_on = 0; recording_armed = 0; say("TAKE CANCELLED"); break; }
             if (countin) { countin = 0; say("REC READY"); break; }               /* (the count-in let go: armed still) */
-            if (recording_armed && rec_count && !Q.playing && !(project_empty() && !rec_mode)) {   /* COUNT-IN */
-                countin = 1; cin_ticks = 0; cin_trk = trk; say("COUNT-IN: ONE BAR"); break;
+            if (recording_armed && rec_count && !Q.playing) {   /* COUNT-IN */
+                count_in(); break;
             }
             transport(!Q.playing);
             break;
@@ -4173,15 +4236,17 @@ COLD static void buttons(void)
     for (int b = 0; b < 14; b++) if ((rel & (1u << b)) && ((LAYER_BITS >> b) & 1u) && tap) open_page(b);
     if ((rel & (1u << BTN_REC)) && t_rec_down && rec_hint) { t_rec_down = 0; say("ERASE CANCELLED"); }   /* (held, then let go before 2 s: nothing) */
     if ((rel & (1u << BTN_REC)) && t_rec_down) {          /* REC tapped (let go before the erase): REC on or off */
-        t_rec_down = 0;
+        t_rec_down = 0; info_off(); if (IN_GAME) sticky = PG_TRACKS;   /* (the keys play again) */
         if (Q.recording) seq_record(&Q, 0, trk);
-        else if (Q.playing) seq_record(&Q, 1, trk);
+        else if (Q.playing) { rec_on(trk); armed_page = sticky; t_rec_set = time_ticks() | 1u; }   /* (3.17.13: its settings at hand) */
         else {
             recording_armed = !recording_armed; armed_page = sticky;
             if (!recording_armed) say("REC OFF");
-            else say(project_empty() && !rec_mode ? "REC READY · PLAY FREELY" : rec_count ? "REC READY · PLAY: COUNT-IN" : "REC READY · YOUR NOTE STARTS IT");
+            else if (rec_count) count_in();              /* (3.17.13: at once; it waited for PLAY) */
+            /* (3.17.13: no message: the REC screen says it, and its knobs were hidden under it) */
         }
     }
+    if (t_rec_set && !rec_panel()) t_rec_set = 0;        /* (for good: the clock comes round) */
     if (t_rec_down && !rec_hint && (uint32_t)(time_ticks() - t_rec_down) > 500000u * lsb) { rec_hint = 1; say("HOLD REC: ERASE THE TRACK"); }
     if (t_rec_down && (uint32_t)(time_ticks() - t_rec_down) > 2000000u * lsb) {   /* REC held: the track cleared (and nothing else) */
         t_rec_down = 0;
@@ -4394,7 +4459,7 @@ COLD static void choose_preset(int d)
         sb_cat = (uint8_t)c; sb_pg = (uint8_t)(i / 16); sb_trk = (int8_t)trk; sb_t = time_ticks();
         int plain = !L && hold_step < 0 && !Q.recording && !recording_armed && !countin && !ft_on &&
                     sticky != PG_EASY && sticky != PG_QUICK && sticky != PG_STEPS && sticky != PG_NOTES && sticky != PG_SONG && sticky != PG_SONG2 && sticky != PG_SEL;
-        if (sticky != PG_SND && plain && !vis_on) { sb_back = (int8_t)sticky; sticky = PG_SND; sb_was = 1; }   /* (4.0.1, as SLOOP 3 (Sam): SOUNDS shows where PRESETS is, 4 s) */
+        if (sticky != PG_SND && plain) { sb_back = (int8_t)sticky; sticky = PG_SND; sb_was = 1; }   /* (4.0.1, as SLOOP 3 (Sam): SOUNDS shows where PRESETS is, 4 s) */
         if (sticky == PG_SND && !L) { sb_n = (uint8_t)sb_list(sb_cat, sb_pg * 16, sb_o); return; }
         char b[48], *p = put_s(b, sb_cat_name(c)); p = put_s(p, " · "); p = put_s(p, snd_name(o[i & 15]));
         p = put_s(p, " · "); p = put_u(p, (uint32_t)i + 1u); *p++ = '/'; p = put_u(p, (uint32_t)n); *p = 0;
@@ -4467,14 +4532,12 @@ COLD static void encoders(void)
         int kn = e >= ENC_KNOB1 && e <= ENC_KNOB4 ? e - ENC_KNOB1 : -1;
         if (kn >= 0) { hot_k = (uint8_t)kn; t_hot = tn; }            /* (4.0, as SLOOP 2.8.5: its value white a moment) */
         uint32_t L = lay();
-        if (vis_on && sticky == PG_TRACKS && !L && e == ENC_SELECT && hold_step < 0) {   /* the visualiser: SELECT its style */
-            vis_style = (uint8_t)(((vis_style + d) % VIS_N + VIS_N) % VIS_N); vis_named = 25; continue;
-        }
         if ((L & (1u << BTN_HOME)) && hold_step < 0) {          /* HOME: SELECT the sections, the knobs their settings */
             if (e == ENC_SELECT) { layer_used = 1; home_sec = home_sec + d < 1 ? 1 : home_sec + d > HOME_NSEC - 1 ? HOME_NSEC - 1 : home_sec + d; home_last = home_sec; continue; }
             if (home_sec && kn >= 0) { layer_used = 1; home_knob(home_sec, kn, d); continue; }
             if (home_sec) continue;
         }
+        if (!L && IN_GAME && e != ENC_ALGORITHM) { if (sticky == PG_GAME) game_turn(da); continue; }
         if (hold_step >= 0) {                                /* a step held: note, velocity, ratchet, nudge; a lock */
             hold_erase = 0;
             if (e == ENC_SELECT) tempo(Q.bpm + (float)da);
@@ -4546,20 +4609,23 @@ COLD static void encoders(void)
             if (sticky == PG_NOTES) { if (is_drum(trk)) sticky = PG_STEPS; ne_step = 0; ne_sub = 0; ne_wrote = 0; }
             continue;
         }
-        if ((recording_armed || countin) && !Q.playing && !ft_on && !L && sticky == armed_page) {   /* the REC screen */
+        if (((recording_armed || countin) && !Q.playing && !ft_on && !L && sticky == armed_page) || (kn >= 0 && !L && !ft_on && rec_panel())) {   /* the REC screen */
             seq_track *k = &Q.t[trk];
+            if (Q.playing) t_rec_set = time_ticks() | 1u;
             if (e == ENC_SELECT) tempo(Q.bpm + (float)da);
             if (e == ENC_PRESETS) choose_preset(d);
-            if (kn == 0 && project_empty()) { rec_mode = (uint8_t)(d > 0); say(rec_mode ? "AT THE TEMPO SET (SELECT)" : "FREE TAKE: THE TEMPO FOLLOWS YOU"); }
-            if (kn == 1 && !(project_empty() && !rec_mode)) {   /* the loop: 1, 2, 4, 8 bars */
+            if (kn == 0 && !Q.playing && project_empty()) { rec_mode = (uint8_t)(d > 0); if (!rec_mode) rec_count = 0, countin = 0; say(rec_mode ? "AT THE TEMPO SET (SELECT)" : "FREE TAKE: THE TEMPO FOLLOWS YOU"); }
+            else if (kn == 0) repl_set(d);
+            if (kn == 1 && (Q.playing || !rec_free())) {   /* the loop: 1, 2, 4, 8 bars */
                 int spb = seq_steps_per_bar(&Q, trk), bars = k->pat[k->cur].steps / spb;
                 static const int B[4] = { 1, 2, 4, 8 }; int i = 0; while (i < 3 && B[i] < bars) i++;   /* (the first >= now) */
                 i = d > 0 ? (B[i] > bars ? i : i + 1) : i - 1;
                 i = i < 0 ? 0 : i > 3 ? 3 : i;
-                if (B[i] * spb <= SEQ_MAXSTEPS) { seq_set_len(&Q, trk, B[i] * spb); rec_bars = (uint8_t)(B[i] < 4 ? B[i] : 4); page = 0; }
+                if (B[i] * spb <= SEQ_MAXSTEPS) { seq_set_len(&Q, trk, B[i] * spb); if (Q.rec_wipe) Q.rec_end = Q.rec_from + (uint32_t)(B[i] * spb) * SEQ_TPS; rec_bars = (uint8_t)(B[i] < 4 ? B[i] : 4); page = 0; }
             }
-            if (kn == 2) { rec_count = (uint8_t)(d > 0); say(rec_count ? "PLAY: A BAR OF CLICKS, THEN REC" : "YOUR FIRST NOTE STARTS IT"); }
-            if (kn == 3) { k->quant = (uint8_t)(d > 0 ? 100 : 0); say(k->quant ? "QUANT ON: ON THE STEPS" : "QUANT OFF: AS PLAYED"); }
+            if (kn == 2) count_set(d);
+            if (kn == 3) { k->quant = (uint8_t)(d > 0 ? 100 : 0); }
+            if (kn >= 0) info_off();                     /* (3.17.13: the knobs show it; a message lay over them) */
             continue;
         }
         if ((L & (1u << BTN_FX)) || (!L && sticky == PG_TFLT)) {  /* the master bus, the track's filter; SELECT the fade (FX > FILTER: the track's filter) */
@@ -4569,7 +4635,12 @@ COLD static void encoders(void)
                 else pg_walk(d);
                 continue;
             }
-            if (!L && sticky == PG_TFLT && kn != 0) continue;
+            if (!L && sticky == PG_TFLT) {                       /* (LOW PASS down from open, HIGH PASS up from off; one ends the other) */
+                gb_smooth *f = &S.trk[trk].filt; float x = 0.02f * (float)da;
+                if (kn == 0) { x += f->tgt < 0.0f ? f->tgt : 0.0f; if (x < -0.01f) sm_set(f, x < -1.0f ? -1.0f : x); else if (f->tgt < 0.0f) sm_set(f, 0.0f); }
+                if (kn == 1) { x += f->tgt > 0.0f ? f->tgt : 0.0f; if (x > 0.01f) sm_set(f, x > 1.0f ? 1.0f : x); else if (f->tgt > 0.0f) sm_set(f, 0.0f); }
+                continue;
+            }
             if (kn == 0 || kn == 3) {
                 gb_smooth *f = kn == 0 && L ? &S.mfilt : &S.trk[trk].filt;
                 float x = f->tgt + 0.02f * (float)da; x = x < -1.0f ? -1.0f : x > 1.0f ? 1.0f : x;
@@ -4625,7 +4696,7 @@ COLD static void encoders(void)
             continue;
         }
         if (!L && easy_on()) {
-            if (e == ENC_SELECT && sticky == PG_EASY) step_zoom = clampi(step_zoom + d, 0, 4);
+            if (e == ENC_SELECT && sticky == PG_EASY) step_zoom_by(d);
             if (e == ENC_PRESETS) choose_preset(d);
             if (kn == 0) shown_note(clampi(last_note + d, 0, is_drum(trk) ? 15 : 127));
             if (kn == 1) step_velocity = clampi(step_velocity + d, 1, 127);
@@ -4766,10 +4837,12 @@ COLD static void encoders(void)
                     int c = 0; seq_step_info(&Q, trk, ne_step, &c, 0);
                     int f = c == SEQ_FILL ? 1 : c == SEQ_NOFILL ? 2 : 0; f = f + d < 0 ? 0 : f + d > 2 ? 2 : f + d;
                     seq_step_cond(&Q, trk, ne_step, FC[f]);
-                } else if (ne_row == 3) {
-                    Q.batch = 0;
-                    int at = seq_ev_move(&Q, trk, sel, d > 0 ? 1 : -1, 0);
-                    if (at < 0) say_bad("NO FURTHER"); else ne_follow(at);
+                } else if (ne_row == 3) {                    /* GHOST SOFT NORM HARD ACC (the accent: the step's) */
+                    static const int LV[4] = { 40, 70, 100, 127 };
+                    int f = force_of(pp->ev[sel].vel, pp->ev[sel].ratchet & SEQ_ACCENT) + d; f = f < 0 ? 0 : f > 4 ? 4 : f;
+                    if (!Q.batch) { Q.batch = 1; Q.batch_done = 0; }
+                    seq_ev_set(&Q, trk, sel, -1, -1, LV[f < 4 ? f : 3], -1);
+                    seq_step_flag(&Q, trk, ne_step, SEQ_ACCENT, f == 4);
                 }
                 continue;
             }
@@ -4796,12 +4869,11 @@ COLD static void encoders(void)
                 if (!Q.batch) { Q.batch = 1; Q.batch_done = 0; }
                 seq_ev_set(&Q, trk, sel, -1, l, -1, -1);
             }
-            if (kn == 3 && sel >= 0) {                       /* GHOST SOFT NORM HARD ACC (the accent: the step's) */
-                static const int LV[4] = { 40, 70, 100, 127 };
-                int f = force_of(pp->ev[sel].vel, pp->ev[sel].ratchet & SEQ_ACCENT) + d; f = f < 0 ? 0 : f > 4 ? 4 : f;
-                if (!Q.batch) { Q.batch = 1; Q.batch_done = 0; }
-                seq_ev_set(&Q, trk, sel, -1, -1, LV[f < 4 ? f : 3], -1);
-                seq_step_flag(&Q, trk, ne_step, SEQ_ACCENT, f == 4);
+            if (kn == 3) {                                   /* (3.17.5) the note a step earlier or later */
+                if (sel < 0) { say_bad("NO NOTE HERE"); continue; }
+                if (!Q.batch) { Q.batch = 1; Q.batch_done = 0; }      /* (a turn is one undo) */
+                int at = seq_ev_move(&Q, trk, sel, d > 0 ? 1 : -1, 0);
+                if (at < 0) say_bad("NO FURTHER"); else ne_follow(at);
             }
             if (e == ENC_SELECT) tempo(Q.bpm + (float)da);
             continue;
@@ -4870,21 +4942,6 @@ COLD static void encoders(void)
             if (e == ENC_PRESETS) choose_preset(d);
             continue;
         }
-        if (pg == PG_TEX1 || pg == PG_TEX2) {
-            uint8_t *x = S.tx;
-            if (pg == PG_TEX1) {
-                if (kn == 0) { int v2 = x[0] + d; x[0] = (uint8_t)(v2 < 0 ? 0 : v2 > 10 ? 10 : v2); }
-                if (kn == 1) { int v2 = x[1] + da; x[1] = (uint8_t)(v2 < 0 ? 0 : v2 > 127 ? 127 : v2); }
-                if (kn == 2) { int v2 = (int8_t)x[2] + da; x[2] = (uint8_t)(int8_t)(v2 < -64 ? -64 : v2 > 63 ? 63 : v2); }
-                if (kn == 3) { int v2 = x[3] + da; x[3] = (uint8_t)(v2 < 0 ? 0 : v2 > 127 ? 127 : v2); }
-            } else {
-                if (kn == 0) { int v2 = x[4] + d; x[4] = (uint8_t)(v2 < 0 ? 0 : v2 > 4 ? 4 : v2); }
-                if (kn == 1) x[5] = (uint8_t)(d > 0);
-                if (kn == 2) x[6] = (uint8_t)(d > 0);
-            }
-            if (e == ENC_PRESETS) choose_preset(d);
-            continue;
-        }
         if (pg==PG_WIFI) { if(kn>=0) air_turn(kn,d); continue; }
         if(pg==PG_DISK && kn!=0) { if(kn>0) disk_turn(kn,d); continue; }
         if (pg == PG_USB_HOST || pg==PG_DISK) {
@@ -4897,37 +4954,21 @@ COLD static void encoders(void)
             }
             continue;
         }
-        if (pg == PG_BT) {
-            if (d > 0 && (kn == 0 || kn == 2) && (saving || sbuf_held() || !flash_xip_on())) {
-                say_bad("WAIT FOR TRANSFER");
-            } else if(kn==0 && d>0) {
-                if(Q.playing) say_bad("STOP PLAYBACK");
-                else { bt_selected=0; s3_bt_scan(); }
-            } else if((kn==0 || kn==2) && d<0) s3_bt_stop();
-            else if(kn==1) {
-                int nn=(int)s3_bt_devices(), i=(int)bt_selected+d;
-                bt_selected=(uint32_t)(nn<=0||i<0?0:i>=nn?nn-1:i);
-            } else if(kn==2 && d>0 && bt_selected<s3_bt_devices()) {
-                if(Q.playing || saving || !flash_xip_on()) say_bad("STOP PLAY / WAIT FOR SAVE");
-                else s3_bt_pick(bt_selected);
-            } else if (kn == 2 && d > 0) say_bad("SCAN WITH K1 FIRST");
-            continue;
-        }
         if (pg == PG_MIDI || pg == PG_MIDI2 || pg == PG_SYS) {   /* (4.0, as SLOOP 2.8.5) SYSTEM: OUT SYNC IN CPU; MIDI: IN, OUT, BEND;
                                                                    MIDI 2: FX CH, DR MAP, REMOTE, CLOCK */
             int was_ext = MC.sync;
             int f = pg == PG_SYS ? (kn == 0 ? 1 : kn == 1 ? 2 : kn == 2 ? 0 : -1) : pg == PG_MIDI ? (kn == 0 ? 0 : kn == 2 ? 1 : kn == 3 ? 7 : -1)
                                  : (kn == 0 ? 6 : kn == 1 ? 4 : kn == 2 ? 5 : kn == 3 ? 3 : -1);
             if (f == 0) { int x = MC.in + d; MC.in = (uint8_t)(x < 0 ? 0 : x >= MIDI_IN_N ? MIDI_IN_N - 1 : x);
-                say(MC.in == MIDI_IN_TRACKS ? "1-6 TRACKS · 10/11 DRUMS" : MC.in == MIDI_IN_SEL ? "ALL CHANNELS: THE TRACK SELECTED" : "MIDI IN OFF"); }
-            if (f == 1) { int x = MC.out + d; MC.out = (uint8_t)(x < 0 ? 0 : x >= MIDI_OUT_N ? MIDI_OUT_N - 1 : x);
-                say(MC.out == MIDI_OUT_KEYS ? "OUT: THE KEYS" : MC.out == MIDI_OUT_SEQ ? "OUT: KEYS, SEQUENCER, ARP" : "MIDI OUT OFF"); }
+                say(MC.in == MIDI_IN_TRACKS ? "1-6 TRACKS · 10/11 DRUMS" : MC.in == MIDI_IN_SEL ? "ALL CHANNELS: THIS TRACK" : "MIDI IN OFF"); }
+            if (f == 1) { out_set(MC.out + d);
+                say(MC.out == MIDI_OUT_KEYS ? "OUT: THE KEYS" : MC.out == MIDI_OUT_SEQ ? "OUT: KEYS, SEQUENCER, ARP" : MC.out ? "OUT: THIS TRACK ONLY" : "MIDI OUT OFF"); }
             if (f == 2) { MC.sync = (uint8_t)(d > 0 ? MIDI_SYNC_EXT : MIDI_SYNC_INT);
-                say(MC.sync == MIDI_SYNC_EXT ? "FOLLOWS THE MIDI CLOCK (USB, TRS)" : "INTERNAL TEMPO"); }
+                say(MC.sync == MIDI_SYNC_EXT ? "MIDI CLOCK (USB, TRS)" : "INTERNAL TEMPO"); }
             if (f == 3) { MC.clk_out = (uint8_t)(d > 0); say(MC.clk_out ? "CLOCK SENT ON USB" : "CLOCK OUT OFF"); }
-            if (f == 4) { MC.dmap = (uint8_t)(d > 0 ? MIDI_DMAP_PADS : MIDI_DMAP_GM); say(MC.dmap ? "DRUMS: NOTES 36 TO 51" : "DRUMS: GM NOTES (36 KICK, 38 SNARE)"); }
-            if (f == 5) { int x = m_rmch + d; m_rmch = (uint8_t)(x < 0 ? 0 : x > 16 ? 16 : x); say(m_rmch ? "REMOTE: CC 102-115 = THE BUTTONS" : "REMOTE OFF"); }
-            if (f == 6) { int x = m_fxch + d; m_fxch = (uint8_t)(x < 0 ? 0 : x > 16 ? 16 : x); say(m_fxch ? "FX CH: NOTES 53-79 = THE PUNCH-INS" : "FX CH OFF"); }
+            if (f == 4) { MC.dmap = (uint8_t)(d > 0 ? MIDI_DMAP_PADS : MIDI_DMAP_GM); say(MC.dmap ? "DRUMS: NOTES 36 TO 51" : "DRUMS: GM NOTES"); }
+            if (f == 5) { int x = m_rmch + d; m_rmch = (uint8_t)(x < 0 ? 0 : x > 16 ? 16 : x); say(m_rmch ? "REMOTE: CC 102-115" : "REMOTE OFF"); }
+            if (f == 6) { int x = m_fxch + d; m_fxch = (uint8_t)(x < 0 ? 0 : x > 16 ? 16 : x); say(m_fxch ? "FX CH: NOTES 53-79" : "FX CH OFF"); }
             if (f == 7) { int x = m_bend + d; m_bend = (uint8_t)(x < 1 ? 1 : x > 12 ? 12 : x); }
             if (was_ext == MIDI_SYNC_EXT && MC.sync != MIDI_SYNC_EXT) ext_start = 0;
             if (MC.in == MIDI_IN_OFF) midi_all_off(-1);
@@ -4937,7 +4978,8 @@ COLD static void encoders(void)
         }
         if (pg == PG_GREC) {
             if (kn == 0) { rec_keep = (uint8_t)(d > 0); say(rec_keep ? "TRACK CHANGED: THE TAKE GOES ON THERE" : "TRACK CHANGED: REC STOPS"); }
-            if (kn == 1) { rec_count = (uint8_t)(d > 0); say(rec_count ? "PLAY: A BAR OF CLICKS, THEN REC" : "YOUR FIRST NOTE STARTS IT"); }
+            if (kn == 1) count_set(d);
+            if (kn == 2) repl_set(d);
             if (e == ENC_PRESETS) choose_preset(d);
             continue;
         }
@@ -5052,7 +5094,6 @@ COLD __attribute__((noinline)) static void ui_round(void)
     uint32_t now = time_ticks();
     if (ft_on) {                                    /* the free take: what it would make; closed after 24 s */
         if (ft_us() > 24000000u) ft_close();
-        else if ((uint32_t)(now - ft_said) > 400000u * lsb) { ft_said = now; }   /* (4.0: the REC screen shows the take; ft_say no longer called) */
     }
     if (save_soon && !saving && (uint32_t)(now - t_save_soon) > 1600000u * lsb) { save_soon = 0; TWP("save_project(1)", save_project(1)); }
     if (save_at_stop && !Q.playing && !saving && !sbuf_held()) { int sh = save_at_stop == 2; save_at_stop = 0; save_nocommit = 1; save_project(sh); }   /* (3.4.3: stopped: now) */   /* (SAVE + a key) */
@@ -5068,6 +5109,18 @@ COLD __attribute__((noinline)) static void ui_round(void)
     /* the autosave: stopped, untouched for 2.5 s, at most every 20 s */
     if (!Q.playing && !saving && !ed_wr.on && (uint32_t)(now - t_input) > 2500000u * lsb && (uint32_t)(now - t_autosave) > 20000000u * lsb) {
         t_autosave = now; TWP("autosave", save_project(0));
+    }
+    /* (3.17.12) and while it plays: a minute after the last, something touched since, the hands off for 2.5 s. Pages only
+     * (save_project: no erase while it plays); the prepared bank is not used up, a save by hand still finds room */
+    {
+        static uint32_t auto_b, auto_in; static uint8_t auto_n;
+        uint32_t in = t_input + t_midi_play;
+        if (!Q.playing) { auto_n = 0; auto_b = gb_blocks; }
+        else if ((uint32_t)(gb_blocks - auto_b) > 60u * 689u && (in != auto_in || !saved_crc) && !saving && !save_at_stop && !ed_wr.on && !Q.recording && !ft_on &&
+                 (auto_n + 2u) * ((saved_len + 4351u) / 4096u) <= 13u &&
+                 (uint32_t)(now - t_input) > 2500000u * lsb && (uint32_t)(now - t_midi_play) > 2500000u * lsb) {
+            auto_b = gb_blocks; auto_in = in; auto_n++; TWP("autosave", save_project(0));
+        }
     }
     if ((uint32_t)(now - t_pot) > 20000u * lsb) {
         t_pot = now;
@@ -5313,8 +5366,15 @@ COLD __attribute__((noinline)) static void start(uint32_t arg)
     snd_init(&S, fxmem, pmem); S.mix_gain = 2.0f;   /* (3.4.2, issue #16: 6 dB up before the limiter) */
     float rate = (float)AUDIO_RATE_NUM / (float)AUDIO_RATE_DEN;
     rate_hz = rate;
-    demo_song song;
-    demo_song_init(&song, &S, rate, 120.0f, 0);           /* (its effects' settings; the sounds come next) */
+    /* (3.17.5: the demo song's voices, levels and sends without its sounds, which new_project replaces) */
+    static const uint8_t D0[5][6] = { { 8, 1, 85, 0, 8, 50 }, { 1, 1, 70, 0, 0, 50 }, { 8, 0, 45, 0, 50, 50 }, { 2, 0, 40, 35, 30, 62 }, { 8, 0, 30, 0, 40, 50 } };
+    for (int t = 0; t < 5; t++) {
+        gb_track *k = &S.trk[t]; const uint8_t *q = D0[t];
+        gb_patch_default(&k->patch, t ? ENG_VA : ENG_DRUM); k->patch.poly = q[0]; k->patch.protect = q[1];
+        gb_smooth *const m[4] = { &k->level, &k->send_dly, &k->send_rev, &k->pan };
+        for (int i = 0; i < 4; i++) sm_jump(m[i], (float)q[2 + i] * 0.01f);
+    }
+    sm_jump(&S.dly_time, rate * 0.375f);
     sm_jump(&S.master, 0.0f);
     midi_cfg_default(&MC);
     mclk_init(&MK, lsb);

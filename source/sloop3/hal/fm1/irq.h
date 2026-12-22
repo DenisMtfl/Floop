@@ -3,5 +3,6 @@
 #pragma once
 #include <stdint.h>
 void irq_start(void (*fn)(void));
+void irq_tick_hold(int on);
 uint32_t irq_ticks(void);
 void irq_off(void), irq_on(void);

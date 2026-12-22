@@ -46,6 +46,12 @@
   }
 #endif
 
+/* Changed for the FM-1 (2026-12-22): the quantizer's 64-bit multiply in a function of its own (bsp/docs/CPU.md: inlined
+ * beside loads it may leave a register a bit off); the same bits: the product's low word after the shift, then >> 12 */
+static uint32_t __attribute__((noinline)) sbc_quant(int32_t a, int32_t b, int32_t sh) {
+  return (uint32_t)((int32_t)(((int64_t)a * b) >> sh) >> 12);
+}
+
 /* return number of bytes written to output */
 uint32_t EncPacking(SBC_ENC_PARAMS* pstrEncParams, uint8_t* output) {
   uint8_t* pu8PacketPtr; /* packet ptr*/
@@ -69,12 +75,10 @@ uint32_t EncPacking(SBC_ENC_PARAMS* pstrEncParams, uint8_t* output) {
   int32_t* ps32SbPtr;
   uint16_t u16Levels; /*to store levels*/
   int32_t s32Temp1;   /*used in 64-bit multiplication*/
-  int32_t s32Low;     /*used in 64-bit multiplication*/
 #if (SBC_IS_64_MULT_IN_QUANTIZER == TRUE)
-  int32_t s32Hi1, s32Low1, s32Hi, s32Temp2;
-#if (SBC_ARM_ASM_OPT != TRUE)
-  int64_t s64OutTemp;
-#endif
+  int32_t s32Temp2;
+#else
+  int32_t s32Low;     /*used in 64-bit multiplication*/
 #endif
 
   pu8PacketPtr = output; /*Initialize the ptr*/
@@ -149,13 +153,7 @@ uint32_t EncPacking(SBC_ENC_PARAMS* pstrEncParams, uint8_t* output) {
         s32Temp1 = (*ps32SbPtr >> 2) + (int32_t)(u32SfRaisedToPow2 << 12);
         s32Temp2 = u16Levels;
 
-        Mult64(s32Temp1, s32Temp2, s32Low, s32Hi);
-
-        s32Low1 = s32Low >> ((*ps16ScfPtr) + 2);
-        s32Low1 &= ((uint32_t)1 << (32 - ((*ps16ScfPtr) + 2))) - 1;
-        s32Hi1 = s32Hi << (32 - ((*ps16ScfPtr) + 2));
-
-        u32QuantizedSbValue0 = (uint16_t)((s32Low1 | s32Hi1) >> 12);
+        u32QuantizedSbValue0 = (uint16_t)sbc_quant(s32Temp1, s32Temp2, (*ps16ScfPtr) + 2);
 #else
         /* finding level from reconstruction part of decoder */
         u32SfRaisedToPow2 = ((uint32_t)1 << *ps16ScfPtr);

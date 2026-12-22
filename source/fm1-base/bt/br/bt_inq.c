@@ -222,7 +222,13 @@ static int bti_radio_up(void)                      /* the radio's start-up, once
     dual_radio_hold();                             /* (CPU1 not running while the radio's start-up program runs, as BLE's:
                                                     * system/dual.c; unheld, CPU1 did not come back, 2026-10-20) */
 #endif
+#ifdef BTI_RADIO_HOLD                              /* (the firmware's interrupts held while the radio calibrates) */
+    BTI_RADIO_HOLD(1);
+#endif
     (void)rfs_rf_up(t.x106, t.x107, t.x108, t.x187);
+#ifdef BTI_RADIO_HOLD
+    BTI_RADIO_HOLD(0);
+#endif
 #if FELUCCA_DUAL >= 2
     dual_radio_release();
 #endif

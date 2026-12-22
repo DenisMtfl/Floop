@@ -74,6 +74,10 @@ typedef struct seq {
     seq_track t[SEQ_NTRK];
     float rate, bpm;
     int playing, recording, rec_trk;
+    /* (3.17.13) recording over what is there: 0 adds to it; 1 the old notes go as the take passes them, one time round; 2 and
+     * after that those under the keys held too (a melody corrected; drums keep layering). Asked before seq_record */
+    uint8_t rec_over, rec_wipe, rec_pat;   /* (3.17.14) rec_wipe 2: nothing goes before the take's first note */
+    uint32_t rec_from, rec_head, rec_end;   /* the track's ticks: the take's start, wiped so far, once round */
     uint64_t pos;                        /* absolute position, ticks << 16 */
     uint32_t tick;                       /* absolute tick of pos */
     uint8_t switch_now;                  /* a queued change waits for: 0 the next bar, 1 the current pattern's end */
@@ -133,6 +137,7 @@ int seq_count(const seq_t *s, int trk);                  /* events in the curren
 /* live */
 void seq_mute(seq_t *s, int trk, int on);
 void seq_record(seq_t *s, int on, int trk);              /* a take starts (one undo step) / ends */
+void seq_rec_over(seq_t *s, int over);        /* (3.17.13) rec_over changed, in the middle of a take too: once round from here */
 void seq_key(seq_t *s, int note, int vel, int down, uint32_t latency_frames);   /* writes it if recording */
 /* per step (the current pattern): locks, condition, ratchet (undoable edits) */
 void seq_lock_set(seq_t *s, int trk, int step, int param, int value);   /* value -1: that lock removed */

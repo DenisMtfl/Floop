@@ -203,6 +203,12 @@ static int ev_unpack(rd *r, seq_pat *p, uint32_t n)      /* 0: n notes read, eac
     return 0;
 }
 
+/* two patterns: do they differ (what is saved, what changing pattern would lose) */
+__attribute__((noinline)) int project_pat_diff(const seq_pat *k, const seq_pat *c)
+{
+    return k->n != c->n || k->steps != c->steps || k->nlock != c->nlock ||
+           memcmp(k->ev, c->ev, sizeof k->ev[0] * k->n) || memcmp(k->lk, c->lk, sizeof k->lk[0] * k->nlock);
+}
 static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_extra *x)
 {
     wr w = *wp;
@@ -293,8 +299,7 @@ static void save_body(wr *wp, const seq_t *q, const gb_sound *s, const project_e
     for (int t = 0; t < SEQ_NTRK; t++) {
         int cur = q->t[t].cur;
         const seq_pat *k = x && x->keep ? &x->keep[t] : 0, *c = &q->t[t].pat[cur];
-        int diff = k && (k->n != c->n || k->steps != c->steps || k->nlock != c->nlock ||
-                         memcmp(k->ev, c->ev, sizeof k->ev[0] * k->n) || memcmp(k->lk, c->lk, sizeof k->lk[0] * k->nlock));
+        int diff = k && project_pat_diff(k, c);
         uint32_t fl = (x && x->ps ? 1u : 0u) | (diff ? 2u : 0u), need = 1u, rest = 0;
         if (fl & 1u) need += PS_BYTES + (ps_is_drum(t) ? PS_DRUM_BYTES : 0u);
         for (int u = t + 1; u < SEQ_NTRK; u++) rest += 1u + (x && x->ps ? PS_BYTES + (ps_is_drum(u) ? PS_DRUM_BYTES : 0u) : 0u);

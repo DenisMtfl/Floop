@@ -43,7 +43,10 @@
 s32OutLow=(int32_t)((int32_t)(s16In2)*(int32_t)(s32In1>>15));
 */
 #define SBC_MULT_32_16_SIMPLIFIED(s16In2, s32In1, s32OutLow) \
-  s32OutLow = (int32_t)(((int64_t)(s16In2) * (int64_t)(s32In1)) >> 15);
+  s32OutLow = sbc_mul_sr15((int32_t)(s16In2), (int32_t)(s32In1));
+/* Changed for the FM-1 (2026-12-22): the 64-bit multiply in a function of its own. Inlined among this DCT's loads it
+ * now and then left a register a bit off, and the FM-1 crashed as soon as sound was streamed (bsp/docs/CPU.md) */
+static int32_t __attribute__((noinline)) sbc_mul_sr15(int32_t a, int32_t b) { return (int32_t)(((int64_t)a * b) >> 15); }
 #if (SBC_IS_64_MULT_IN_IDCT == TRUE)
 #define SBC_MULT_32_32(s32In2, s32In1, s32OutLow)          \
   {                                                        \

@@ -6,7 +6,7 @@
 
 const char *const midi_in_name[MIDI_IN_N] = { "OFF", "TRACKS", "SEL" };
 const char *const midi_sync_name[MIDI_SYNC_N] = { "INT", "EXT" };
-const char *const midi_out_name[MIDI_OUT_N] = { "OFF", "KEYS", "SEQ" };
+const char *const midi_out_name[MIDI_OUT_TRACK] = { "OFF", "KEYS", "ALL" };
 const char *const midi_dmap_name[MIDI_DMAP_N] = { "GM", "PADS" };
 
 void midi_cfg_default(midi_cfg *c)

@@ -49,8 +49,9 @@ int main(void)
     c.in = MIDI_IN_SEL; CHECK(midi_track_of(&c, 0, 4, 5) == 4 && midi_track_of(&c, 9, 4, 5) == 4, "SEL: all to the track selected");
     c.in = MIDI_IN_OFF; CHECK(midi_track_of(&c, 0, 4, 5) == -1, "OFF");
     CHECK(midi_ch_of_track(0) == 0 && midi_ch_of_track(3) == 9 && midi_ch_of_track(4) == 3, "out channels: synth 4 on 4, the drums on 10");
-    c.in = 9; c.sync = 7; c.out = 3; c.clk_out = 5; c.dmap = 2; midi_cfg_check(&c);
+    c.in = 9; c.sync = 7; c.out = MIDI_OUT_N; c.clk_out = 5; c.dmap = 2; midi_cfg_check(&c);
     CHECK(c.in == MIDI_IN_TRACKS && c.sync == MIDI_SYNC_INT && c.out == MIDI_OUT_KEYS && c.clk_out == 1 && c.dmap == MIDI_DMAP_GM, "a bad file brought in range");
+    c.out = MIDI_OUT_TRACK + 5; midi_cfg_check(&c); CHECK(c.out == MIDI_OUT_TRACK + 5, "OUT TRACK 6 kept");
 
     /* the drums: every sound comes back as itself, both maps; GM's names */
     for (int m = 0; m < MIDI_DMAP_N; m++) for (int p = 0; p < 16; p++) CHECK(midi_drum_in(midi_drum_out(p, m), m) == p, "map %d sound %d round trip", m, p);

@@ -26,6 +26,14 @@ void irq_tick(void)                            /* (from isr_tick) */
     if (tick_fn) tick_fn();
 }
 uint32_t irq_ticks(void) { return ticks; }
+/* (3.17.11) the timer's interrupt held (1) while the 2.4 GHz radio calibrates (~0.5 s of high current: fm1-base's radio.c
+ * masks it too, after an FM-1 that stopped there with an interrupt taken), and back (0) */
+void irq_tick_hold(int on)
+{
+    uint32_t b = 1u << ((IRQ_TIMER5 & 7u) * 4u);
+    ICFG(IRQ_TIMER5) = on ? ICFG(IRQ_TIMER5) & ~b : ICFG(IRQ_TIMER5) | b;
+    __asm__ volatile("csync" ::: "memory");
+}
 void irq_start(void (*fn)(void))
 {
     __asm__ volatile("cli" ::: "memory");

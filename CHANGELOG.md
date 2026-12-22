@@ -1,5 +1,68 @@
 # Changelog
 
+## v3.17.15-USB-R4.1-exp
+
+- HOME on the TRACKS screen opens BUBBLES, HOME again JUMP, HOME again TRACKS.
+- JUMP, a small run and jump game of Floop's own: OCT- and OCT+ walk, any key jumps (held: higher). Eight rooms, notes to collect, enemies to jump on.
+- The visualiser is taken out; the logo at the start stays.
+
+## v3.17.14-USB-R4.1-exp
+
+- REC, REPLACE: nothing is deleted before the first note of the take. REC and PLAY pressed by mistake, or a take with nothing played, leave the pattern as it was; from the first note the old ones go, once round.
+- BUBBLES, a small bubble shooter: HOME + 15. OCT- and OCT+ or a knob aim, any key shoots; three of a colour burst, in notes of the song's key. The music plays on, nothing is recorded.
+
+## v3.17.13-USB-R4.1-exp
+
+- STEPS zooms out as far as the whole pattern: SELECT to the left shows 32, 64 or 128 steps, 16 a row. The white keys write the underlined row, OCT- and OCT+ choose it.
+- REC counts in when you want it: COUNT ON (KNOB 3 on the REC screen, or GLO > REC), then REC alone gives a bar of clicks and records from the 1. It needed PLAY after REC before, and an empty project had none. Its clicks keep the tempo now (at 120 BPM they were 11 % slow).
+- REC adds to the notes there or replaces them: NOTES ADD / REPLACE (KNOB 1 on the REC screen, KNOB 3 on GLO > REC). Replacing, the old notes go as the take passes them, once round; after that a key played over a note takes its place, drums layer. One undo brings all back.
+- REC's settings can be changed as soon as REC is pressed: NOTES, LENGTH, COUNT-IN and QUANT stay on the four knobs during the count-in, and while the sequencer plays the REC screen shows for 4 s (each turn keeps it open). Messages no longer cover them.
+- NOTES: EDIT deletes the note and chooses the next one, or the one before when none comes after.
+- Bluetooth headphones are left out: on the FM-1 the firmware stopped while playing over Bluetooth, and the cause was not found. Its page and HOME + 15 are gone. Wi-Fi, USB and MIDI stay.
+
+## v3.17.12-BT-USB-R4.1-exp
+
+- Bluetooth: the FM-1 stopped or restarted as soon as sound was played to headphones. The headphone encoder's 64-bit multiplies stood beside loads, which on this chip now and then leaves a register one bit off (fm1-base/bsp/docs/CPU.md). They are now in functions of their own; the encoded sound is the same, byte for byte. The slicer's multiplies likewise.
+- The build checks for such multiplies (tools/mul64check.py).
+- SAVE + a pattern's key tapped no longer throws away what was not saved: it asks (AGAIN: CHANGES LOST), and only the key again within 3 seconds does it. Asked when notes are not saved, and for the pattern playing also when its sound is not.
+- The project is saved by itself while it plays too, about once a minute when something was changed, without a gap in the sound. After many saves without a stop it waits for the stop.
+- The OSCILLOSCOPE picture (HOME tapped on HOME) is gone; the other five stay.
+- Bluetooth: 50 ms of rest after the radio's calibration before both cores play on.
+
+## v3.17.11-BT-USB-R4.1-exp
+
+- Bluetooth: the panel's and USB's timer interrupt is held while the radio calibrates itself (about half a second at the first SCAN after power-on). The FM-1 stopped there and restarted.
+
+## v3.17.10-BT-USB-R4.1-exp
+
+- HOME: a track's number is bright while the track is heard, faint while it is not, grey when it is off; the chosen track has a white frame.
+- HOME held + black key 1 to 6: that track on or off, several in a row; the black keys light for the tracks that are on.
+
+## v3.17.9-BT-USB-R4.1-exp
+
+- FX > FILTER: LOW PASS and HIGH PASS on a knob each, in Hz. Turning one ends the other.
+- FX: the pages INSERT and INSERT 2 are gone. A project saved with an insert still plays it; the editor can turn it off.
+
+## v3.17.8-BT-USB-R4.1-exp
+
+- Bluetooth: the radio's start-up reads its tables from RAM. From 3.17 it read them from the flash, which that start-up makes unreadable for a moment: the FM-1 could hang and restart at SCAN.
+- GLO: the pages TEXTURE and TEXTURE 2 are gone. A project saved with a texture still plays it.
+- A computer can read why the last run ended (as HOME > SYSTEM shows it) and the radio's last access.
+
+## v3.17.7-BT-USB-R4.1-exp
+
+- MIDI OUT is easy to find: HOME held + white key 13 opens the MIDI page, the menu's foot says so, and the line reads MIDI OUT (was OUT). MIDI and MIDI 2 now follow SYSTEM on GLO.
+- GLO no longer comes back to HEADPHONES, WI-FI, USB STICK or USB HOST: it opens the last of its other pages.
+- Bluetooth: a computer can read the radio's counters and start a search with other receive settings (to find out why headphones are not found).
+
+## v3.17.6-BT-USB-R4.1-exp
+
+- MIDI OUT: TRACK 1 to TRACK 6 send one track alone, its keys, sequencer and arpeggiator. SEQ is now called ALL (it always sent the keys too). Changing OUT sends all notes off, so no note hangs on the other synth.
+
+## v3.17.5-BT-USB-R4.1-exp
+
+- NOTES: KNOB 4 moves the selected note a step earlier or later (one undo a turn). It was FORCE, which is now a row of the note's sheet (OCT+ held), where MOVE was. After COPY the sheet closes and KNOB 4 moves the copy.
+
 ## v3.17.4-BT-USB-R4.1-exp
 
 - Spool through the song: on SONG 2/3 (SAVE, or SEQ until SONG) PRESETS moves bar by bar, a fast turn further. Playing, the song goes there at the next bar line, inside a line too, its patterns as far on as they would be; stopped, PLAY starts there. PRESETS no longer chooses a sound on that page.

@@ -9,6 +9,7 @@
 #include "../../core/gb.h"
 #include "../../hal/fm1/flash.h"
 #include "../../hal/fm1/irq.h"
+#include "../../hal/fm1/board.h"
 #include "../../hal/fm1/cpu1.h"
 #define FM1_IRQ_DEFS 0
 #define FELUCCA_BT_AUDIO 1
@@ -41,23 +42,32 @@ static void con_dec(uint32_t v){(void)v;}
 #include "bt_audio.h"
 static int port_trims(struct ble_rf_trims *t);
 #define BTI_RADIO_TRIMS port_trims
+#define BTI_RADIO_HOLD(on) irq_tick_hold(on)
+#define FM1_RF_TABLES_RAM __attribute__((section(".xtext"),noinline))
 #include "bt_inq.c"
-static int port_trims(struct ble_rf_trims *t)
+FM1_RF_TABLES_RAM static int port_trims(struct ble_rf_trims *t)
 {
     /* Same board constants and measured-at-start calibration as fm1-base. */
     static const struct ble_rf_trims defaults={{0x0B,0x0B},{1,7,4,7,11,1,7},{0},{0}};
     *t=defaults;
+    /* (3.17.8) the radio's tables in RAM while it starts: the link's queue, which nothing uses before the radio is up */
+    _Static_assert(sizeof bp_mq.d>=sizeof *fm1_rft,"the queue holds the tables");
+    fm1_rft=(struct fm1_rf_tables *)(void *)bp_mq.d;
+    fm1_rft_load(); fm1_rft_load_vga();
     fm1_rf_cal_on=1;
     return 1;
 }
 void s3_bt_init(void)
 {
     fm1_time_init();
+#if FLOOP_BT
     irq_off();
     memset(bti_ring,0,sizeof bti_ring);
     bti_attach();
     irq_on();
+#endif
 }
+#if FLOOP_BT
 static s3_bt_retry retry;
 static uint8_t was_streaming, scan_pending;
 static void update_ms(void)
@@ -76,7 +86,8 @@ static void scan_start(void)
     int restart=!bti_st.rf_up && cpu1_running();
     if(restart)cpu1_stop();
     bta_scan(1);
-    if(restart)(void)cpu1_start();
+    /* (3.17.12) the supplies settle after the calibration before both cores render again (one start in eleven restarted here) */
+    if(restart){time_wait_us(50000u);(void)cpu1_start();}
 }
 void s3_bt_scan(void){
     update_ms();
@@ -88,7 +99,7 @@ void s3_bt_scan(void){
     if(bti_busy()){scan_pending=1;return;}
     scan_start();
 }
-void s3_bt_stop(void){
+FM1_RF_TABLES_RAM void s3_bt_stop(void){
     update_ms();s3_retry_cancel(&retry);was_streaming=scan_pending=0;
     ba.rejoin=0;
     if(bta.mode!=BTA_OFF)bta_stop();
@@ -123,7 +134,7 @@ const char *s3_bt_name(uint32_t i){
     int r=bta_row(i);
     return r>=0?bta.mem[r].name:r>-1-(int)BTA_DEVS?bta_dev_name((uint32_t)(-1-r)):"";
 }
-void s3_bt_pick(uint32_t i){
+FM1_RF_TABLES_RAM void s3_bt_pick(uint32_t i){
     update_ms();
     if(i>=bta_rows() || scan_pending || (bp.stopping && bti_busy()))return;
     uint32_t state=bta_state();
@@ -178,6 +189,7 @@ int s3_bt_feed(const int32_t *pcm,uint32_t n)
     }
     return on;
 }
+#endif
 
 /* Share the calibrated RF startup with A2DP. Never restart it under a stream. */
 int floop_rf_start(void) {
@@ -193,3 +205,16 @@ void floop_rand(uint8_t *p,uint8_t n) {
         for(unsigned j=0;j<4 && n;j++,r>>=8,n--) *p++=(uint8_t)r;
     }
 }
+
+#if FLOOP_BT
+/* (3.17.7) a look from outside (fw/main.c ED_COMPANION): the radio's counters, then the start-up's last access, which a
+ * restart keeps */
+FM1_RF_TABLES_RAM uint32_t s3_bt_dump(uint8_t *o)
+{
+    memcpy(o,&bti_st,sizeof bti_st); o+=sizeof bti_st;
+    memcpy(o,&fm1_ble_rf_stat,sizeof fm1_ble_rf_stat); o+=sizeof fm1_ble_rf_stat;
+    memcpy(o,(const void *)&fm1_ble_bc,sizeof fm1_ble_bc); o+=sizeof fm1_ble_bc;
+    o[0]=bti.nseen; o[1]=(uint8_t)bta.n; o[2]=bti.mode;
+    return sizeof bti_st+sizeof fm1_ble_rf_stat+sizeof fm1_ble_bc+3u;
+}
+#endif

@@ -48,6 +48,22 @@
 #error "build/gen/ble_rf_tables.h is from another tools/ble_rf_capture.py: capture it again or update ble_rf_tables_v15.h"
 #endif
 
+#ifdef FM1_RF_TABLES_RAM
+/* The start-up program and its tables read from RAM (lent by the firmware for the start-up: fm1_rft): the supply ramp of
+ * group 5 leaves the flash path unusable for a while, and a table read from the flash window then never returns. */
+struct fm1_rf_tables { uint32_t addr[43], agc[128]; uint8_t vga[42][4], prog[sizeof ble_rf_prog]; };
+static struct fm1_rf_tables *fm1_rft;
+#define FM1_RFT_COPY(to, from) do { _Static_assert(sizeof(to) == sizeof(from), "a radio table's size"); memcpy(to, from, sizeof(to)); } while (0)
+FM1_RF_TABLES_RAM static void fm1_rft_load(void)
+{
+    FM1_RFT_COPY(fm1_rft->addr, ble_rf_addr);
+    FM1_RFT_COPY(fm1_rft->agc, ble_rf_agc);
+    FM1_RFT_COPY(fm1_rft->prog, ble_rf_prog);
+}
+#define ble_rf_addr (fm1_rft->addr)
+#define ble_rf_agc (fm1_rft->agc)
+#define ble_rf_prog (fm1_rft->prog)
+#endif
 #define FM1_RF_REG(a)     (*(volatile uint32_t *)(uintptr_t)(a))
 #define FM1_BBP_PORT      (*(volatile uint32_t *)0x3101Cu)   /* HW §5.2: bit17 start, bit16 read, [15:8] reg, [7:0] data */
 #define FM1_RFSPI_CTL     (*(volatile uint32_t *)0x14028u)   /* HW §5.2: [22:20] busy, 0x10000 | address << 8 | command */

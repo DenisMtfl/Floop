@@ -12,6 +12,8 @@
 #include "ui.h"
 #include "gfx.h"
 #include "vis.h"
+#include "game.h"
+#include "jump.h"
 #include "../engine/engine.h"   /* (SP_*: which value is which) */
 
 /* ---------------------------------------------------------------- the colours */
@@ -513,8 +515,11 @@ static void page_tracks(const ui_view *v)
         uint16_t col = v->col[i], dm = dimc(col);
         char b[24], e[24], nm[2] = { (char)('1' + i), 0 };
         int big = rh >= 34, th = big ? 30 : rh - 4, sy = big ? 21 : 16, sh = big ? 9 : rh - 19;
-        rect(2, y + 2, 26, th, sel ? col : dm);
-        ts(11, y + 2 + (th - 16) / 2, nm, sel ? RGB(0, 0, 0) : col);
+        /* (3.17.10) the number: bright while the track is heard, faint while not, grey when off; the one chosen framed */
+        int lit = (v->act >> i) & 1;
+        rect(2, y + 2, 26, th, sel ? WHITE : v->mute[i] ? G1 : lit ? col : dm);
+        if (sel) rect(4, y + 4, 22, th - 4, v->mute[i] ? G1 : lit ? col : dm);
+        ts(11, y + 2 + (th - 16) / 2, nm, v->mute[i] ? G3 : lit ? RGB(0, 0, 0) : col);
         cut(b, v->sound[i] ? v->sound[i] : "", 13, 160); { int pn = pend;
         ts(34, y + (big ? 1 : 0), b, sel ? WHITE : G4); if (pn) e[0] = 0; }
         { int i2 = 0; const char *kd = v->kind[i] ? v->kind[i] : ""; for (; kd[i2] && i2 < 23; i2++) e[i2] = kd[i2]; e[i2] = 0; }
@@ -584,8 +589,8 @@ static void rec_rows(const ui_view *v, int y0)
 }
 static void page_rec(const ui_view *v)
 {
-    static const char *const TT[5] = { "REC READY", "REC READY", "REC READY", "COUNT-IN", "FREE TAKE" };
-    te_header(v, TT[v->rec_kind % 5], TE_RED);
+    static const char *const TT[6] = { "REC READY", "REC READY", "REC READY", "COUNT-IN", "FREE TAKE", "RECORDING" };
+    te_header(v, TT[v->rec_kind % 6], TE_RED);
     char b[24];
     if (v->rec_kind == 4) {                              /* a free take: its seconds, the loop it would make */
         if (gfx_visible(0, 42, GFX_W, 106)) {
@@ -608,16 +613,16 @@ static void page_rec(const ui_view *v)
         return;
     }
     if (gfx_visible(0, 42, GFX_W, 64)) {
-        static const char *const L1[3] = { "PLAY FREELY", "PLAY A NOTE", "PRESS PLAY" };
-        static const char *const L2[3] = { "THEN REC ON THE 1", "IT STARTS THE LOOP", "4 CLICKS, THEN REC" };
-        static const char *const L3[3] = { "THE TEMPO FOLLOWS", "PLAY: GO  REC: OFF", "REC: CANCEL" };
+        static const char *const L1[4] = { "PLAY FREELY", "PLAY A NOTE", "PRESS PLAY", "RECORDING" };
+        static const char *const L2[4] = { "THEN REC ON THE 1", "IT STARTS THE LOOP", "4 CLICKS, THEN REC", "KNOBS: SETTINGS" };
+        static const char *const L3[4] = { "THE TEMPO FOLLOWS", "PLAY: GO  REC: OFF", "REC: CANCEL", "REC: STOP" };
         if (v->rec_kind == 3) {
             b[0] = (char)('0' + v->count_n % 10); b[1] = 0; tl(100, 58, b, WHITE);
             disc(60, 73, 12, TE_RED);
             ts(144, 56, "COUNT-IN", G4);
             ts(144, 76, "REC: CANCEL", G3);
         } else {
-            int m = v->rec_kind % 3;
+            int m = v->rec_kind == 5 ? 3 : v->rec_kind % 3;
             disc(28, 72, 18, v->blink ? TE_RED : dimc(ui_knob_col[3]));
             disc(28, 72, 7, BG);
             ts(60, 48, L1[m], WHITE);
@@ -653,8 +658,23 @@ static void tile_mark_cond(int x, int flags, uint16_t fg, int y)
     if (flags & TF_FILL) { rect(x + 4, y + 7, 2, 7, fg); rect(x + 4, y + 7, 5, 2, fg); rect(x + 4, y + 10, 4, 2, fg); }
     else if (flags & TF_NOFILL) for (int d = 0; d < 6; d++) { rect(x + 4 + d, y + 7 + d, 2, 2, fg); rect(x + 9 - d, y + 7 + d, 2, 2, fg); }
 }
+/* (3.17.13) STEPS zoomed out: 32, 64 or 128 steps, 16 a row; the row the keys write underlined */
+static void steps_wide(const ui_view *v)
+{
+    int ch = 144 * 16 / v->step_wide;
+    for (int i = 0; i < v->step_wide; i++) {
+        int st = v->step_first + i, x = 30 + (i & 15) * 13, y = 42 + (i >> 4) * ch, keys = st >> 4 == v->step_page;
+        if (st >= v->step_total) break;
+        if (!(i & 15) && gfx_visible(0, y, 28, ch)) { char b[8]; *put_u(b, (uint32_t)st + 1u) = 0; fit3(&font_s, 0, y + (ch - 5 - 13) / 2, 27, 13, b, keys ? WHITE : G3, 2); }
+        if (!gfx_visible(x, y, 13, ch)) continue;
+        rect(x, y, 11, ch - 5, v->step_hits[i >> 3] >> (i & 7) & 1 ? tcol(v) : i & 3 ? G1 : G2);
+        if (st == v->step_at) gfx_rframe(x, y, 11, ch - 5, 2, 2, WHITE);
+        if (keys) rect(x, y + ch - 4, 13, 2, WHITE);
+    }
+}
 static void tiles(const ui_view *v)
 {
+    if (v->page == UI_EASY && v->step_wide) { steps_wide(v); return; }
     int span = v->page == UI_EASY && v->step_span ? v->step_span : 16;
     int first = v->page == UI_EASY ? v->step_offset : 0;
     int cols = span >= 8 ? 4 : span >= 2 ? 2 : 1;
@@ -773,10 +793,11 @@ static void page_menu(const ui_view *v)
         fit3(&font_s, x + 2, H_HEAD + 3, 44, 18, MS[i], i == sec ? WHITE : C_DIM, 1);
     }
     for (int r = 0; r < 4; r++) control_row(v, r, 43 + r * 43, 41, 1, 1);
-    fit3(&font_s, 2, 217, 72, 20, "7-12 TRK", C_HI, 1);
-    fit3(&font_s, 75, 217, 54, 20, "14 USB", ui_knob_col[1], 1);
-    fit3(&font_s, 130, 217, 46, 20, "15 BT", ui_knob_col[0], 1);
-    fit3(&font_s, 177, 217, 60, 20, "16 WIFI", C_AMB, 1);
+    fit3(&font_s, 1, 217, 48, 20, "7-12 TR", C_HI, 1);
+    fit3(&font_s, 50, 217, 50, 20, "13 MIDI", ui_knob_col[2], 1);
+    fit3(&font_s, 101, 217, 46, 20, "14 USB", ui_knob_col[1], 1);
+    fit3(&font_s, 148, 217, 38, 20, "15 BT", ui_knob_col[0], 1);
+    fit3(&font_s, 187, 217, 52, 20, "16 WIFI", C_AMB, 1);
 }
 
 /* ---------------------------------------------------------------- (4.0.1, Sam) SLOOP 3's sequencer screens: NOTES and the
@@ -1081,8 +1102,8 @@ static void saved_banner(const ui_view *v)
 void ui_draw(const ui_view *v)
 {
     gfx_spacing(0); gfx_condense(100);
-    if (v->page == UI_VIS) {
-        vis_draw();
+    if (v->page == UI_JUMP || v->page == UI_GAME) {
+        if (v->page == UI_GAME) game_draw(); else jump_draw();
         const char *m = v->toast ? v->toast : v->info;
         if (m && m[0] && gfx_visible(0, 0, GFX_W, 20)) { char b[32]; rect(0, 0, 240, 20, BG); ts(4, 2, cut(b, m, 29, 232), C_HI); }
         saved_banner(v);

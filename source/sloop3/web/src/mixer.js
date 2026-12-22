@@ -9,7 +9,7 @@ words({
   hsHelp: ['The screen\'s movement eased (ACCEL).', 'How bright the lights are.', 'Which keys light: OFF, the C keys, the white keys, all.', 'The notes\' names on the keys.', 'AUTO follows the headphone jack. SPKR applies speaker processing. FLAT keeps the full range. USB and Bluetooth always bypass it.',
     'USB audio: the master only, or FULL (each track).', 'USB audio rate: the computer\'s, or this one only.', 'The filter\'s resonance limit (OFF: none).', 'PREVIEW: a sound heard when chosen.', 'CORE 2: the second core plays half the voices.'],
   mIn: 'MIDI IN', mSync: 'SYNC', mOut: 'MIDI OUT', mClk: 'CLOCK OUT', mDmap: 'DRUM MAP', mRmch: 'REMOTE CH', mFxch: 'FX CH', mBend: 'BEND', rMode: 'REC MODE', rBars: 'REC BARS', rCount: 'COUNT-IN', rKeep: 'Track changed while recording', rKeepHelp: 'STOP: REC stops (the default). KEEP: the take goes on, on the new track. On the FM-1: GLO, REC 6/6.',
-  mHelp: 'IN: the notes received play the tracks on their channels (TRACKS) or the track chosen (SEL). SYNC: the FM-1\'s tempo, or an external MIDI clock. OUT: the keys, or the sequencer too. DRUM MAP: the drums\' notes, GM or the pads in order. REMOTE CH / FX CH: a channel that remote-controls the FM-1 (0: off). BEND: in semitones.',
+  mHelp: 'IN: the notes received play the tracks on their channels (TRACKS) or the track chosen (SEL). SYNC: the FM-1\'s tempo, or an external MIDI clock. OUT: the keys; ALL: the sequencer and the arpeggiator too; TRACK: all of that one track. DRUM MAP: the drums\' notes, GM or the pads in order. REMOTE CH / FX CH: a channel that remote-controls the FM-1 (0: off). BEND: in semitones.',
   rHelp: 'REC MODE: FREE (the first take sets the tempo) or at the TEMPO set. REC BARS: the take\'s length. COUNT-IN: a bar of clicks before it.'
 }, {
   fxShared: 'Effets partagés', fxHelp: 'Le delay, la réverb et le chorus où envoient les pistes (FX tapé sur le FM-1 : DELAY, REV · CHO). TIME suit le tempo.',
@@ -20,7 +20,7 @@ words({
   hsHelp: ['Le mouvement de l\'écran adouci (ACCEL).', 'La luminosité des lumières.', 'Quelles touches s\'allument : OFF, les do, les blanches, toutes.', 'Le nom des notes sur les touches.', 'AUTO détecte la prise casque. SPKR active le traitement du haut-parleur. FLAT conserve toute la bande audio. USB et Bluetooth ignorent ce traitement.',
     'Audio USB : le master seul, ou FULL (chaque piste).', 'Fréquence de l\'audio USB : celle de l\'ordinateur, ou celle-ci seulement.', 'La limite de résonance du filtre (OFF : aucune).', 'PREVIEW : un son entendu quand il est choisi.', 'CORE 2 : le second cœur joue la moitié des voix.'],
   mIn: 'MIDI IN', mSync: 'SYNC', mOut: 'MIDI OUT', mClk: 'CLOCK OUT', mDmap: 'DRUM MAP', mRmch: 'CANAL REMOTE', mFxch: 'CANAL FX', mBend: 'BEND', rMode: 'MODE REC', rBars: 'MESURES REC', rCount: 'DÉCOMPTE', rKeep: 'Piste changée en enregistrant', rKeepHelp: 'STOP : le REC s\'arrête (par défaut). KEEP : la prise continue, sur la nouvelle piste. Sur le FM-1 : GLO, REC 6/6.',
-  mHelp: 'IN : les notes reçues jouent les pistes sur leurs canaux (TRACKS) ou la piste choisie (SEL). SYNC : le tempo du FM-1, ou une horloge MIDI externe. OUT : les touches, ou le séquenceur aussi. DRUM MAP : les notes de la batterie, GM ou les pads dans l\'ordre. CANAL REMOTE / FX : un canal qui pilote le FM-1 (0 : aucun). BEND : en demi-tons.',
+  mHelp: 'IN : les notes reçues jouent les pistes sur leurs canaux (TRACKS) ou la piste choisie (SEL). SYNC : le tempo du FM-1, ou une horloge MIDI externe. OUT : les touches ; ALL : le séquenceur et l\'arpégiateur aussi ; TRACK : tout de cette seule piste. DRUM MAP : les notes de la batterie, GM ou les pads dans l\'ordre. CANAL REMOTE / FX : un canal qui pilote le FM-1 (0 : aucun). BEND : en demi-tons.',
   rHelp: 'MODE REC : FREE (la première prise donne le tempo) ou au TEMPO réglé. MESURES REC : la longueur de la prise. DÉCOMPTE : une mesure de clics avant.'
 });
 const HOME = { r: null };
@@ -74,7 +74,7 @@ function drawSettings() {
   r = g(L('sLights')); for (const i of [1, 2, 3]) setCtl(r, HS_NAMES[i], i, () => HS_VALS[i] || onoff, L('hsHelp')[i]);
   r = g(L('sAudio')); for (const i of [4, 5, 6, 7, 8, 9]) setCtl(r, HS_NAMES[i], i, () => i === 4 ? outputChoices(HOME.r) : i === 7 ? ['OFF', ...[...Array(10)].map((_, k) => String(k + 1))] : HS_VALS[i] || onoff, L('hsHelp')[i]);
   r = g(L('sMidi'), L('mHelp'));
-  setCtl(r, L('mIn'), 32, () => ['OFF', 'TRACKS', 'SEL']); setCtl(r, L('mSync'), 33, () => ['INT', 'EXT']); setCtl(r, L('mOut'), 34, () => ['OFF', 'KEYS', 'SEQ']);
+  setCtl(r, L('mIn'), 32, () => ['OFF', 'TRACKS', 'SEL']); setCtl(r, L('mSync'), 33, () => ['INT', 'EXT']); setCtl(r, L('mOut'), 34, () => ['OFF', 'KEYS', 'ALL', 'TRACK 1', 'TRACK 2', 'TRACK 3', 'TRACK 4', 'TRACK 5', 'TRACK 6']);
   setCtl(r, L('mClk'), 35, () => onoff); setCtl(r, L('mDmap'), 36, () => ['GM', 'PADS']);
   setCtl(r, L('mRmch'), 37, () => ['OFF', ...[...Array(16)].map((_, k) => String(k + 1))]); setCtl(r, L('mFxch'), 38, () => ['OFF', ...[...Array(16)].map((_, k) => String(k + 1))]);
   setCtl(r, L('mBend'), 39, () => [...Array(13)].map((_, k) => k ? '±' + k : '-'));

@@ -64,7 +64,6 @@ static const uint16_t C[5] = { RGB(80, 160, 255), RGB(80, 230, 120), RGB(255, 22
 static const char *const PADS[16] = { "KICK", "KICK2", "SNARE", "CLAP", "HAT", "OPEN", "PEDAL", "RIM",
                                       "SNR 2", "TOM L", "TOM H", "CRASH", "RIDE", "SHAKE", "CONGA", "BELL" };
 /* the visualiser: a made-up mix at 22 kHz (a kick on the beats, a bass, chords, hats, a little stereo) */
-static int8_t vring[2 * VIS_RING]; static uint8_t vmem[VIS_MEM];
 static double vsig(double t, int ch)
 {
     double b = t * 2.0, ph = b - floor(b), k = ph < 0.3 ? sin(2 * M_PI * (50 + 90 * exp(-ph * 30)) * ph) * exp(-ph * 9) : 0;
@@ -72,26 +71,6 @@ static double vsig(double t, int ch)
     double ch3 = 0.12 * (sin(2 * M_PI * 220 * t) + sin(2 * M_PI * 277.2 * t + ch) + sin(2 * M_PI * 329.6 * t + 2 * ch));
     double hh = fmod(b * 2, 1.0) < 0.08 ? 0.15 * sin(t * 91234.5 + ch * 7) * sin(t * 71234.1) : 0;
     return 0.5 * k + bass + ch3 * (ch ? 0.8 : 1.1) + hh;
-}
-static void vis_shots(void)
-{
-    vis_in in; memset(&in, 0, sizeof in); in.ring = vring;
-    for (int t = 0; t < 5; t++) in.col[t] = C[t == 3 ? 4 : t == 4 ? 3 : t];
-    in.bpm10 = 1200; in.playing = 1;
-    for (int st = 0; st < VIS_N; st++) {
-        memset(vmem, 0xAB, sizeof vmem);
-        for (int f = 0; f < 60; f++) {
-            double t0 = f * 0.04 + st * 0.013;
-            for (int i = 0; i < VIS_RING; i++) { double t = t0 + i / 22050.0; for (int c = 0; c < 2; c++) { double v = vsig(t, c) * 127; vring[c * VIS_RING + i] = (int8_t)(v > 127 ? 127 : v < -127 ? -127 : v); } }
-            in.w = 0; in.style = (uint8_t)st; in.name = f > 55 ? 10 : 0;
-            double beats = t0 * 2.0; in.beats256 = (uint32_t)(beats * 256); in.bar = (uint16_t)(beats / 4); in.beat = (uint8_t)((int)beats & 3);
-            for (int t = 0; t < 5; t++) { in.lvl[t] = (float)(0.15 + 0.5 * fabs(sin(t0 * (1 + t) + t))); if ((f + t * 3) % (4 + t) == 0) { in.hit[t]++; in.vel[t] = (uint8_t)(70 + 11 * t); in.note[t] = (uint8_t)(48 + 5 * t); } }
-            if (f % 12 == 0) in.kick++;
-            vis_frame(vmem, &in);
-        }
-        ui_view v; memset(&v, 0, sizeof v); v.page = UI_VIS;
-        char nm[32]; snprintf(nm, sizeof nm, "vis-%02d", st + 1); shoot(&v, nm);
-    }
 }
 static void splash_shots(void)
 {
@@ -308,7 +287,7 @@ int main(void)
     { static const uint8_t X[] = { 0, 8, 16, 24, 28, 32, 40, 48, 56, 16, 16 }, L[] = { 6, 6, 4, 2, 2, 8, 8, 4, 8, 4, 4 }, P[] = { 45, 45, 48, 52, 50, 45, 55, 52, 57, 52, 55 }, F[] = { 0, NR_SLIDE, NR_ACC, NR_GHOST, NR_SOFT, NR_SEL, 0, 0, NR_ACC, 0, 0 };
       v.nr_n = sizeof X; for (int i = 0; i < v.nr_n; i++) { v.nr[i].x = X[i]; v.nr[i].len = L[i]; v.nr[i].pitch = P[i]; v.nr[i].flags = F[i]; } }
     v.nr_lo = 43; v.nr_hi = 58; v.nr_cur = 8; v.nr_play = 37;
-    knob(&v, 0, "STEP", "9", 56, 0); knob(&v, 1, "NOTE", "A2", 35, 0); knob(&v, 2, "LEN", "2", 12, 0); knob(&v, 3, "FORCE", "NORM", 75, 0);
+    knob(&v, 0, "STEP", "9", 56, 0); knob(&v, 1, "NOTE", "A2", 35, 0); knob(&v, 2, "LEN", "2", 12, 0); knob(&v, 3, "MOVE", "< >", -1, 0);
     shoot(&v, "45-notes");
     /* NOTES zoomed out (32 steps), the note's sheet open */
     for (int i = 0; i < v.nr_n; i++) { v.nr[i].x = (uint8_t)(v.nr[i].x / 2); v.nr[i].len = (uint8_t)(v.nr[i].len / 2 ? v.nr[i].len / 2 : 1); }
@@ -357,7 +336,7 @@ int main(void)
     shoot(&v, "50-menu-long");
     v.page = UI_TRACKS; v.playing = 1; v.bar = 65535; v.secs = 65535; v.beat = 4;
     shoot(&v, "51-max-bar");
-    gb_tables_init(); vis_shots(); splash_shots();
+    gb_tables_init(); splash_shots();
     printf("ui: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

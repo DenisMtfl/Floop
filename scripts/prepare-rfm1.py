@@ -50,6 +50,8 @@ replace_once(core, 'int usb_host_live(void) { return 1; }',
 replace_once(core, 'fm1core_s3_ns / 500000u', 'fm1core_s3_ns / 250000u')
 
 # Keep the original module ID for compatibility with existing RemoteFM1 imports.
+replace_once(core, 'V.page == UI_SPLASH || V.page == UI_VIS', 'V.page == UI_SPLASH || V.page == UI_GAME || V.page == UI_JUMP')
+replace_once(cmake, 'app/vis.c app/fonts.c', 'app/vis.c app/game.c app/jump.c app/fonts.c')
 replace_once(cmake, 'set(_s3_ver 3.4.0)', f'set(_s3_ver {version})')
 replace_once(cmake, 'fm1_add_core(sloop3 ', 'fm1_add_core(sloop_studio_link ')
 replace_once(cmake, 'fm1_add_rfm1(sloop3 ', 'fm1_add_rfm1(sloop_studio_link ')

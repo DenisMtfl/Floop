@@ -187,10 +187,17 @@ static const uint8_t fm1_rfc_vga[42][4] = {
     {2, 2, 0x40, 5}, {2, 2, 0x41, 5}, {2, 2, 0x42, 5}, {2, 2, 0x43, 5}, {2, 2, 0x44, 5}, {2, 2, 0x45, 5},
     {4, 2, 0x40, 6}, {4, 2, 0x41, 6}, {4, 2, 0x42, 6}, {4, 2, 0x43, 6}, {4, 2, 0x44, 6}, {4, 2, 0x45, 6},
 };
+#ifdef FM1_RF_TABLES_RAM
+FM1_RF_TABLES_RAM static void fm1_rft_load_vga(void) { FM1_RFT_COPY(fm1_rft->vga, fm1_rfc_vga); }
+#define fm1_rfc_vga (fm1_rft->vga)
+#endif
 /* wfrf_flt_vga_gain: one bit or field at a time, as the library writes them */
 static void fm1_rfc_vga_gain(uint32_t g)
 {
     const uint8_t *v = fm1_rfc_vga[g < 42u ? g : 41u];
+#ifdef FM1_RFC_MARK
+    fm1_ble_bc.irqs = g;
+#endif
     fm1_rfc_bit(0x11910u, 22, v[0]);
     fm1_rfc_bit(0x11910u, 23, v[0] >> 1);
     fm1_rfc_bit(0x11910u, 24, v[0] >> 2);
@@ -377,6 +384,10 @@ static int32_t fm1_rfc_dem(struct fm1_rf_cal *c, uint32_t sel)
     uint32_t t0, a, b, hi, mid;
     int32_t i, q;
     c->dem_reads++;
+#ifdef FM1_RFC_MARK
+    fm1_ble_bc.stop = c->dem_reads;
+    fm1_ble_bc.prev = fm1_ticks();
+#endif
     fm1_rfc_dp_wr(0x15, 1);
     fm1_rfc_dp_wr(0x16, 1);
     fm1_rfc_dp_wr(0x15, 3);
@@ -408,6 +419,9 @@ static int32_t fm1_rfc_dem(struct fm1_rf_cal *c, uint32_t sel)
 static uint32_t fm1_rfc_adc_peak(void)
 {
     uint32_t p;
+#ifdef FM1_RFC_MARK
+    fm1_ble_bc.prev = fm1_ticks();
+#endif
     fm1_rfc_dp_wr(0x17, 0x82);
     fm1_delay_us(1000);
     p = fm1_rfc_dp_rd(0x80);

@@ -12,7 +12,18 @@ The player runs the published RemoteFM1 WebAssembly modules locally in your brow
 
 Floop is an independent fork of [SLOOP 3](https://github.com/isod89/sloop3-fm1) for the M-VAVE FM-1. The original firmware code, synthesis engines, sequencer, and upstream assets come from the SLOOP project and its contributors. Floop adds firmware modifications by DenisMtfl, including USB-MIDI host support, Bluetooth audio integration, the RemoteFM1 build, and a redesigned display. The original GPL-3.0 licensing and attribution are preserved.
 
-> **Floop 3.14 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+> **Floop 3.17 is experimental.** [Releases](https://github.com/DenisMtfl/Floop/releases) contain the paired hardware and RemoteFM1 builds. The firmware in the repository's archive is older. Back up your device and read the [recovery guide](docs/USB_BT_COEXISTENCE.md) before installation.
+
+### [Play Floop 3.17.15](https://denismtfl.github.io/Floop/#v3.17.15-USB-R4.1-exp)
+
+New since 3.17.4 (the [changelog](CHANGELOG.md) has the details):
+
+- **REC:** the settings are on the four knobs as soon as REC is pressed: add to the notes or **replace** them, length, a **count-in**, quantise. Replacing waits for your first note.
+- **STEPS** zooms out to the whole pattern, 16 steps a row. **EDIT** in NOTES deletes a note and goes to the next.
+- **MIDI OUT** sends the keys, the sequencer or one chosen track. **HOME** shows which tracks sound, HOME + black keys 1-6 switch them.
+- **Saving:** SAVE and a pattern key asks before unsaved changes are lost, and the project is saved now and then while it plays.
+- **Two small games:** tap **HOME** on the track page for BUBBLES, once more for JUMP, once more for the tracks. OCT- and OCT+ aim or walk, any key shoots or jumps. The music plays on.
+- **Bluetooth headphones are left out.** The FM-1 stopped while playing over Bluetooth and the cause was not found. Bluetooth notes further down describe 3.14 and earlier. Wi-Fi, USB and MIDI stay. The visualiser is gone too.
 
 ### [Play Floop 3.14.0](https://denismtfl.github.io/Floop/#v3.14.0-BT-USB-R4.1-exp)
 
@@ -103,7 +114,7 @@ Each drum sound has its own row. Switching off a synth step removes its whole ch
 
 From **3.8.3**, press **PLAY** in NOTES to follow the white playhead at any zoom level. **PLAY 23/64** means step 23 of a 64-step pattern. The browser also shows this position beside the zoom controls. **EDIT** under the roll still identifies the step being edited. Press **STOP** to return to that selection.
 
-On synth tracks **1–4**, press **SEQ twice** from HOME to see **NOTES**. Turn **SELECT** clockwise to zoom in to a single step and counterclockwise to see the whole pattern (up to 128 steps). **PRESETS** still zooms in the opposite direction. **K1** moves through each chord tone and then to the next step. **K2–K4** edit pitch, length and force. The white frame follows the selected note. Dimmer bars continuing from the left show notes held from earlier steps.
+On synth tracks **1–4**, press **SEQ twice** from HOME to see **NOTES**. Turn **SELECT** clockwise to zoom in to a single step and counterclockwise to see the whole pattern (up to 128 steps). **PRESETS** still zooms in the opposite direction. **K1** moves through each chord tone and then to the next step. **K2** and **K3** edit pitch and length, **K4** moves the note a step earlier or later (from 3.17.5; before, it set the force, now under **OCT+** held → FORCE). The white frame follows the selected note. Dimmer bars continuing from the left show notes held from earlier steps.
 
 In the [browser player](https://denismtfl.github.io/Floop/#v3.9.0-BT-USB-R4.1-exp), choose **Step sequencer → S2 → Notes**. Pinch or scroll on the piano roll, or use **− / +** alongside the visible step count. The arrows beside the position move like K1. The keyboard writes notes while the piano roll is open.
 
@@ -136,7 +147,7 @@ Hold **HOME** and press a white key, counting from the left. You can also hold H
 |---|---|---|
 | 7–12 | Tracks 1–6 | Play the selected instrument |
 | 14 | USB stick | Stop playback, disconnect the computer, turn K1 right |
-| 15 | Headphones | Stop playback, put headphones in pairing mode, turn K1 right |
+| 15 | BUBBLES | OCT- and OCT+ aim, any key shoots |
 | 16 | Wi-Fi | Turn K1 right for the hotspot or K4 right for Ghost |
 
 **[Phone upload, USB samples and Ghost controls](docs/DIRECT.md)** covers the exact formats and the remaining hardware checks. K1–K4 are the four numbered knobs. Use HOME to return to the tracks.
@@ -147,7 +158,7 @@ From **3.8.4**, turn **ALGORITHM** for BPM, **SELECT** on HOME for the track and
 
 Hold **GLO** and tap white keys 1–6 to mute or 7–12 to solo. Key 13 holds a fill, 14 queues a fill bar and 16 sets tap tempo. Select the kit before opening its drum settings.
 
-In MIDI Tracks mode, inputs 1–6 follow the display order. Channels 10 and 11 also address kits A and B. MIDI output uses channels 1–4 for synths and 10–11 for drums.
+In MIDI Tracks mode, inputs 1–6 follow the display order. Channels 10 and 11 also address kits A and B. MIDI output uses channels 1–4 for synths and 10–11 for drums. **OUT** (SYSTEM or MIDI page) chooses what is sent: **KEYS**, **ALL** (keys, sequencer, arpeggiator) or, from 3.17.6, one track: **TRACK 1–6**.
 
 Back up projects before upgrading. Floop 3.5 and 3.6 read five-track projects and add an empty second kit. Saving writes project format 18, which older firmware cannot open. Use the matching editor in the FM-1 release ZIP for six-track songs.
 
@@ -163,7 +174,7 @@ Back up projects before upgrading. Floop 3.5 and 3.6 read five-track projects an
 | Mobile control | English web UI over the ESP32's local Wi-Fi access point | Software tested |
 | Sample import | WAV to FSMP/IMA-ADPCM, including drumkits | Software tested |
 | Sample transfer | Acknowledged USB-MIDI SysEx chunks to four FM-1 user slots | Protocol tested |
-| Bluetooth headphones | FM-1 A2DP source; two session-remembered headsets | Compiled; hardware pending |
+| Bluetooth headphones | Up to 3.17.12 only | Left out from 3.17.13: playback stopped the FM-1 |
 | Direct USB-MIDI controller | FM-1 USB host for a class-compliant keyboard or controller | Software model tested; hardware pending |
 | Direct sample streaming / real-time synchronization | Not implemented | Future research |
 

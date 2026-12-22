@@ -29,6 +29,7 @@ typedef struct {
                                                         0: none kept, none read); the sound as last saved: x->ps's current one */
     uint8_t keep_got[SEQ_NTRK], pscur_got[SEQ_NTRK]; /* (load) read from the file (else: the pattern, the sound as they are) */
 } project_extra;
+int project_pat_diff(const seq_pat *a, const seq_pat *b);   /* 1: not the same notes, locks, length */
 int project_save(const seq_t *q, const gb_sound *s, const project_extra *x, uint8_t *buf, uint32_t cap);   /* its length, or -1 */
 /* 3.3.5: the file's bytes [lo, lo + n) into buf (a part: a page, a chunk), its whole length returned, its CRC (32,
  * IEEE) in *crc when asked */

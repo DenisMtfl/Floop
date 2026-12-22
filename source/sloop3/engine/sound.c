@@ -365,8 +365,6 @@ GB_SMALL void snd_note_on(gb_sound *s, gb_owner o, int t, int note, float vel)
     const gb_patch *p = &k->patch;
     if (p->engine >= gb_nengines) return;
     vel = gb_clampf(vel, 0.0f, 1.0f);
-    s->vis_hit[t]++; s->vis_vel[t] = (uint8_t)(vel * 127.0f); s->vis_note[t] = (uint8_t)note;
-    if (p->engine == ENG_DRUM && drum_is_kick(note)) s->vis_kick++;
     if (!track_sounding(s, t)) {                                       /* a fresh phrase: the LFO's TRIG and FADE */
         if (!gb_pv(p->p, SP_LTRIG)) k->lfo_ph = (uint32_t)gb_pv(p->p, SP_LPHASE) << 25;
         k->lfo_fade = gb_pv(p->p, SP_LFADE) ? 0.0f : 1.0f;
@@ -777,14 +775,6 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
     fx_render(s, dl, dr, rl, rr, ml, mr);
     if (cho_any || s->cho_ph != 0.0f) chorus_block(s, cl, ml, mr);   /* (once started it runs on: its tail) */
     master_post(s, ml, mr, dry_l, dry_r);
-    if (s->vis_ring) {                                                 /* (the visualiser: two frames averaged, 8 bits) */
-        int8_t *v = s->vis_ring; unsigned w = s->vis_w;
-        for (int n = 0; n < GB_BLOCK; n += 2) {
-            float l = gb_clampf((ml[n] + ml[n + 1]) * 63.5f, -127.0f, 127.0f), r = gb_clampf((mr[n] + mr[n + 1]) * 63.5f, -127.0f, 127.0f);
-            v[w] = (int8_t)l; v[GB_VIS_RING + w] = (int8_t)r; w = (w + 1u) & (GB_VIS_RING - 1u);
-        }
-        s->vis_w = (uint16_t)w;
-    }
     s->duck_pos = s->duck_pos < 1e8f ? s->duck_pos + (float)GB_BLOCK : s->duck_pos;
     tracks_tick(s);                                                    /* the tracks' parts for the next block */
     gb_blocks++;

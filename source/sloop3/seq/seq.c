@@ -918,6 +918,25 @@ static __attribute__((noinline)) void change(seq_t *s, int t, uint32_t c)
     k->cur = k->next; k->next = SEQ_NONE; k->origin = c - local_of(k, s->song_off);
     if (s->switched) s->switched(s, t);                  /* (3.4.2, #24) its sound before its first notes */
 }
+/* (3.17.13) the notes starting in the track's ticks x .. y taken out */
+static void wipe(seq_track *k, uint32_t x, uint32_t y)
+{
+    seq_pat *p = &k->pat[k->cur]; uint32_t len = plen(k); int32_t r = (int32_t)(x - k->origin) % (int32_t)len; uint32_t at = (uint32_t)(r < 0 ? r + (int32_t)len : r);
+    for (int j = p->n - 1; j >= 0; j--) if ((p->ev[j].tick + len - at) % len < y - x) remove_at(p, j);
+}
+static int keys_held(const seq_t *s) { for (int i = 0; i < SEQ_HELD; i++) if (s->held[i].on) return 1; return 0; }
+/* the take goes on from x to y: what it replaces there, before it sounds */
+static __attribute__((noinline)) void rec_replace(seq_t *s, uint32_t x, uint32_t y)
+{
+    seq_track *k = &s->t[s->rec_trk];
+    if (k->cur != s->rec_pat) { s->rec_wipe &= 2u; s->rec_pat = k->cur; }      /* (another pattern: only what is played over) */
+    if (s->rec_wipe > 1) return;
+    if (s->rec_wipe) {
+        uint32_t to = y + SEQ_TPS / 2u;                      /* (half a step on: QUANT plays a late note early) */
+        if ((int32_t)(to - s->rec_end) >= 0) { to = s->rec_end; s->rec_wipe = 0; }
+        if ((int32_t)(to - s->rec_head) > 0) { wipe(k, s->rec_head, to); s->rec_head = to; }
+    } else if (s->rec_over > 1 && keys_held(s)) wipe(k, x, y);
+}
 void seq_advance_by(seq_t *s, uint64_t inc)
 {
     if (!s->playing) return;
@@ -943,6 +962,7 @@ void seq_advance_by(seq_t *s, uint64_t inc)
             }
             uint32_t len = plen(k);
             if (y - x > len) y = x + len;                    /* (a block never spans a pattern: guard only) */
+            if (s->recording && s->rec_over && t == s->rec_trk) rec_replace(s, x, y);
             play_range(s, t, x, y);
             x = y;
         }
@@ -955,9 +975,21 @@ void seq_advance_by(seq_t *s, uint64_t inc)
 }
 
 /* ---------------------------------------------------------------- live recording */
+static void rec_round(seq_t *s)
+{
+    const seq_track *k = &s->t[s->rec_trk];
+    s->rec_from = s->rec_head = local_of(k, s->tick); s->rec_end = s->rec_from + plen(k);
+    s->rec_pat = k->cur; s->rec_wipe = s->rec_over ? 2 : 0;
+}
+void seq_rec_over(seq_t *s, int over)
+{
+    int was = s->rec_over; s->rec_over = (uint8_t)over;
+    if (s->recording && !was != !over) rec_round(s);
+}
 void seq_record(seq_t *s, int on, int trk)
 {
-    if (on && !s->recording) { s->rec_trk = trk; edit(s, trk, s->t[trk].cur); }   /* the whole take: one undo */
+    if (on && !s->recording) { s->rec_trk = trk; edit(s, trk, s->t[trk].cur);    /* the whole take: one undo */
+        rec_round(s); }
     s->recording = on;
     if (!on) memset(s->held, 0, sizeof s->held);
 }
@@ -967,7 +999,16 @@ void seq_key(seq_t *s, int note, int vel, int down, uint32_t latency_frames)
     /* where the player heard it: the output's delay behind the tick that was being computed */
     uint32_t lat = (uint32_t)((float)latency_frames * tick_per_frame(s) + 0.5f);
     uint32_t now = local_of(&s->t[s->rec_trk], s->tick > lat ? s->tick - lat : 0);
+    if (s->rec_over && (int32_t)(now - s->rec_from) < 0) now = s->rec_from;   /* (not before the take: it would be wiped at its end) */
     if (down) {
+        if (s->rec_over && s->rec_wipe > 1) {                /* (3.17.14) the first note: from here once round (REC, PLAY and nothing played: all stays) */
+            const seq_track *k = &s->t[s->rec_trk]; uint32_t y = local_of(k, s->tick);
+            s->rec_from = s->rec_head = now > SEQ_TPS / 3u ? now - SEQ_TPS / 3u : 0; s->rec_end = s->rec_head + plen(k);
+            s->rec_wipe = 1; s->rec_pat = k->cur; rec_replace(s, y, y);
+        }
+        if (s->rec_over > 1 && !s->rec_wipe && !keys_held(s)) {   /* a note played over another: that one goes (a chord's keys: once) */
+            seq_track *k = &s->t[s->rec_trk]; wipe(k, now - SEQ_TPS / 3u + plen(k), now + SEQ_TPS / 3u + plen(k));
+        }
         for (int i = 0; i < SEQ_HELD; i++)
             if (!s->held[i].on) { s->held[i].on = 1; s->held[i].note = (uint8_t)note; s->held[i].vel = (uint8_t)vel; s->held[i].start = now; return; }
         return;

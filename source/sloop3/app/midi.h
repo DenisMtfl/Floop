@@ -7,7 +7,8 @@
  *   IN   PISTES: channel 1-6 the track of that number, 10/11 the two kits, the others the track selected;
  *        SEL: every channel the track selected; OFF
  *   SYNC INT: our own tempo; EXT: the clock in (24 a beat, USB or TRS), START / CONTINUE / STOP
- *   OUT  OFF; KEYS: what the keys play; SEQ: the sequencer, the arpeggiator and the rolls too. Synths on 1-4, drums on 10/11
+ *   OUT  OFF; KEYS: what the keys play; ALL: the sequencer, the arpeggiator and the rolls too; TRACK 1-6 (3.17.6): the
+ *        same of that track alone. Synths on 1-4, drums on 10/11
  *   CLK  the clock out on USB, with START / STOP (only while SYNC is INT: no loop through a computer)
  *   BATT the drums' notes: GM (36 kick, 38 snare, 42 hat ...) or PADS (36 to 51: the 16 sounds in order) */
 #pragma once
@@ -15,11 +16,11 @@
 
 enum { MIDI_IN_OFF, MIDI_IN_TRACKS, MIDI_IN_SEL, MIDI_IN_N };
 enum { MIDI_SYNC_INT, MIDI_SYNC_EXT, MIDI_SYNC_N };
-enum { MIDI_OUT_OFF, MIDI_OUT_KEYS, MIDI_OUT_SEQ, MIDI_OUT_N };
+enum { MIDI_OUT_OFF, MIDI_OUT_KEYS, MIDI_OUT_SEQ, MIDI_OUT_TRACK, MIDI_OUT_N = MIDI_OUT_TRACK + 6 };   /* MIDI_OUT_TRACK + 0..5: the track shown 1-6 */
 enum { MIDI_DMAP_GM, MIDI_DMAP_PADS, MIDI_DMAP_N };
 typedef struct { uint8_t in, sync, out, clk_out, dmap; } midi_cfg;
 extern const char *const midi_in_name[MIDI_IN_N], *const midi_sync_name[MIDI_SYNC_N],
-                  *const midi_out_name[MIDI_OUT_N], *const midi_dmap_name[MIDI_DMAP_N];
+                  *const midi_out_name[MIDI_OUT_TRACK], *const midi_dmap_name[MIDI_DMAP_N];
 void midi_cfg_default(midi_cfg *c);
 void midi_cfg_check(midi_cfg *c);              /* (from a file: every field brought in range) */
 

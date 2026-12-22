@@ -9,7 +9,6 @@
 #endif
 #define GB_NTAIL 8                  /* extra slots where a stolen voice fades out (G2) */
 #define GB_NTRACK 8
-#define GB_VIS_RING 512
 #define GB_KILL_FRAMES 96           /* a stolen or retriggered voice fades out over ~2.2 ms */
 
 /* Keep the pre-master tap in the exact format consumed by usb_audio_put.
@@ -301,9 +300,6 @@ typedef struct gb_sound {
     uint8_t usb_full;                                  /* HOME > AUDIO > USB FULL: interleaved PCM24 mix before MASTER */
     uint8_t tx[7];                                     /* TEXTURE (texture.c): SRC LEVEL TONE (int8) MOVE RATE WHEN DUCK */
     int32_t usb_pcm[2 * GB_BLOCK];
-    /* the visualiser (app/vis.h): the mix before MASTER at half the rate, 8 bits, into vis_ring (GB_VIS_RING left, then right;
-     * 0: none); the notes started on each track (a counter), the last one's velocity and pitch; the kicks */
-    int8_t *vis_ring; uint16_t vis_w; uint8_t vis_kick, vis_hit[GB_NTRACK], vis_vel[GB_NTRACK], vis_note[GB_NTRACK];
     /* the master bus (master.c): DUST, DUCK (the synth tracks pumped by the kick), the DJ filter, the punch-ins */
     float dust, duck;                                  /* 0..1 */
     gb_smooth mfilt;                                   /* -1 low-pass .. 0 off .. 1 high-pass */

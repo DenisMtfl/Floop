@@ -71,7 +71,7 @@ The room, traffic and antenna position all affect the result. The mode uses sign
 
 ## Headphones
 
-Stop playback and put the headphones in pairing mode. Use **HOME + 15**. Turn **K1 right** to scan, **K2** to choose, **K3 right** to connect. Wait for **STREAMING**. Turn **K3 left** to disconnect. Pair before enabling the hotspot or Ghost. The Bluetooth service continues to run, but real simultaneous operation and latency still require testing.
+Up to 3.17.12 only; later releases leave Bluetooth headphones out. Stop playback and put the headphones in pairing mode. Use **HOME + 15**. Turn **K1 right** to scan, **K2** to choose, **K3 right** to connect. Wait for **STREAMING**. Turn **K3 left** to disconnect. Pair before enabling the hotspot or Ghost. The Bluetooth service continues to run, but real simultaneous operation and latency still require testing.
 
 ## Physical checks still needed
 

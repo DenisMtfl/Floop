@@ -214,7 +214,7 @@ async function moduleBytes(item){
   if(hex!==item.sha256)throw Error('Firmware checksum failed.');
   return bytes;
 }
-const number=item=>item.tag.replace(/^v|-BT-USB-.*/g,'');
+const number=item=>item.tag.replace(/^v|-(BT-)?USB-.*/g,'');
 let comparing=!!local, heard=0;
 function older(){return releases[select.selectedIndex+1];}
 function hear(i){
@@ -250,7 +250,7 @@ async function loadRelease(){
     $('ab').hidden=$('duelTip').hidden=!rival;
     if(rival){$('hearA').textContent=number(item);$('hearB').textContent=number(rival);}
     hear(0);
-    worker=new Worker(local?URL.createObjectURL(new Blob([local.engine],{type:'text/javascript'})):'./engine.js?v=3174');
+    worker=new Worker(local?URL.createObjectURL(new Blob([local.engine],{type:'text/javascript'})):'./engine.js?v=31715');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -616,7 +616,7 @@ async function refreshCatalog(){
     }
     if(items.length===releases.length && items.every((x,i)=>x.tag===releases[i].tag &&
       x.sha256===releases[i].sha256 && x.file===releases[i].file))return;
-    select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-BT-USB-.*/,''),x.tag)));
+    select.replaceChildren(...items.map(x=>new Option(x.tag.replace(/-(BT-)?USB-.*/,''),x.tag)));
     releases=items;
     if(items.some(x=>x.tag===requested))select.value=requested;
     if(initial){

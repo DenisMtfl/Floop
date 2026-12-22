@@ -17,7 +17,7 @@ for f in engine/sample.c engine/grain.c engine/trackfx.c engine/texture.c engine
 done
 # what runs seldom, or once a screen: the smallest (3.1.6: the room for the visualiser)
 for f in seq/seq.c app/store.c app/harmony.c app/arp.c app/midi.c app/psound.c fw/main.c engine/slice_scan.c app/demo_song.c app/fonts.c app/presets.c app/preset_data.c app/sloopimport.c app/sloop_kinds.c app/usersnd.c \
-         app/xbank.c app/engdesc.c app/project.c app/gfx.c app/vis.c app/ui.c app/edproto.c; do
+         app/xbank.c app/engdesc.c app/project.c app/gfx.c app/vis.c app/game.c app/jump.c app/ui.c app/edproto.c; do
   "$TC/clang" $(echo "$CF" | sed 's/-O2/-Oz/') -c $f -o $O/o/$(basename $f .c).o
 done
 "$TC/clang" -mcpu=ac791n -c hal/fm1/ramapp_start.S -o $O/o/start.o
@@ -42,6 +42,8 @@ python3 tools/check_bank.py assets/samples-bt.bin
 python3 tools/xipcheck.py $O/ram.elf "$TC" || { "$TC/llvm-nm" -n $O/ram.elf | grep -E " [Dd] "; exit 1; }
 # (3.4.1) the stacks' worst case against their room (the main stack, the interrupts', the second core's)
 python3 tools/stackcheck.py $O/ram.elf "$TC" > $O/stack.txt || { cat $O/stack.txt; exit 1; }
+# (3.17.12) no 64-bit multiply beside a load in what runs often; allowed: the start's, the pairing's and the Wi-Fi's own (32-bit loads, seldom run)
+python3 tools/mul64check.py $O/ram.elf "$TC" muladd,local_of,global_of,app_main,ap_poll
 # app.bin: the XIP stub and the RAM image after it, packed (3.6.1: tools/pack_ram.py, unpacked by fw/unpack.c at the start;
 # tests/unpack_test.c runs that same code on the PC over this very image, and over damaged ones)
 python3 tools/pack_ram.py $O/ram.bin $O/ram.pk

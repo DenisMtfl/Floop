@@ -1,5 +1,7 @@
 # Bluetooth audio — R2.1
 
+> Bluetooth headphones are left out from Floop 3.17.13 on: playback stopped the FM-1 and the cause was not found. This page describes earlier releases.
+
 **Experimental hardware status: not yet validated on the physical FM-1.** This update targets reliability, not a claim of perfect headphone compatibility. The ESP32 is not required: pairing and audio streaming run on the FM-1.
 
 ## Connect

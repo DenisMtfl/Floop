@@ -74,7 +74,7 @@ int slice_scan_poll(void)                                  /* 1 while there is s
         if (SC.pos < len) return 1;
         SC.pass = 2; SC.pos = 0; SC.pred = SC.idx = SC.prev = 0; SC.envd = SC.envr = 0; SC.k = 0; SC.last = 0; SC.h0 = 0;
         SC.thd = SC.pkd / 12; SC.thr = SC.pkr / 8;
-        SC.gap = (uint32_t)((uint64_t)z->rate * 44100u >> 16) / 20u;
+        SC.gap = slc_muldiv(z->rate, 44100u, 65536u) / 20u;
         t->non = 1; t->on[0] = 0;
         return 1;
     }
@@ -83,7 +83,7 @@ int slice_scan_poll(void)                                  /* 1 while there is s
         uint32_t hs = SC.pos, e = len - SC.pos > 32u ? SC.pos + 32u : len;
         int hd = 0, hr = 0;
         for (; SC.pos < e; SC.pos++) {
-            while (SC.k < SLC_GRID && (uint32_t)((uint64_t)SC.k * len / SLC_GRID) == SC.pos) t->grid[SC.k++] = (uint32_t)(uint16_t)SC.pred | (uint32_t)SC.idx << 16;
+            while (SC.k < SLC_GRID && slc_muldiv(SC.k, len, SLC_GRID) == SC.pos) t->grid[SC.k++] = (uint32_t)(uint16_t)SC.pred | (uint32_t)SC.idx << 16;
             int x = dec(d, z->off, SC.pos, &SC.pred, &SC.idx), a = x - SC.prev; a = a < 0 ? -a : a;
             if (a > hd) hd = a;
             a = x < 0 ? -x : x; if (a > hr) hr = a;
