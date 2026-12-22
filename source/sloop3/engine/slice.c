@@ -84,7 +84,7 @@ GB_SMALL static void slc_start(gb_voice *v, const gb_patch *p, int fresh)
 go:
     SV(v).rev = (uint8_t)gb_ev(p, 5); SV(v).mode = (uint8_t)gb_ev(p, 4);
     SV(v).tgt = SV(v).rev ? b : a;                       /* backwards: on through the slice, keeping its states */
-    SV(v).frac = 0; SV(v).s0 = SV(v).s1 = 0; SV(v).lp = 0; SV(v).dec = 1; SV(v).ramp = 0;
+    SV(v).frac = 0; for (int i = 0; i < 6; i++) SV(v).h[i] = 0; SV(v).lp = 0; SV(v).dec = 1; SV(v).ramp = 0;
     for (int k = 0; k < NCK; k++) SV(v).ck[k] = 0xFFFFFFFFu;
     SV(v).ws = 0xFFFFFFFFu;
     SV(v).phase = PH_SEEK;
@@ -95,7 +95,7 @@ static void slc_release(gb_voice *v, const gb_patch *p)
 }
 
 /* backwards: sample q (a <= q < b), through the window */
-static float back_at(gb_voice *v, const smp_zone *z, const uint8_t *d, uint32_t q)
+static int back_at(gb_voice *v, const smp_zone *z, const uint8_t *d, uint32_t q)
 {
     if (q < SV(v).ws || q >= SV(v).ws + RB) {
         uint32_t a = SV(v).a, ws = q + 1u >= a + RB ? q + 1u - RB : a;
@@ -105,7 +105,7 @@ static float back_at(gb_voice *v, const smp_zone *z, const uint8_t *d, uint32_t 
         for (int i = 0; i < RB; i++) SV(v).rb[i] = (int16_t)(pos < SV(v).b ? dec1(d, z->off, pos++, &pr, &ix) : 0);
         SV(v).ws = ws;
     }
-    return (float)SV(v).rb[q - SV(v).ws] * (1.0f / 32768.0f);
+    return SV(v).rb[q - SV(v).ws];
 }
 
 static int slc_render(gb_voice *v, const gb_patch *p, const gb_mod *m, float *out)
@@ -116,6 +116,7 @@ static int slc_render(gb_voice *v, const gb_patch *p, const gb_mod *m, float *ou
     const smp_zone *z = smp_zone_of(SV(v).zone);
     const uint8_t *d = smp_zone_data(SV(v).zone);
     if (!slc_tabs[SV(v).src].len || z->n < SV(v).b) { SV(v).phase = PH_DEAD; v->eg = EG_IDLE; return 0; }   /* (its slot rewritten) */
+    int need = 0;
     if (SV(v).phase == PH_SEEK) {
         uint32_t pos = SV(v).pos, tgt = SV(v).tgt, a = SV(v).a, len = SV(v).b - a; int left = SEEK_BUDGET;
         int16_t pr = SV(v).pred; uint8_t ix = SV(v).idx;
@@ -129,9 +130,9 @@ static int slc_render(gb_voice *v, const gb_patch *p, const gb_mod *m, float *ou
         }
         SV(v).pos = pos; SV(v).pred = pr; SV(v).idx = ix;
         if (pos < tgt) return 1;                           /* (on next block) */
-        if (!SV(v).rev) { SV(v).apred = pr; SV(v).aidx = ix; SV(v).s1 = 0; }
+        if (!SV(v).rev) { SV(v).apred = pr; SV(v).aidx = ix; }
         else { if (SV(v).ck[0] == 0xFFFFFFFFu) { SV(v).phase = PH_DEAD; v->eg = EG_IDLE; return 0; } SV(v).pos = SV(v).b; }
-        SV(v).phase = PH_PLAY;
+        SV(v).phase = PH_PLAY; need = 2;                   /* (the curve looks two samples ahead) */
     }
     /* playing: the material's rate x PITCH (the note does not change it: its bends, LFO, glide do) */
     float semis = m->pitch - (float)v->note + (float)gb_ev(p, 3);
@@ -141,40 +142,44 @@ static int slc_render(gb_voice *v, const gb_patch *p, const gb_mod *m, float *ou
     int dv = gb_ev(p, 6);
     float dk = dv >= 127 ? 1.0f : gb_exp2f(-1.0f / (gb_time_ms((float)dv) * 0.001f * GB_SR) * 1.442695f);
     int loop = SV(v).mode == M_LOOP && v->state == V_ON;
-    float fr = SV(v).frac, s0 = SV(v).s0, s1 = SV(v).s1, lp = SV(v).lp, dc = SV(v).dec, rp = SV(v).ramp;
+    float fr = SV(v).frac, lp = SV(v).lp, dc = SV(v).dec, rp = SV(v).ramp;
     uint32_t a = SV(v).a, b = SV(v).b, pos = SV(v).pos;
     int16_t pr = SV(v).pred; uint8_t ix = SV(v).idx;
     int ended = 0;
+    int air = !SV(v).src;                                  /* BREAK; a user slot is any material */
+    smp_curve c = smp_curve_of(SV(v).h, air);
     float fade_n = 0.0015f * GB_SR * st;                   /* the last 1.5 ms (in material samples) */
     for (int i = 0; i < GB_BLOCK; i++) {
         fr += st;
-        while (fr >= 1.0f) {
-            fr -= 1.0f; s0 = s1;
+        int moved = fr >= 1.0f || need;
+        while (fr >= 1.0f || need) {
+            if (need) need--; else fr -= 1.0f;
             if (!SV(v).rev) {
                 if (pos >= b) {
                     if (!loop) { ended = 1; break; }
                     pos = a; pr = SV(v).apred; ix = SV(v).aidx; dc = 1.0f;
                 }
-                s1 = (float)dec1(d, z->off, pos++, &pr, &ix) * (1.0f / 32768.0f);
+                smp_push(SV(v).h, dec1(d, z->off, pos++, &pr, &ix));
             } else {
                 if (pos <= a) {
                     if (!loop) { ended = 1; break; }
                     pos = b; dc = 1.0f;
                 }
                 pos--;
-                s1 = back_at(v, z, d, pos);
+                smp_push(SV(v).h, back_at(v, z, d, pos));
             }
         }
         if (ended) break;
+        if (moved) c = smp_curve_of(SV(v).h, air);
         float left = SV(v).rev ? (float)(pos - a) : (float)(b - pos), g = rp < 1.0f ? rp : 1.0f;
         if (!loop && left < fade_n) g *= left / fade_n;
         rp += 1.0f / GB_BLOCK;
-        float s = (s0 + (s1 - s0) * fr) * dc * g;
+        float s = smp_at(&c, fr) * dc * g;
         dc *= dk;
         lp += (s + GB_BIAS - lp) * k;
         out[i] = lp * 0.5f;
     }
-    SV(v).frac = fr; SV(v).s0 = s0; SV(v).s1 = s1; SV(v).lp = lp; SV(v).dec = dc; SV(v).ramp = rp;
+    SV(v).frac = fr; SV(v).lp = lp; SV(v).dec = dc; SV(v).ramp = rp;
     SV(v).pos = pos; SV(v).pred = pr; SV(v).idx = ix;
     if (ended || dc < 1e-4f) { SV(v).phase = PH_DEAD; v->eg = EG_IDLE; return 0; }
     return 1;

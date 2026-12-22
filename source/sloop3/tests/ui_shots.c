@@ -124,7 +124,7 @@ int main(void)
     static const char *const S[5] = { "ROUND BASS", "SOFT PAD", "BRIGHT LEAD", "808", "WIDE PAD" };
     static const char *const K[5] = { "ANALOG", "ANALOG", "ANALOG", "DRUMS", "ANALOG" };
     ui_view v; memset(&v, 0, sizeof v);
-    v.ntrk = 5; v.trk = 0; v.bpm = 92; v.playing = 1; v.bar = 2; v.beat = 4; v.blink = 1;
+    v.ntrk = 5; v.trk = 0; v.bpm = 92; v.playing = 1; v.secs = 83; v.bar = 2; v.beat = 4; v.blink = 1;
     snprintf(v.status, sizeof v.status, "P1");
     for (int t = 0; t < 5; t++) { v.sound[t] = S[t]; v.kind[t] = K[t]; v.col[t] = C[t]; v.level[t] = (uint8_t)(81 - t * 6); }
     static const char *const P[5] = { "x.xx.x.xx.x.x.x.", "x...............", "..x...x...x.x...", "x...x...x...x...", "x.......x......." };
@@ -319,11 +319,11 @@ int main(void)
     /* 3.3.8: DIV 16T (24 steps a bar): a line every 6 steps (a beat), the bar darker */
     v.nr_bar = 24; snprintf(v.page_name, sizeof v.page_name, "NOTES 1-16"); shoot(&v, "45c-notes-16t"); v.nr_bar = 0;
     /* SONG 2/2: the song by hand */
-    v.page = UI_SONG; v.trk = 1; v.title_col = 0x07FF; snprintf(v.title, sizeof v.title, "SONG"); snprintf(v.sub, sizeof v.sub, "2/2 · SONG · ALL");
+    v.page = UI_SONG; v.trk = 1; v.title_col = 0x07FF; snprintf(v.title, sizeof v.title, "SONG"); snprintf(v.sub, sizeof v.sub, "2/3 · SONG · ALL"); snprintf(v.head_r, sizeof v.head_r, "65535/65535 4369:59");
     { static const uint8_t P[] = { 0, 0, 1, 2, 1 }, F[] = { SR_PLAY, 0, SR_SEL | SR_MIX, SR_EMPTY, SR_MUTE }; static const uint16_t B[] = { 4, 8, 2, 64, 16 };
       v.sg_n = 5; for (int i = 0; i < 5; i++) { v.sg[i].num = (uint8_t)(i + 1); v.sg[i].pat = P[i]; v.sg[i].flags = F[i]; v.sg[i].bars = B[i]; v.sg[i].at = 1; } }
     knob(&v, 0, "LINE", "3/5", 50, 0); knob(&v, 1, "PAT", "P2", 14, 0); knob(&v, 2, "BARS", "2", 3, 0); knob(&v, 3, "LINES", "5", 5, 0);
-    shoot(&v, "46-song");
+    shoot(&v, "46-song"); snprintf(v.head_r, sizeof v.head_r, "17/40 0:31"); shoot(&v, "46b-song-time"); v.head_r[0] = 0;
     v.sg_n = 0; knob(&v, 3, "LINES", "0", 0, 0); v.knob[0].label = v.knob[1].label = v.knob[2].label = 0; shoot(&v, "47-song-vide");
     /* Long status/command strings, external names and extreme counters. */
     memset(&v, 0, sizeof v);
@@ -355,7 +355,7 @@ int main(void)
     knob(&v, 2, "MIDI LEARN CLEAR", "NONE", -1, 0);
     knob(&v, 3, "TEST SYMBOLS", "162ms #1/16 +5", -1, 0);
     shoot(&v, "50-menu-long");
-    v.page = UI_TRACKS; v.playing = 1; v.bar = 65535; v.beat = 4;
+    v.page = UI_TRACKS; v.playing = 1; v.bar = 65535; v.secs = 65535; v.beat = 4;
     shoot(&v, "51-max-bar");
     gb_tables_init(); vis_shots(); splash_shots();
     printf("ui: %d checks, %d failed\n", checks, fails);

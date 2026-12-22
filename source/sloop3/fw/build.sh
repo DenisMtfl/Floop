@@ -33,7 +33,7 @@ cp "$B/bsp/chip/ble_rf_tables_v15.h" "$O/btinc/ble_rf_tables.h"
 # Both targets embed the exact, prebuilt Floop 3.5 bank. No resampling here.
 python3 tools/check_bank.py assets/samples-bt.bin
 # the firmware itself, linked for RAM as the RAM apps
-"$TC/ld.lld" -T fw/ram.ld --gc-sections -o $O/ram.elf $O/o/*.o "$RT"
+"$TC/ld.lld" -T fw/ram.ld --gc-sections -O2 -o $O/ram.elf $O/o/*.o "$RT"
 "$TC/llvm-objcopy" -O binary --only-section=.entry --only-section=.text --only-section=.data $O/ram.elf $O/ram.bin
 "$TC/llvm-objcopy" -O binary --only-section=.xtext $O/ram.elf $O/xcode.bin
 # the entry's own words (hal/fm1/ramapp_start.S) on a word: a word stored off it faults at the very start (3.0)

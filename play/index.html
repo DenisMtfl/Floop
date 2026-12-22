@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eeeae1">
 <title>Floop · Play in your browser</title>
-<link rel="stylesheet" href="./style.css?v=384">
-<script src="./player.js?v=3110" defer></script>
+<link rel="stylesheet" href="./style.css?v=3174">
+<script src="./player.js?v=3174" defer></script>
 </head>
 <body>
 <header>
@@ -28,6 +28,16 @@
     <button type="button" id="stepMode" hidden>Step sequencer</button>
     <button id="listen" disabled>▶ &nbsp; Play demo</button>
     <button id="sound" disabled>Enable audio</button>
+  </section>
+  <section class="toolbar duel" aria-label="Compare and record">
+    <button id="compare" aria-pressed="false" title="Play two releases side by side" hidden>Compare</button>
+    <div class="ab" id="ab" role="group" aria-label="Release heard" hidden>
+      <button id="hearA" aria-pressed="true"></button>
+      <button id="hearB" aria-pressed="false"></button>
+    </div>
+    <span id="duelTip" hidden>Your keys play both. Press X to switch.</span>
+    <div class="space"></div>
+    <button id="wav" aria-pressed="false" title="Record what you hear to a WAV file" disabled>Record WAV</button>
   </section>
   <section class="device" aria-label="Virtual Floop FM-1" aria-busy="true">
     <div class="panel">
@@ -87,7 +97,10 @@
   <p>In v3.8.1 or later, turn <b>SELECT</b> or press + beside the step count to zoom down to one step. Browse with the arrows or OCT&minus; / OCT+. Tap <b>Tools</b> or <b>EDIT</b> to shift, reverse or resize the pattern. Tap again to return.</p>
   <p>From v3.8.2, choose a synth and tap <b>Notes</b> for the piano roll. Pinch or scroll over the note bars, or use + and &minus; to zoom from the entire pattern to one step. The arrows move through chord tones and steps. The keys now write notes.</p>
   <p>A synth step includes its whole chord. Drum steps affect only the selected sound. Hold <b>EDIT</b> and tap <b>OCT&minus;</b> to undo. Press <b>SEQ</b> again for detailed editing or <b>HOME</b> to return to the keyboard.</p>
-  <p>Each session runs the real RemoteFM1 module in your browser. Restarting, reloading or switching versions clears changes. Physical USB, Wi-Fi and Bluetooth require an FM-1.</p>
+  <p><b>Compare</b> starts the next older release beside the chosen one. Both follow your keys, and each has its own demo song. Press <b>X</b> or the version buttons to switch while they run. <b>Record WAV</b> writes what you hear to a file.</p>
+  <p>To move through a song, press <b>SAVE</b> once and turn <b>PRESETS</b>: it goes to that bar at the next bar line. The top right shows bar and time.</p>
+  <p>Each session runs the real RemoteFM1 module in your browser. Projects stay in this browser, separately for each release: press <b>SAVE</b> twice and turn <b>KNOB1</b> up, or stop and leave the instrument alone for about 20 seconds. Anything not saved is lost when you restart, reload or switch. Physical USB, Wi-Fi and Bluetooth require an FM-1.</p>
+  <p><button id="forget" type="button">Delete projects saved in this browser</button></p>
   <a href="https://github.com/DenisMtfl/Floop#quick-controls" target="_blank" rel="noopener">Open full controls ↗</a>
 </dialog>
 </body></html>

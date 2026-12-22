@@ -6,8 +6,9 @@ const ledIndex=[
   3,7,24,16,8,0,37,33,28,20,12,4,41,29,
   15,11,23,19,31,27,35,39,43,2,6,10,14,18,22,26,30,34,38,42,1,5,9,13,17,25,21
 ];
+const FLASH_BYTES=1<<20;
 class Instrument {
-  constructor(bytes) {
+  constructor(bytes, flash) {
     const wasi = {proc_exit() { throw Error('Firmware stopped'); },
       fd_write: () => 8, fd_read: () => 8, fd_close: () => 8, fd_seek: () => 8};
     const e = this.e = new WebAssembly.Instance(new WebAssembly.Module(bytes),
@@ -22,7 +23,11 @@ class Instrument {
     const text = e.rfm1_alloc(8192);
     if (!panel || !text || layout(12)-layout(11) < 240*240*2) throw Error('Invalid panel');
     this.out = new Int16Array(e.memory.buffer, text + 1024, 256);
-    e.rfm1_flash_stage(0,0);
+    // A flash image from an earlier session, or a blank one.
+    const at=flash?.length===FLASH_BYTES ? e.rfm1_alloc(FLASH_BYTES) : 0;
+    if(at)new Uint8Array(e.memory.buffer,at,FLASH_BYTES).set(flash);
+    e.rfm1_flash_stage(at,at?FLASH_BYTES:0);
+    if(at)e.rfm1_free(at);
     const path = 'fm1core:staged';
     for (let i=0; i<=path.length; i++) mem.setUint8(text+i, path.charCodeAt(i) || 0);
     e.rfm1_options(text,0,0,1);
@@ -118,6 +123,12 @@ class Instrument {
 
   // FM-1 PANEL_MAP (hal/fm1/fm1.h), PA5..PA8. The RemoteFM1 panel
   // stores the four LED levels of each column in consecutive bytes.
+  // Projects saved with SAVE live in the virtual flash.
+  flash() {
+    const at=this.e.rfm1_flash();
+    return at?new Uint8Array(this.e.memory.buffer,at,FLASH_BYTES).slice():null;
+  }
+
   lights() {
     const {mem,p}=this;
     const lights=new Uint8Array(41);
@@ -141,23 +152,63 @@ class Instrument {
   }
 }
 
-if (typeof module!=='undefined') module.exports=Instrument;
+// Two releases side by side. Both get every input and render every block, so
+// switching changes the sound and nothing else. A short fade hides the seam.
+class Pair {
+  constructor(list){this.list=list;this.at=0;this.from=0;}
+  get active(){return this.list[this.at];}
+  select(i){if(i!==this.at&&this.list[i]){this.from=this.at;this.at=i;}}
+  input(...args){for(const synth of this.list)synth.input(...args);}
+  render(blocks){
+    const all=this.list.map(synth=>synth.render(blocks));
+    const out=all[this.at], old=all[this.from];
+    if(this.from!==this.at){
+      const n=out.length/2;
+      for(let i=0;i<n;i++){
+        const g=(i+1)/n;
+        for(let c=0;c<2;c++)out[2*i+c]=Math.round(old[2*i+c]+(out[2*i+c]-old[2*i+c])*g);
+      }
+      this.from=this.at;
+    }
+    return out;
+  }
+}
+
+if (typeof module!=='undefined') { module.exports=Instrument; Instrument.Pair=Pair; }
 else {
-  let synth, last=-1;
+  let pair, last=-1, dirty=0, changed=0;
+  // Report a changed flash once it has been quiet for half a second, so a
+  // save in progress is never stored halfway.
+  function keepFlash(synth){
+    const now=synth.e.rfm1_flash_dirty();
+    if(now!==dirty){dirty=now;changed=synth.ms;}
+    if(changed&&synth.ms-changed>500){
+      changed=0;
+      const flash=synth.flash();
+      if(flash)self.postMessage({type:'flash',flash},[flash.buffer]);
+    }
+  }
   self.onmessage=({data})=>{
     try {
       if(data.type==='load') {
-        synth=new Instrument(data.bytes);
+        pair=new Pair([data.bytes,data.other].filter(Boolean).map(bytes=>new Instrument(bytes,data.flash)));
         // Let the input matrix settle before the first user gesture.
-        synth.render(90);
+        pair.render(90);
+        const synth=pair.active;
+        dirty=synth.e.rfm1_flash_dirty();
         self.postMessage({type:'ready',easy:!!synth.e.floop_steps,notes:!!synth.e.floop_notes,master:synth.mem.getInt32(synth.p[6],true)});
       } else if(data.type==='render') {
-        const audio=synth.render(data.blocks);
+        const audio=pair.render(data.blocks);
         self.postMessage({type:'audio',audio},[audio.buffer]);
+        keepFlash(pair.list[0]);
+      } else if(data.type==='select') {
+        pair.select(data.id);
+        last=-1;
       } else {
-        synth.input(data.type,data.id,data.value);
+        pair.input(data.type,data.id,data.value);
         return;
       }
+      const synth=pair.active;
       if(synth.ms-last>=30) {
         last=synth.ms;
         const pixels=synth.screen();

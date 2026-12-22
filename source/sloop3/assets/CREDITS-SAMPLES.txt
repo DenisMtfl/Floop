@@ -11,3 +11,8 @@ SCRCH  Sonic Pi sample set (freesound.org CC0 recordings): vinyl_scratch      ht
 PERC   VCSL: the acoustic drum kit of the GM map and hand percussion
 
 Thanks to Versilian Studios / Sam Gossner and to the Sonic Pi project.
+
+The recorded brass (assets/brass-1.fsmp, brass-2.fsmp, made by tools/mkbrasspack.py) is VSCO-2 Community Edition, CC0 1.0:
+trumpet, harmon-muted trumpet, tenor trombone, F horn and tuba, sustained, the loudest layer. The BRASS engine plays it from two
+user slots. Its own synthesis, without them, holds no recording: its harmonic levels (engine/brass_data.inc, made by
+tools/mkbrass.py) were measured on the same instruments.

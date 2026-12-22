@@ -18,7 +18,7 @@ els.log = el(); els.log.appendChild = d => logs.push(d.textContent);
 const navigator = { language: 'en' };
 let sent = [];
 const out = { send: d => sent.push(d) };
-const ctx = new Function('document', 'navigator', 'out_', 'logs', js + '\n;out = out_; return { outputChoices, vUnpack, vPack, vFrom155, syxVoices, bankRead, bankWrite, F, Y, XB, crc32, set ask(f) { ask = f; } };')(document, navigator, out, logs);
+const ctx = new Function('document', 'navigator', 'out_', 'logs', js + '\n;out = out_; return { sendBrass, SM, outputChoices, vUnpack, vPack, vFrom155, syxVoices, bankRead, bankWrite, F, Y, XB, crc32, set ask(f) { ask = f; } };')(document, navigator, out, logs);
 let fails = 0; const check = (c, w) => { if (!c) { console.log('FAIL ' + w); fails++; } };
 const settings = new Uint8Array(63);
 settings[51] = 10;
@@ -62,6 +62,17 @@ ctx.ask = async (cmd, raw) => {
   if (process.argv[3]) fs.writeFileSync(process.argv[3] + '/fm6.img', flash[0]);
   const s = new Uint8Array(ctx.XB.SYN); for (let i = 16; i < s.length; i++) s[i] = (i * 7) & 127;
   await ctx.bankWrite(1, s); if (process.argv[3]) fs.writeFileSync(process.argv[3] + '/syn.img', flash[1]);
+  /* (3.17.2) the recorded brass: both packs arrive in USR3 and USR4 as they are in assets/ */
+  const slots = {}; global.confirm = () => true; ctx.SM.prog = el();
+  ctx.ask = async (c, a) => {
+    const [sub, k] = a; if (sub === 0) return [0, 0, 80];
+    if (sub === 1) slots[k] = Buffer.alloc(0);
+    else if (sub === 2) { check((a[2] | a[3] << 8 | a[4] << 16) === slots[k].length, 'brass: the data in order'); slots[k] = Buffer.concat([slots[k], Buffer.from(a.slice(6))]); }
+    else if (sub === 3) slots[k] = Buffer.concat([Buffer.from(a.slice(2)), Buffer.alloc(32, 255), slots[k]]);
+    return [0];
+  };
+  await ctx.sendBrass();
+  for (const k of [2, 3]) check(slots[k] && slots[k].equals(fs.readFileSync(__dirname + '/../assets/brass-' + (k - 1) + '.fsmp')), 'the recorded brass in USR' + (k + 1));
   console.log('editor bank test: ' + fails + ' failed');
   process.exit(fails ? 1 : 0);
 })();

@@ -76,7 +76,7 @@
 #include "../experimental/bt/port.h"
 #include "../experimental/bt/coexist.h"
 
-#define VERSION "3.14.0-BT-USB-R4.1-exp"
+#define VERSION "3.17.4-BT-USB-R4.1-exp"
 /* COLD: a function of the interface, run from the flash window (fw/ram.ld .xtext); never called while the window is
  * off (a save's flash work: fw/main.c's loop runs only the sound, the panel and the flash then) */
 #ifdef HOST
@@ -629,6 +629,7 @@ static void clock_out_block(void)
     }
 }
 static void record_now(int t);
+static uint32_t play_t0;                             /* (3.17.3) the last block before PLAY: HOME's time */
 __attribute__((noinline)) static void render_block(int32_t *out)
 {
     crumb.fx = (uint32_t)(S.pk.fx + 1); crumb.blocks = gb_blocks; crumb_at(W_SEQ);
@@ -651,6 +652,7 @@ __attribute__((noinline)) static void render_block(int32_t *out)
     /* the transport, for the master bus: a beat in frames, where this block starts in its bar (the punch-ins' grid) */
     float tpf = Q.bpm * 4.0f * (float)SEQ_TPS / 60.0f / rate_hz;           /* ticks a frame */
     S.beat = (float)(4 * SEQ_TPS) / tpf; S.playing = (uint8_t)Q.playing;
+    if (!Q.playing) play_t0 = gb_blocks;
     if (Q.playing) {
         uint64_t in_bar = Q.pos % ((uint64_t)SEQ_BAR << 16);
         float g = (float)(uint32_t)(in_bar >> 8) * (1.0f / 256.0f) / tpf - (float)GB_BLOCK;
@@ -682,6 +684,15 @@ __attribute__((noinline)) static void render_block(int32_t *out)
 static void preload(void);
 COLD static void preset_extras(int t, int np);
 static uint8_t dm_mode;                                    /* (3.3.8) EDIT's white keys mute the drum sounds (EDIT + a black key) */
+COLD static int preset_named(const char *name)
+{
+    for (int j = 0; j < gb_npresets; j++) {
+        const char *a = gb_presets[j].name, *b = name;
+        while (*a && *a == *b) { a++; b++; }
+        if (!*a && !*b) return j;
+    }
+    return -1;
+}
 COLD static void new_project(int with_loop)
 {
     quiet_begin();
@@ -695,17 +706,24 @@ COLD static void new_project(int with_loop)
     snd_all_off(&S);
     for (int t = 0; t < NTRK; t++) {
         int np = SOUND0[t][0] == 0xFF ? preset_step(-1, 1, 0) : preset_of_sloop(SOUND0[t][0], SOUND0[t][1]);
-        /* Audition PRISM in the starter loop only. Stored projects use their saved IDs. */
-        if (with_loop && t < 2) {
-            for (int j = 0; j < gb_npresets; ++j)
-                if (gb_presets[j].engine == ENG_PRISM) { np = j + t; break; }
-        }
         if (t == PS_DRUM2) np = preset_step(np, 1, 1);
+        /* (3.16) The starter loop's sounds: house. Stored projects use their saved IDs. */
+        static const char LOOP0[NTRK][11] = { "MONO BASS", "80S POLY", "TPT SECT", "HOUSE", "WARM PAD", "909" };
+        if (with_loop) { int j = preset_named(LOOP0[t]); if (j >= 0) np = j; }
         if (np < 0) np = preset_of_sloop(0, 13);                           /* (an engine not here yet) */
         preset_of[t] = np;
         S.trk[t].patch.engine = gb_presets[np].engine;
         preset_apply(&S, t, np); harm[t].transpose = 0; preset_extras(t, np);
-        sm_set(&S.trk[t].level, LVL[t]); sm_set(&S.trk[t].pan, t == 2 ? 0.62f : 0.5f);
+        static const float LVL1[NTRK] = { 0.95f, 0.80f, 0.80f, 0.36f, 0.50f, 0.36f };   /* (the starter loop's mix) */
+        static const uint8_t SND1[NTRK][3] = { { 0, 0, 0 }, { 56, 30, 40 }, { 8, 30, 50 }, { 0, 0, 0 }, { 80, 0, 64 }, { 0, 8, 22 } };   /* chorus, delay, reverb: the kick dry, the rest in one room */
+        if (with_loop) { sm_set(&S.trk[t].send_cho, (float)SND1[t][0] * (1.0f / 127.0f)); sm_set(&S.trk[t].send_dly, (float)SND1[t][1] * (1.0f / 127.0f)); sm_set(&S.trk[t].send_rev, (float)SND1[t][2] * (1.0f / 127.0f)); }
+        /* (its sounds, turned a little: the bass and the chords through their filters, opened and closed by a slow LFO;
+         * both kits driven, so that the clap's first instant does not hold the whole mix down) */
+        static const int8_t XP1[][3] = { { 0, SP_TRIM, 10 }, { 0, SP_E4, 50 }, { 0, SP_DIST, 26 }, { 1, SP_E5, 70 }, { 1, SP_E6, 24 }, { 1, SP_EFLT, 30 }, { 1, SP_DEC, 64 },
+            { 1, SP_SUS, 48 }, { 1, SP_REL, 52 }, { 1, SP_LRATE, 8 }, { 1, SP_LFLT, 18 }, { 1, SP_DIST, 10 }, { 1, SP_TRIM, 8 }, { 2, SP_TRIM, 6 }, { 2, SP_E6, 1 }, { 4, SP_TRIM, 6 },
+            { 4, SP_LRATE, 14 }, { 4, SP_LFLT, 16 }, { 3, SP_E0 + 3, 30 }, { 5, SP_E0 + 3, 48 } };
+        if (with_loop) for (unsigned i = 0; i < sizeof XP1 / sizeof XP1[0]; i++) if (XP1[i][0] == t) gb_patch_set(&S.trk[t].patch, XP1[i][1], XP1[i][2]);
+        sm_set(&S.trk[t].level, with_loop ? LVL1[t] : LVL[t]); sm_set(&S.trk[t].pan, t == 2 ? 0.62f : 0.5f);
         solo[t] = 0;
     }
     S.dly_fb = 0.45f; S.rev_fb = 0.82f; dly_div = 6;
@@ -715,31 +733,78 @@ COLD static void new_project(int with_loop)
     for (int t = 0; t < NTRK; t++) { arpc[t] = (arp_cfg){ 0, 3, 1, 50, 0, 100, 0, 0 }; strum[t] = 0; vlead[t] = 0; }
     for (int t = 0; t < GB_NTRACK; t++) sm_set(&S.trk[t].filt, 0.0f);
     for (int t = 0; t < NTRK; t++) { harm[t].root = 0; harm[t].scale = 0; harm[t].keys = KEYS_OFF; harm[t].chord = CH_OFF; harm[t].transpose = 0; }
+    if (with_loop) S.trk[3].patch.dtune[0] = 1;            /* (the kick on A, the key; it was on G sharp) */
+    if (with_loop) S.trk[5].patch.dtune[14] = 1;           /* (the conga on E: it rang on D sharp, outside the key) */
     base_from_sound(); ps_all(); keep_all();
+    int solo_np = with_loop ? preset_named("TRUMPET") : -1;
+    if (solo_np >= 0) {                                    /* the brass track's patterns 2 and 3: one trumpet, slurred */
+        gb_track *k = &S.trk[2]; gb_patch own = k->patch; gb_smooth c = k->send_cho, d = k->send_dly, r = k->send_rev;
+        preset_apply(&S, 2, solo_np);
+        gb_patch_set(&k->patch, SP_VOICE, VM_LEGATO); gb_patch_set(&k->patch, SP_TRIM, 14);
+        for (int i = 1; i < 3; i++) ps_take(&PS, 2, i, &k->patch, k->patch.p, solo_np);
+        k->patch = own; k->send_cho = c; k->send_dly = d; k->send_rev = r;
+    }
     if (with_loop) preload();
     quiet_end();
 }
 COLD static void preload(void)
 {
-    for (int st = 0; st < 16; st += 4) seq_step_toggle(&Q, 3, st, 0, 120);          /* kick */
-    seq_step_toggle(&Q, 3, 4, 2, 110); seq_step_toggle(&Q, 3, 12, 2, 110);          /* snare */
-    for (int st = 2; st < 16; st += 4) seq_step_toggle(&Q, 3, st, 4, 70);           /* hat */
-    /* Four bars in A minor. Keep the low voice on the current chord
-     * and let C resolve to B halfway through the last bar (Gsus4 -> G). */
-    static const uint8_t root[4] = { 33, 41, 36, 31 };
-    static const uint8_t keys[4][3] = { {57,60,64}, {57,60,65}, {55,60,64}, {55,60,62} };
-    seq_set_len(&Q, 0, 64);
-    seq_set_len(&Q, 1, 64);
-    for (int b = 0; b < 4; ++b) {
-        int at = b * 16;
-        seq_add(&Q, 0, at * SEQ_TPS, 5 * SEQ_TPS, root[b], 98);
-        seq_add(&Q, 0, (at+6) * SEQ_TPS, SEQ_TPS, root[b]+12, 72);
-        seq_add(&Q, 0, (at+8) * SEQ_TPS, 3 * SEQ_TPS, root[b], 90);
-        seq_add(&Q, 0, (at+12) * SEQ_TPS, 2 * SEQ_TPS, root[b]+7, 78);
-        for (int k = 0; k < 3; ++k)
-            seq_add(&Q, 1, at * SEQ_TPS, (b == 3 && k == 1 ? 8 : 15) * SEQ_TPS, keys[b][k], 84 + 3*k);
+    /* (3.16) Deep house: 122 BPM, swung, the synths pumping from the kick. Am9, Fmaj9, Cmaj9, Gadd9: a bar each, the
+     * next chord and its root pulled ahead to step 15. The brass section answers the chords; in the
+     * middle 16 bars a trumpet plays a solo (track 3, patterns 2 and 3) */
+    seq_set_bpm(&Q, 122.0f); seq_set_swing(&Q, -1, 26); S.duck = 0.55f;
+    static const uint8_t root[4] = { 33, 29, 36, 31 };
+    static const uint8_t chord[4][4] = { {55,60,64,71}, {57,60,64,67}, {55,59,62,64}, {57,59,62,67} };
+    static const uint8_t high[4][3] = { {60,64,67}, {60,64,69}, {59,64,67}, {59,62,69} };
+    static const uint8_t bass[5][4] = { {0,2,0,100}, {3,2,0,116}, {7,1,12,78}, {10,2,0,112}, {14,2,0,120} };   /* step, length, interval, velocity */
+    static const uint8_t keys[2][4][3] = { { {3,2,84}, {6,3,104}, {11,1,62}, {14,3,98} }, { {3,1,72}, {6,3,100}, {10,2,82}, {14,3,102} } };
+    /* step, length, velocity, three notes */
+    static const uint8_t hits[20][6] = { {22,1,88,65,69,72}, {26,3,104,65,69,76}, {54,1,88,62,67,71}, {56,1,84,62,67,71}, {58,4,110,62,67,74},
+        {67,1,92,64,69,72}, {70,1,100,64,69,72}, {74,3,112,67,72,76}, {83,1,88,65,69,72}, {86,1,98,65,69,72}, {90,4,110,65,69,76}, {99,1,92,64,67,72}, {102,1,100,64,67,72},
+        {106,3,114,67,72,76}, {112,1,96,62,67,71}, {115,1,96,62,67,71}, {118,1,100,62,67,74}, {120,1,104,64,67,76}, {122,4,122,67,71,79}, {30,1,80,64,67,72} };
+    /* the solo, 16 bars in two patterns. Step, length (+128: tongued), note, velocity: a note that ends where the next
+     * begins is slurred into it. It answers itself, lands on the chords' thirds and ninths and climbs to its high D */
+    static const uint8_t lead[108][4] = {
+        {2,2,76,92}, {4,2,79,100}, {6,5,81,112}, {12,2,79,90}, {14,7,76,104}, {22,1,74,84}, {23,1,72,80}, {24,2,74,92}, {26,5,72,86},
+        {34,2,76,94}, {36,2,79,102}, {38,5,83,116}, {44,2,81,98}, {46,7,79,106}, {54,1,81,92}, {55,1,83,100}, {56,2,81,94}, {58,1,79,86}, {59,1,76,82}, {60,3,74,96},
+        {66,1,69,84}, {67,1,72,90}, {68,1,76,96}, {69,1,79,102}, {70,3,83,116}, {73,1,81,96}, {74,2,79,92}, {76,2,76,88}, {78,5,72,98}, {84,1,69,84}, {85,1,72,90}, {86,1,76,96}, {87,1,79,102}, {88,4,81,114}, {92,2,79,96},
+        {94,4,76,104}, {98,1,74,86}, {99,1,76,92}, {100,2,79,104}, {102,2,76,94}, {104,2,74,90}, {106,2,72,86}, {108,2,74,96}, {110,8,71,102}, {122,1,74,90}, {123,1,76,96}, {124,1,79,102}, {125,1,81,108}, {126,2,83,116},
+        /* (the second pattern) */
+        {0,4,84,120}, {4,1,83,104}, {5,1,81,98}, {6,2,79,94}, {8,4,81,112}, {12,1,76,90}, {13,1,79,98}, {14,7,81,114}, {22,1,84,112}, {23,1,81,102}, {24,1,79,96}, {25,1,76,90}, {26,1,77,94}, {27,1,79,100}, {28,2,81,108}, {30,3,79,104},
+        {34,129,79,96}, {36,129,79,102}, {38,1,79,108}, {39,1,81,114}, {40,2,79,104}, {42,2,76,96}, {44,2,74,92}, {46,5,74,102}, {52,1,71,88}, {53,1,74,94}, {54,1,79,102}, {55,1,81,108}, {56,4,83,118}, {60,2,86,124}, {62,4,84,120},
+        {66,1,83,106}, {67,1,81,102}, {68,1,79,98}, {69,1,76,94}, {70,1,79,102}, {71,1,76,94}, {72,1,74,90}, {73,1,72,86}, {74,3,69,92}, {78,2,72,96}, {80,2,76,104}, {82,2,81,112}, {84,6,84,122}, {91,1,81,100}, {92,2,79,96}, {94,3,76,102},
+        {98,2,79,106}, {100,2,84,116}, {102,2,86,126}, {104,4,84,120}, {108,1,83,108}, {109,1,81,104}, {110,4,83,116}, {114,1,81,102}, {115,1,79,96}, {116,1,76,92}, {117,1,74,90}, {118,8,81,118} };
+    static const uint8_t tops[22][3] = { {1,4,44}, {3,4,72}, {5,4,40}, {7,4,80}, {9,4,46}, {11,4,70}, {13,4,42}, {15,4,86}, {2,5,100}, {6,5,92}, {10,5,104}, {14,5,94},
+        {4,3,112}, {12,3,116}, {0,13,58}, {4,13,70}, {8,13,56}, {12,13,74}, {3,14,64}, {6,14,92}, {11,14,78}, {7,7,60} };   /* step, sound (hat, open hat, clap, shaker, conga, rim), velocity */
+    seq_set_len(&Q, 0, 64); seq_set_len(&Q, 1, 64); seq_set_len(&Q, 2, 128); seq_set_len(&Q, 3, 128); seq_set_len(&Q, 4, 64); seq_set_len(&Q, 5, 64);
+    for (int b = 0; b < 4; b++) {
+        int at = b * 16, nx = (b + 1) & 3;
+        for (int i = 0; i < 5; i++) seq_add(&Q, 0, (at + bass[i][0]) * SEQ_TPS, bass[i][1] * SEQ_TPS - 16, root[i == 4 ? nx : b] + bass[i][2], bass[i][3]);
+        for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) {
+            const uint8_t *h = keys[b & 1][i];                                        /* (each note a little later than the one below: a hand) */
+            seq_add(&Q, 1, (at + h[0]) * SEQ_TPS + 3 * k, h[1] * SEQ_TPS - 20, chord[i == 3 ? nx : b][k], h[2] - 6 + 4 * k);
+        }
+        for (int k = 0; k < 3; k++) seq_add(&Q, 4, at * SEQ_TPS, 16 * SEQ_TPS - 8, high[b][k], 90);
+        for (int i = 0; i < 22; i++) seq_step_toggle(&Q, 5, at + tops[i][0], tops[i][1], tops[i][2]);
     }
-    seq_add(&Q, 1, 56 * SEQ_TPS, 7 * SEQ_TPS, 59, 82);
+    for (int st = 0; st < 128; st += 4) if (st != 124) seq_step_toggle(&Q, 3, st, 0, 118);   /* four on the floor; the last beat open */
+    seq_step_toggle(&Q, 3, 126, 0, 92);
+    seq_step_toggle(&Q, 5, 62, 3, 70);                                               /* the clap turns the loop round */
+    for (int i = 0; i < 20; i++) for (int k = 0; k < 3; k++)
+        seq_add(&Q, 2, hits[i][0] * SEQ_TPS + 2 * k, hits[i][1] * SEQ_TPS - 24, hits[i][3 + k], hits[i][2]);
+    for (int i = 0, half = 49; i < 108; i++) {
+        int end = i + 1 == half || i == 107, len = lead[i][1] & 127;
+        if (i == 0 || i == half) { Q.t[2].cur = i ? 2 : 1; seq_set_len(&Q, 2, 128); }
+        /* (a player's time: a little behind the beat, the quick notes less) */
+        seq_add(&Q, 2, lead[i][0] * SEQ_TPS + (len > 1 ? 10 : 5), len * SEQ_TPS + (!end && !(lead[i][1] & 128) && lead[i + 1][0] == lead[i][0] + len ? 8 : -22), lead[i][2], lead[i][3]);
+    }
+    Q.t[2].cur = 0;
+    /* 40 bars: 16 of the band, 16 of the solo (4 without kick and bass, 4 with the bass, 8 with everything), 8 of the
+     * band. SONG off: the loop */
+    static const uint8_t part[5][3] = { {0, 0, 0}, {16, 1 << 3 | 1, 1}, {20, 1 << 3, 1}, {24, 0, 2}, {32, 0, 0} };
+    seq_song_set_count(&Q, 5);
+    for (int i = 0; i < 5; i++) { Q.song[i].bar = part[i][0]; Q.song[i].mute = part[i][1]; Q.song[i].pat[2] = part[i][2]; }
+    Q.song_len = 40; seq_song_play(&Q, 1);
     HIST.n_undo = HIST.n_redo = 0;                                                   /* not undoable */
 }
 
@@ -1390,7 +1455,12 @@ COLD static void fill_view(ui_view *v)
     v->octave = (int8_t)(is_drum(trk) ? 0 : oct); v->hot_k = (uint8_t)((uint32_t)(now - t_hot) < 1000000u * lsb ? hot_k : 255u);
     v->pat_badge = (int8_t)Q.t[trk].cur; v->pat_next = (uint8_t)(Q.t[trk].next != SEQ_NONE ? Q.t[trk].next : 255u);
     v->locked = (uint8_t)(locked != 0); v->head_r[0] = 0; v->dpage = 0;
-    { uint32_t lt = Q.song_play ? 0 : seq_loop_ticks(&Q); v->bar = (uint16_t)((lt ? Q.tick % lt : Q.tick) / SEQ_BAR + 1u); }   /* (4.0.9, issues #1 #5: the bar loops with the loop) */
+    v->secs = (uint16_t)((float)(gb_blocks - play_t0) * (float)GB_BLOCK / rate_hz);
+    if (Q.song_play && Q.song_len) {                     /* (3.17.4) in a song: its bar, its time */
+        uint32_t at = (uint32_t)seq_song_pos(&Q); v->bar = (uint16_t)(at + 1u); at *= SEQ_BAR;
+        if (seq_song_at(&Q) >= 0) at += Q.tick % SEQ_BAR;
+        v->secs = (uint16_t)((float)at * (240.0f / SEQ_BAR) / Q.bpm);
+    } else { uint32_t lt = seq_loop_ticks(&Q); v->bar = (uint16_t)((lt ? Q.tick % lt : Q.tick) / SEQ_BAR + 1u); }   /* (4.0.9, issues #1 #5: the bar loops with the loop) */
     v->beat = (uint8_t)(Q.tick / (4 * SEQ_TPS) % 4u + 1u);
     v->playing = (uint8_t)Q.playing; v->recording = (uint8_t)Q.recording; v->armed = (uint8_t)recording_armed;
     /* the status: REC, the song, the pattern and the one waiting for the bar */
@@ -1398,7 +1468,7 @@ COLD static void fill_view(ui_view *v)
     if (ft_on) { put_s(v->status, "TAKE")[0] = 0; v->status_col = RGB(255, 80, 80); }
     else if (Q.recording) { put_s(v->status, "REC")[0] = 0; v->status_col = RGB(255, 80, 80); }
     else if (Q.song_rec) { put_s(v->status, "SONG REC")[0] = 0; v->status_col = RGB(255, 80, 80); }
-    else if (Q.song_play && Q.playing) { p = put_s(v->status, "S "); p = put_u(p, seq_song_bar(&Q) + 1u); *p++ = '/'; p = put_u(p, Q.song_len); *p = 0; v->status_col = RGB(80, 220, 255); }
+    else if (Q.song_play && Q.playing) { p = put_s(v->status, "S "); p = put_u(p, v->bar); *p++ = '/'; p = put_u(p, Q.song_len); *p = 0; v->status_col = RGB(80, 220, 255); }
     else {
         p = v->status; *p++ = 'P'; p = put_u(p, k->cur + 1u);
         if (k->next != SEQ_NONE) { p = put_s(p, "→"); p = put_u(p, k->next + 1u); v->status_col = v->blink ? RGB(255, 210, 60) : RGB(255, 255, 255); }
@@ -1495,6 +1565,7 @@ COLD static void fill_view(ui_view *v)
         put_s(v->title, "SONG")[0] = 0;
         p = put_s(v->sub, Q.song_rec ? "2/3 · SONG REC" : Q.song_play ? "2/3 · SONG" : "2/3 · LOOP");
         p = put_s(p, scope_one ? " · THIS TRACK" : " · ALL"); *p = 0;
+        if (Q.song_play) { p = put_u(v->head_r, v->bar); *p++ = '/'; p = put_u(p, Q.song_len); *p++ = ' '; ui_put_time(p, v->secs); }
         int n = Q.song_n;
         if (sg_cur >= n) sg_cur = n ? n - 1 : 0;
         int first = sg_cur > 2 ? sg_cur - 2 : 0, at = seq_song_at(&Q);
@@ -1508,7 +1579,7 @@ COLD static void fill_view(ui_view *v)
             for (int t = 0; t < NTRK; t++) if (e->pat[t] != e->pat[trk]) r->flags |= SR_MIX;
             if (!k->pat[e->pat[trk]].n) r->flags |= SR_EMPTY;
             if ((e->mute >> trk) & 1u) r->flags |= SR_MUTE;
-            if (i == at) { r->flags |= SR_PLAY; r->at = (uint8_t)(seq_song_bar(&Q) - e->bar); }
+            if (i == at) { r->flags |= SR_PLAY; r->at = (uint8_t)(v->bar - 1u - e->bar); }
         }
         if (n) { p = put_u(b, (uint32_t)sg_cur + 1u); *p++ = '/'; p = put_u(p, (uint32_t)n); *p = 0; } else put_s(b, "-")[0] = 0;
         knob(v, 0, "LINE", b, n > 1 ? sg_cur * 100 / (n - 1) : 0, 0);
@@ -4614,7 +4685,10 @@ COLD static void encoders(void)
         }
         if (!L && sticky == PG_SONG2) {                      /* SONG 2/2: LINE, PAT, BARS, LINES (as SLOOP's entry, section, bars, length) */
             if (e == ENC_SELECT) { sticky = d < 0 ? PG_SONG : PG_PROJ; continue; }
-            if (e == ENC_PRESETS) { choose_preset(d); continue; }
+            if (e == ENC_PRESETS) {                          /* (3.17.4) spool: bar by bar, a fast turn further; the line follows */
+                int l = seq_song_spool(&Q, da); if (l < 0) say_bad("NO SONG"); else sg_cur = l;
+                continue;
+            }
             if (kn == 0) { int c = sg_cur + d, n = Q.song_n; sg_cur = c < 0 || !n ? 0 : c > n - 1 ? n - 1 : c; continue; }
             if (kn < 1 || kn > 3) continue;
             if (Q.song_rec) { say_bad("SONG REC RUNNING"); continue; }

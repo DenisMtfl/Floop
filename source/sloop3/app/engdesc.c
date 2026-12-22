@@ -27,6 +27,8 @@ static const char *const L20[2] = { "OFF", "ON" };
 static const char *const L21[5] = { "BREAK", "USR1", "USR2", "USR3", "USR4" };
 static const char *const L22[5] = { "4", "8", "16", "32", "AUTO" };
 static const char *const L23[3] = { "ONE", "GATE", "LOOP" };
+static const char *const L24[5] = { "TRMPT", "MUTED", "TROMB", "HORN", "TUBA" };
+static const char *const L25[3] = { "SOLO", "DUO", "TRIO" };
 const edesc gb_edesc[ENG_N] = {
     [ENG_VA] = { "ANALOG", { "OSC", "FLT" }, { { "WAVE", PF_LIST, 5, L0 }, { "DTN", PF_CENT, 0, 0 }, { "MIX", PF_PCT, 0, 0 }, { "NOIS", PF_PCT, 0, 0 }, { "CUT", PF_CUT, 0, 0 }, { "RES", PF_PCT, 0, 0 }, { "DRV", PF_PCT, 0, 0 }, { "KTR", PF_PCT, 0, 0 } }, 4, 5 },
     [ENG_DRUM] = { "DRUMS", { "KIT", "SOUNDS" }, { { "KIT", PF_LIST, 46, L1 }, { "TUNE", PF_SEMI, 0, 0 }, { "DEC", PF_NUM, 0, 0 }, { "DRIVE", PF_PCT, 0, 0 }, { "", PF_NUM, 0, 0 }, { "", PF_NUM, 0, 0 }, { "", PF_NUM, 0, 0 }, { "", PF_NUM, 0, 0 } }, -1, -1 },
@@ -43,4 +45,5 @@ const edesc gb_edesc[ENG_N] = {
     [ENG_GRAIN] = { "GRAIN", { "GRAN", "SPRY" }, { { "SRC", PF_LIST, 12, L19 }, { "POS", PF_PCT, 0, 0 }, { "SIZE", PF_PCT, 0, 0 }, { "DENS", PF_PCT, 0, 0 }, { "PTCH", PF_SEMI, 0, 0 }, { "SPRD", PF_PCT, 0, 0 }, { "RAND", PF_PCT, 0, 0 }, { "TONE", PF_PCT, 0, 0 } }, 7, -1 },
     [ENG_SLICE] = { "SLICE", { "CUT", "PLAY" }, { { "SRC", PF_LIST, 5, L21 }, { "DIV", PF_LIST, 5, L22 }, { "STRT", PF_NUM, 0, 0 }, { "PTCH", PF_SEMI, 0, 0 }, { "MODE", PF_LIST, 3, L23 }, { "REV", PF_LIST, 2, L20 }, { "DCAY", PF_NUM, 0, 0 }, { "TONE", PF_NUM, 0, 0 } }, 7, -1 },
     [ENG_PRISM] = { "PRISM", { "TONE", "BLOOM" }, { { "AIR", PF_PCT, 0, 0 }, { "ODD", PF_PCT, 0, 0 }, { "GLASS", PF_PCT, 0, 0 }, { "SUB", PF_PCT, 0, 0 }, { "TWIN", PF_PCT, 0, 0 }, { "DET", PF_PCT, 0, 0 }, { "HIT", PF_PCT, 0, 0 }, { "FADE", PF_PCT, 0, 0 } }, 0, -1 },
+    [ENG_BRASS] = { "BRASS", { "BLOW", "PLAY" }, { { "INST", PF_LIST, 5, L24 }, { "BRIT", PF_PCT, 0, 0 }, { "BRTH", PF_PCT, 0, 0 }, { "BITE", PF_PCT, 0, 0 }, { "SCOP", PF_PCT, 0, 0 }, { "VIB", PF_PCT, 0, 0 }, { "PLAY", PF_LIST, 3, L25 }, { "SPRD", PF_PCT, 0, 0 } }, 1, -1 },
 };

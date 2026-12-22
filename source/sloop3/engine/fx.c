@@ -29,6 +29,7 @@ GB_SMALL void fx_init(gb_sound *s, int16_t *mem, int16_t *rev_low)
         memset(s->rev_line[i], 0, sizeof(int16_t) * REV_N[i]);
     }
     s->rev_fb = 0.82f; s->rev_damp = 0.35f;
+    s->rev_ph = 0.0f; s->rev_depth = 1.0f; s->rev_hp[0] = s->rev_hp[1] = 0.0f;
 }
 
 /* The delay. Its length is a power of two, so the read index wraps with a mask (no test per sample); the time is
@@ -86,7 +87,18 @@ GB_HOT __attribute__((noinline)) static void delay_block(gb_sound *s, const floa
 /* The reverb: eight lines, a Householder matrix (energy-preserving), damping in each line. Every line is longer
  * than a block, so the block is done line by line: read the 64 outputs of each line (each in its own short loop,
  * its filter in a register), mix, then write the 64 inputs back to the same places. The same numbers as sample by
- * sample, without eight indexes to test and eight filters to keep in memory at every sample. */
+ * sample, without eight indexes to test and eight filters to keep in memory at every sample.
+ * (3.16) No line is longer than before; what is new is read from the same memory:
+ *   - four lines sway by up to REV_SWAY samples, each in its own quarter of a slow turn: the tail's resonances move
+ *     instead of ringing at fixed pitches (1.4 cents at most: no vibrato);
+ *   - each line is heard at a second point, inside it: twice the reflections, none of them in the feedback;
+ *   - the two inputs keep their side (three quarters to their own lines), and lose their lowest octave;
+ *   - a line's 16 bits are rounded with the error carried on, so a quiet tail fades instead of crackling out. */
+#define REV_SWAY 16.0f
+#define REV_HZ 0.7f
+#define REV_TAP 0.6f                                        /* the second point's level, and what keeps the loudness */
+#define REV_OUT 0.4288f                                     /* 0.5 / sqrt(1 + REV_TAP^2) */
+static const uint16_t REV_T[8] = { 211, 389, 467, 293, 353, 599, 673, 431 };   /* the second points: samples from the line's end */
 static float rev_y[8][GB_BLOCK] GB_LOWRAM;                  /* (written before read, each block) */
 GB_HOT __attribute__((noinline)) static void rev_read(const int16_t *line, uint32_t pos, uint32_t len, float *lpp, float k, float *y)
 {
@@ -102,14 +114,53 @@ GB_HOT __attribute__((noinline)) static void rev_read(const int16_t *line, uint3
     *lpp = gb_flush(lp);                                       /* (no bias here: the lines' filters are heard, and what is
                                                                   heard reaches the master's filter: a trace of it kept that one busy) */
 }
+/* the same, read d0 .. d1 samples nearer than the line's end (0 .. REV_SWAY: far from what this block writes) */
+GB_HOT __attribute__((noinline)) static void rev_sway(const int16_t *line, uint32_t pos, uint32_t len, float *lpp, float k, float *y, float d0, float d1)
+{
+    float lp = *lpp, d = d0, dd = (d1 - d0) * (1.0f / GB_BLOCK);
+    for (int n = 0; n < GB_BLOCK; n++) {
+        d += dd;
+        uint32_t i = (uint32_t)d, a = pos + (uint32_t)n + i; if (a >= len) a -= len;
+        uint32_t b = a + 1u; if (b >= len) b = 0;
+        float x = from16(line[a]), f = d - (float)i;
+        x += (from16(line[b]) - x) * f;
+        lp += (x - lp) * k; y[n] = lp;
+    }
+    *lpp = gb_flush(lp);
+}
+GB_HOT __attribute__((noinline)) static void rev_tap(const int16_t *line, uint32_t pos, uint32_t len, float g, float *o)
+{
+    int n = 0;
+    g *= 1.0f / 32767.0f;
+    if (pos >= len) pos -= len;
+    while (n < GB_BLOCK) {
+        int run = (int)(len - pos) < GB_BLOCK - n ? (int)(len - pos) : GB_BLOCK - n;
+        const int16_t *src = line + pos;
+        GB_UNROLL4
+        for (int j = 0; j < run; j++) o[n + j] += (float)src[j] * g;
+        n += run; pos += (uint32_t)run; if (pos >= len) pos = 0;
+    }
+}
 GB_HOT __attribute__((noinline)) static uint32_t rev_write(int16_t *line, uint32_t pos, uint32_t len, const float *y, const float *sum, const float *in, float g)
 {
     int n = 0;
+    float pk = 0.0f, err = 0.0f;
+    for (int j = 0; j < GB_BLOCK; j += 4) pk = gb_maxf(pk, gb_maxf(gb_absf(y[j]), gb_absf(in[j])));
+    int fine = pk > 3.0f / 32767.0f && pk < 0.03f;           /* (loud: not heard. The last bits go towards zero, as ever: to16) */
     while (n < GB_BLOCK) {
         int run = (int)(len - pos) < GB_BLOCK - n ? (int)(len - pos) : GB_BLOCK - n;
         int16_t *dst = line + pos;
-        GB_UNROLL4
-        for (int j = 0; j < run; j++) dst[j] = to16((y[n + j] - sum[n + j]) * g + in[n + j]);
+        if (fine) {
+            GB_UNROLL2
+            for (int j = 0; j < run; j++) {
+                float x = gb_clampf((y[n + j] - sum[n + j]) * g + in[n + j], -0.9999f, 0.9999f) * 32767.0f + err;
+                int32_t i = (int32_t)(x + (x < 0.0f ? -0.5f : 0.5f));
+                err = x - (float)i; dst[j] = (int16_t)i;
+            }
+        } else {
+            GB_UNROLL4
+            for (int j = 0; j < run; j++) dst[j] = to16((y[n + j] - sum[n + j]) * g + in[n + j]);
+        }
         n += run; pos += (uint32_t)run; if (pos >= len) pos = 0;
     }
     return pos;
@@ -119,21 +170,35 @@ GB_HOT __attribute__((noinline)) static void reverb_block(gb_sound *s, const flo
     float g = gb_clampf(s->rev_fb, 0.0f, 0.97f), k = 1.0f - gb_clampf(s->rev_damp, 0.0f, 0.95f);
     if (s->freeze) { g = 0.995f; k = 0.85f; }                   /* FREEZE: held (a little damping: it never rings) */
     float sum[GB_BLOCK], inp[GB_BLOCK], inm[GB_BLOCK];
-    for (int i = 0; i < 8; i++) rev_read(s->rev_line[i], s->rev_pos[i], s->rev_n[i], &s->rev_lp[i], k, rev_y[i]);
+    /* the sway; FREEZE brings it to rest on whole samples (an interpolated line would lose its highs) */
+    float ph0 = s->rev_ph, ph1 = ph0 + REV_HZ * GB_BLOCK * GB_ISR, w0 = s->rev_depth;
+    float w1 = s->freeze ? gb_maxf(w0 - 0.01f, 0.0f) : gb_minf(w0 + 0.01f, 1.0f);
+    for (int i = 0; i < 8; i++) {
+        if (i & 2) {                                            /* lines 2, 3, 6, 7: two for each side */
+            float q = 0.25f * (float)((i & 1) + ((i & 4) >> 1));
+            float d0 = 0.5f * REV_SWAY * w0 * (1.0f + gb_sin_turn(ph0 + q)), d1 = 0.5f * REV_SWAY * w1 * (1.0f + gb_sin_turn(ph1 + q));
+            rev_sway(s->rev_line[i], s->rev_pos[i], s->rev_n[i], &s->rev_lp[i], k, rev_y[i], d0, d1);
+        } else rev_read(s->rev_line[i], s->rev_pos[i], s->rev_n[i], &s->rev_lp[i], k, rev_y[i]);
+    }
+    s->rev_ph = ph1 >= 1.0f ? ph1 - 1.0f : ph1; s->rev_depth = w1;
+    for (int i = 0; i < 8; i++)                                /* (before the lines are written) */
+        rev_tap(s->rev_line[i], s->rev_pos[i] + REV_T[i], s->rev_n[i], (i & 4 ? -REV_OUT : REV_OUT) * REV_TAP, i & 1 ? or_ : ol);
     /* Keep the short accumulation loops. The two input buffers first
      * hold even/odd sums, consumed before writing the new line inputs. */
     GB_UNROLL4
     for (int n = 0; n < GB_BLOCK; n++) inp[n] = rev_y[0][n] + rev_y[2][n] + rev_y[4][n] + rev_y[6][n];
     GB_UNROLL4
     for (int n = 0; n < GB_BLOCK; n++) inm[n] = rev_y[1][n] + rev_y[3][n] + rev_y[5][n] + rev_y[7][n];
-    GB_UNROLL4
+    float h0 = s->rev_hp[0], h1 = s->rev_hp[1];
+    GB_UNROLL2
     for (int n = 0; n < GB_BLOCK; n++) {
-        float even = inp[n], odd = inm[n];
+        float even = inp[n], odd = inm[n], l = rl[n], r = rr[n];
         sum[n] = (even + odd) * 0.25f;                      /* 2/N */
-        float in = (rl[n] + rr[n]) * 0.35f;
-        inp[n] = in; inm[n] = -in;
-        ol[n] += even * 0.5f; or_[n] += odd * 0.5f;
+        h0 += (l - h0) * 0.0156f; h1 += (r - h1) * 0.0156f; l -= h0; r -= h1;   /* (~110 Hz) */
+        inp[n] = l * 0.525f + r * 0.175f; inm[n] = l * -0.175f - r * 0.525f;
+        ol[n] += even * REV_OUT; or_[n] += odd * REV_OUT;
     }
+    s->rev_hp[0] = gb_flush(h0); s->rev_hp[1] = gb_flush(h1);
     for (int i = 0; i < 8; i++)
         s->rev_pos[i] = rev_write(s->rev_line[i], s->rev_pos[i], s->rev_n[i], rev_y[i], sum, i & 1 ? inm : inp, g);
 }

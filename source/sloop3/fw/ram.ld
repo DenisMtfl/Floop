@@ -17,6 +17,10 @@ SECTIONS {
   /* the interface's code and its tables, run and read from the flash window (3.0B10): never while a save has the
    * window off (fw/main.c). The image: the stub at 0x120, this at 0x400, then the RAM image (fw/xip.ld) */
   .xtext : {
+    /* (3.17) what only the window's own code calls: the start's functions, a pattern's sound kept or read */
+    */sound.o(.text.snd_init) */fx.o(.text.fx_init) */common.o(.text.gb_tables_init) */master.o(.text.master_init) */panel.o(.text.panel_init .text.panel_map)
+    */board.o(.text.lcd_init) */fm6.o(.text.fm6_user_set) */sample.o(.text.smp_user_head_ok .text.smp_bank_set .text.smp_user_scan .text.smp_user_name) */psound.o(.text.ps_read .text.ps_take .text.ps_same)
+    */sound.o(.text.snd_kill) */main.o(.text.fxv_apply .text.pg_walk) */seq.o(.text.seq_lock_set) */uart.o(.text.trs_midi_open) */usb.o(.text.usb_midi_open) */port.o(.text.floop_rf_start)
     */ui.o(.text* .rodata*) */gfx.o(.text* .rodata*) */fonts.o(.text* .rodata*) */presets.o(.text* .rodata*)
     */preset_data.o(.text* .rodata*) */engdesc.o(.text* .rodata*) */project.o(.text* .rodata*) */harmony.o(.text* .rodata*)
     */project.o(.text* .rodata*) */main.o(.rodata*) */sloopimport.o(.text* .rodata*) */sloop_kinds.o(.text* .rodata*) */usersnd.o(.text* .rodata*) */xbank.o(.text* .rodata*) */vis.o(.text* .rodata*) */slice_scan.o(.text* .rodata*) */demo_song.o(.text* .rodata*) */drumkits.o(.text* .rodata*)
@@ -25,10 +29,13 @@ SECTIONS {
     */air.o(.text* .rodata*)
     */main.o(.text.disk* .text.phone_* .text.wave_info .text.ghost* .text.radio_close .text.air_turn)
     *(.xtext*)
-    . = ALIGN(4);
+    /* (3.17) last, out of the way of the jumps' reach (2 MB): the radio's tables, read when it is set up (bti_prepare, itself in
+     * the window) */
+    */port.o(.rodata.ble_rf_prog .rodata.ble_rf_agc .rodata.ble_rf_addr .rodata.fm1_br_init_seq .rodata.fm1_rfc_vga)
   } > xip
   .entry : { KEEP(*(.entry)) } > slot
-  .text : { *(.text*) *(.ram_text*) *(.rodata*) . = ALIGN(4); } > slot
+  /* (3.17) board.o (the clock, the screen's port) after the other code: the window calls it, and a jump reaches 2 MB */
+  .text : { *(EXCLUDE_FILE(*board.o) .text*) *board.o(.text*) *(.ram_text*) *(.rodata*) . = ALIGN(4); } > slot
   .data : { *(.data*) *(.sdata*) . = ALIGN(4); } > slot
   __image_end = .;
   __text_end = ADDR(.data);                                      /* (the code's end: BOOT_DIAG compares up to it) */

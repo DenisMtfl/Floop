@@ -42,7 +42,10 @@ GB_SMALL static void nz_start(gb_voice *v, const gb_patch *p, int fresh)
 {
     (void)p;
     if (!seq_ready) meta_tables();
-    uint32_t seed = (uint32_t)(v->note + 1) * 0x9E3779B9u ^ (uint32_t)(v->fine * 1000.0f) * 0x85EBCA6Bu;
+    /* Unison detuning can be negative. Convert to a signed integer
+     * first so the conversion to unsigned wraps consistently. */
+    int32_t fine = (int32_t)(v->fine * 1000.0f);
+    uint32_t seed = (uint32_t)(v->note + 1) * 0x9E3779B9u ^ (uint32_t)fine * 0x85EBCA6Bu;
     v->s.noise.rng = seed ? seed : 1u;                               /* a note from silence: the same each time */
     if (fresh) { v->s.noise.ic1 = v->s.noise.ic2 = 0.0f; v->s.noise.b0 = v->s.noise.b1 = v->s.noise.b2 = v->s.noise.br = 0.0f; }
     v->s.noise.dcnt = 0; v->s.noise.ph = 0; v->s.noise.reg = 0; v->s.noise.dc = 0.0f; v->s.noise.hold = 0; v->s.noise.drift = 0.0f;

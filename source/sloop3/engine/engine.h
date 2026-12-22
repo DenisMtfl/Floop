@@ -91,6 +91,8 @@ GB_INLINE int gb_prio(const float *p) { return gb_pv(p, SP_PRIO); }
 GB_INLINE float gb_time_ms(float v) { return gb_exp2f(v * (13.287712f / 127.0f)); }        /* 10000^(v/127) */
 GB_INLINE float gb_lfo_hz(float v) { return 0.05f * gb_exp2f(v * (9.6438562f / 127.0f)); } /* 0.05 x 800^(v/127) */
 GB_INLINE float gb_cut_hz(float v) { return 30.0f * gb_exp2f(v * (9.0588936f / 127.0f)); } /* 30 x 533^(v/127) */
+/* a recording being read (sample.c): the decoder's place and state, the samples around it */
+typedef struct { uint32_t pos; float frac; int16_t pred, h[6]; uint16_t zone; uint8_t idx, ended; } smp_rd;
 typedef struct {
     uint8_t engine;                 /* index in gb_engines[] */
     uint8_t poly;                   /* the most voices this track takes (POLY) */
@@ -149,23 +151,25 @@ typedef struct gb_voice {
             uint8_t smp, kit, idx, ended;
             uint16_t zone; int16_t pred;
             uint32_t pos;
-            float frac, s0, s1, step, lp, env, denv, dkf, gain;
+            float frac, step, lp, env, denv, dkf, gain;
+            int16_t h[6];                   /* the decoded samples around the position (sample.h: smp_fit) */
         } dsmp;
         struct { uint32_t ph[4]; float fb[2], menv, mdk; } fm;
         struct { uint32_t ph, lfsr, step, t; float hold, sweep, lp, vib, vamp; uint8_t arp; } lofi;
         struct { uint32_t ph[3]; float dcw, edec; uint8_t w; } pd;
         struct { uint32_t ph[7]; float amp[7], bloom, glass, det, decay; int fade; } prism;
+        struct { union { uint32_t ph[3]; float hi; }; uint32_t rng; union { float amp[40]; smp_rd r[3]; } u; float drift[3], t, vib, lp, bp, last, slur; int8_t live[12]; uint8_t rec; } brass;   /* rec: it plays recordings (r: its players) */
         struct { uint32_t ph[9], nz; float gp[9], perc, clk, hp; uint8_t gate; } wheel;
         struct { float ic1, ic2, b0, b1, b2, br, drift, dtg, dc, held; uint32_t ph, reg, rng; int16_t dcnt; uint8_t hold; } noise;
         struct { uint32_t ph; float y[8], lp, talk, rv; } voice;
         struct { uint32_t ph[3], nst; float ic1, ic2, nz, prev, drift; } trio;
         struct { uint32_t tok; uint8_t slot, trig; } phys;
-        struct { uint32_t pos; float frac, s0, s1, lp; int16_t pred; uint16_t zone; uint8_t idx, ended, primed; } smp;
+        struct { smp_rd r; float lp; } smp;
         struct { uint32_t tag; float cd, lp; uint16_t zone; } grain;
         struct {                        /* SLICE (slice.c): a slice of the material, forwards or backwards */
             uint32_t pos, a, b, tgt, ws;    /* the decoder's position; the slice [a, b); where the seek goes; the window */
-            float frac, s0, s1, lp, dec, ramp;
-            int16_t pred, apred;            /* the decoder; its state at a (LOOP) */
+            float frac, lp, dec, ramp;
+            int16_t h[6], pred, apred;            /* the decoder; its state at a (LOOP) */
             uint8_t idx, aidx, src, phase, rev, mode;
             uint16_t zone;
             uint32_t ck[20];                /* backwards: the decoder's states at a + k (b - a) / 20 (predictor | index << 16;
@@ -206,7 +210,7 @@ typedef struct {
 extern const gb_engine *const gb_engines[];
 extern const int gb_nengines;
 extern uint32_t gb_blocks;                          /* blocks rendered (sound.c): the engines' own slots age by it */
-enum { ENG_VA, ENG_DRUM, ENG_FM, ENG_LOFI, ENG_PD, ENG_WHEEL, ENG_NOISE, ENG_VOICE, ENG_TRIO, ENG_PHYS, ENG_FM6, ENG_SAMPLE, ENG_GRAIN, ENG_SLICE, ENG_PRISM, ENG_N };
+enum { ENG_VA, ENG_DRUM, ENG_FM, ENG_LOFI, ENG_PD, ENG_WHEEL, ENG_NOISE, ENG_VOICE, ENG_TRIO, ENG_PHYS, ENG_FM6, ENG_SAMPLE, ENG_GRAIN, ENG_SLICE, ENG_PRISM, ENG_BRASS, ENG_N };
 #define ENG_ANALOG ENG_VA
 #define ENG_DIGITAL ENG_FM
 #define ENG_PHASE ENG_PD
@@ -286,8 +290,10 @@ typedef struct gb_sound {
     float dly_fb, dly_damp, dly_lp[2];
     int16_t *rev_line[8]; uint32_t rev_n[8], rev_pos[8];
     float rev_lp[8], rev_fb, rev_damp;
+    float rev_ph, rev_depth, rev_hp[2];                 /* (3.16) the lines' slow sway (0..1), its depth, the input's low cut */
     /* the limiter */
-    float lim_gain, lim_env;
+    float lim_gain;
+    uint32_t lim_hold;              /* frames before the linked gain can recover */
     float mix_gain;                 /* (3.4.2, issue #16) the mix before the limiter: 1 (snd_init), the FM-1's 2 (fw/main.c) */
     uint8_t lowcut; /* 1: mixer high-pass for standalone engine clients */
     float lc[4];

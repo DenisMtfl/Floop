@@ -83,8 +83,21 @@ static double heard3(int i, int spk)
     return 10.0 * log10(p / (3.0 * reps) + 1e-20);
 }
 static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+/* (3.17.2) the recorded brass, as a device has it in two user slots (SYNTH=1: without it, BRASS's own synthesis) */
+static void brass_packs(void)
+{
+    static _Alignas(8) uint8_t pack[2][SMP_USR_SIZE];
+    for (int k = 0; k < 2 && !getenv("SYNTH"); k++) {
+        char n[40]; snprintf(n, sizeof n, "assets/brass-%d.fsmp", k + 1);
+        FILE *f = fopen(n, "rb");
+        if (!f) { printf("levels: %s is not there\n", n); exit(1); }
+        if (!fread(pack[k], 1, sizeof pack[k], f)) exit(1);
+        fclose(f); smp_user_scan(2 + k, pack[k]);
+    }
+}
 int main(int argc, char **argv)
 {
+    brass_packs();
     smp_bank_load("assets/samples-bt.bin");
     int check = argc > 1 && !strcmp(argv[1], "check");
     if (argc > 1 && !strcmp(argv[1], "drumtrims")) {            /* (3.4.1) SLOOP's synthesised kits, each key against the

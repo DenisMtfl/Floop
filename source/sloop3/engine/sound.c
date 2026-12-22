@@ -597,18 +597,26 @@ void snd_speaker(int32_t *pcm, int frames, float st[SPEAKER_STATE], int transiti
         l1 += 0.0197f * (0.5f*(l+r) - l1);
         l2 += 0.0197f * (l1 - l2);
         /* 170 Hz Butterworth low-pass at 44.1 kHz, transposed direct form II.
-         * Isolate the bass before rectification so leads do not generate
+         * Isolate the bass before squaring so leads do not generate
          * bright upper octaves or beat against the bass in the nonlinear path. */
         float in = 0.00014418657f * l2;
         float bass = in + st[8];
         st[8] = 2.0f*in + 1.96574975f*bass + st[9];
         st[9] = in - 0.96632649f*bass;
+        /* Squaring gives an octave without the sharp corners of abs().
+         * Track playing level (1.8 ms attack, 21 ms release) and bound
+         * the gain on the first cycle of a kick. The curve matches the
+         * old 110 Hz level for a 55 Hz input across normal DAC levels. */
         float a = gb_absf(bass);
-        float rect = a / (1.0f + 5.0f*a);
-        /* Reject the rectifier DC and emphasize kick transients. */
-        st[6] += 0.017f * (rect - st[6]);
-        st[7] += 0.017f * (st[6] - st[7]);
-        float harmonic = 2.85f * (rect - st[7]);
+        float env = st[10];
+        env += (a-env) * (a > env ? 0.0125f : 0.0011f);
+        st[10] = env;
+        float level = gb_maxf(0.8f*a, env);
+        float octave = bass*bass / (0.0006f + level*(1.26f + level*(9.0f + 6.0f*level)));
+        /* Band-limit just the octave (206 Hz low-pass, 99 Hz DC blocker). */
+        st[6] += 0.029f * (octave - st[6]);
+        st[7] += 0.014f * (st[6] - st[7]);
+        float harmonic = 4.63f * (st[6] - st[7]);
         float t = 0;
         if (transition) {
             t = (i + 1) * step;
@@ -803,17 +811,24 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
     }
     if (s->lowcut == 1) {                                              /* the small speaker: two one-pole high-passes */
         float a = s->lc[0], b2 = s->lc[1], c = s->lc[2], d = s->lc[3];
+        pk = 0.0f; /* limit the actual filter output, including its tail */
         for (int n = 0; n < GB_BLOCK; n++) {
             a += (ml[n] - a) * (1.0f / 64.0f); float x = ml[n] - a; b2 += (x - b2) * (1.0f / 64.0f); ml[n] = x - b2;
             c += (mr[n] - c) * (1.0f / 64.0f); x = mr[n] - c; d += (x - d) * (1.0f / 64.0f); mr[n] = x - d;
+            pk = gb_maxf(pk, gb_maxf(gb_absf(ml[n]), gb_absf(mr[n])));
         }
         s->lc[0] = gb_flush(a); s->lc[1] = gb_flush(b2); s->lc[2] = gb_flush(c); s->lc[3] = gb_flush(d);
     }
     const float ceil_ = 0.891f;                                        /* -1 dBFS */
     float want = pk > ceil_ ? ceil_ / pk : 1.0f;
-    /* Recover faster after small peaks, slower under sustained pressure. */
+    /* Bridge adjacent half-cycles down to 30 Hz. Only a peak close to
+     * the one that set the gain can renew the hold. A bigger peak still
+     * attacks immediately, even during the hold. */
     float g0 = s->lim_gain, release = 0.008f + 0.024f*g0*g0;
-    float g1 = want < g0 ? want : g0 + (want - g0) * release;
+    if (pk > ceil_ && pk*g0 >= ceil_*0.9995f) s->lim_hold = (uint32_t)(GB_SR*0.017f);
+    else if (s->lim_hold > GB_BLOCK) s->lim_hold -= GB_BLOCK;
+    else s->lim_hold = 0;
+    float g1 = want < g0 ? want : (s->lim_hold ? g0 : g0 + (want - g0) * release);
     float dg = (g1 - g0) * (1.0f / GB_BLOCK);
     /* the soft knee is needed only when something can still pass the ceiling (the first samples of a sudden
      * peak, as the gain comes down): known for the whole block, so the usual block has no test per sample */
@@ -832,11 +847,18 @@ GB_HOT void snd_mix(gb_sound *s, gb_bus *b, const gb_bus *other, int32_t *out)
             out[2 * n + 1] = (int32_t)(fr + (fr >= 0.0f ? 0.5f : -0.5f));
         }
     } else {
+        float g = g0;
         for (int n = 0; n < GB_BLOCK; n++) {
-            float g = gb_maxf(g1, g0 + 4.0f * dg * (float)(n + 1));
+            /* Link both channels through the knee. Retain the reduction
+             * until the ramp catches up so a short hit cannot cause a
+             * one-sample gain rebound in the other channel. */
+            g = gb_minf(g, gb_maxf(g1, g0 + 4.0f * dg * (float)(n + 1)));
+            float peak = gb_maxf(gb_absf(ml[n]), gb_absf(mr[n]));
+            if (peak*g > ceil_) {
+                float span = 0.975f - ceil_;
+                g = (ceil_ + span * gb_sat((peak*g-ceil_) / span)) / peak;
+            }
             float l = ml[n] * g, r = mr[n] * g;
-            if (gb_absf(l) > ceil_) l = (l > 0 ? 1.0f : -1.0f) * (ceil_ + (0.975f - ceil_) * gb_sat((gb_absf(l) - ceil_) / (0.975f - ceil_)));
-            if (gb_absf(r) > ceil_) r = (r > 0 ? 1.0f : -1.0f) * (ceil_ + (0.975f - ceil_) * gb_sat((gb_absf(r) - ceil_) / (0.975f - ceil_)));
 #ifndef __PI32V2__
             snd_last_l[n] = l; snd_last_r[n] = r;
 #endif

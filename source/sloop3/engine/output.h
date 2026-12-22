@@ -20,7 +20,7 @@ static inline int output_speaker(output_jack *j, int headphones, int mode)
 }
 
 /* Only the analog output owns this state. USB and A2DP tap the mix upstream. */
-enum { OUTPUT_FRAMES = 256, SPEAKER_STATE = 10 };
+enum { OUTPUT_FRAMES = 256, SPEAKER_STATE = 11 };
 typedef struct {
     float filter[SPEAKER_STATE];
     output_jack jack;

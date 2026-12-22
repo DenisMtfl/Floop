@@ -1031,7 +1031,6 @@ static void sc_settings(void)
     save_and_wait();
 }
 /* the sounds people reach first: SLICE's four (each key a slice), the arpeggiator, the piano roll from the editor */
-static int preset_named(const char *n) { for (int i = 0; i < gb_npresets; i++) if (!strcmp(gb_presets[i].name, n)) return i; return -1; }
 static void sc_play(void)
 {
     boot_wait();
@@ -2862,13 +2861,13 @@ static void sc_easy_steps(void)
 {
     boot_wait();
     new_project(1);
-    static const int roots[] = {33,41,36,31};
+    static const int roots[] = {33,29,36,31};
     for (int b = 0; b < 4; ++b) {
         EXPECT(seq_step_has(&Q, 0, 16*b, roots[b]), "demo bass root bar %d", b+1);
-        EXPECT(seq_step_has(&Q, 0, 16*b+12, roots[b]+7), "demo fifth bar %d", b+1);
+        EXPECT(seq_step_has(&Q, 0, 16*b+14, roots[(b+1)&3]), "demo bass leads on from bar %d", b+1);
     }
-    EXPECT(seq_step_has(&Q, 1, 48, 60) && seq_step_has(&Q, 1, 56, 59), "demo G suspension resolves");
-    EXPECT(Q.t[0].pat[0].n == 16 && Q.t[1].pat[0].n == 13, "demo events complete");
+    EXPECT(seq_step_has(&Q, 1, 62, 71) && seq_step_has(&Q, 4, 0, 64), "demo chords");
+    EXPECT(Q.t[0].pat[0].n == 20 && Q.t[1].pat[0].n == 64 && Q.t[5].pat[0].n == 89, "demo events complete");
     new_project(0); wait_ms(300);
     select_track(0); sticky = PG_TRACKS;
     float start_bpm = Q.bpm;

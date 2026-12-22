@@ -1019,6 +1019,116 @@ static void prism_test(void)
     CHECK(v.s.prism.glass == 1 && v.s.prism.det == 0, "PRISM fresh tuning");
 }
 
+/* (3.17.2) the recorded brass (assets/brass-1.fsmp, brass-2.fsmp) in user slots: BRASS plays it, in tune, held as long as
+ * the key, slurred without a hole or a click, each player his own recording; without its pack, or during a save, no harm */
+static void brass_rec_test(void)
+{
+    static _Alignas(8) uint8_t pack[2][SMP_USR_SIZE]; static gb_sound s; static int16_t fx[GB_FX_MEM];
+    for (int k = 0; k < 2; k++) {
+        char n[40]; snprintf(n, sizeof n, "assets/brass-%d.fsmp", k + 1);
+        FILE *f = fopen(n, "rb"); CHECK(f != 0, "%s is there", n); if (!f) return;
+        size_t got = fread(pack[k], 1, SMP_USR_SIZE, f); fclose(f);
+        CHECK(got > 512 && smp_user_head_ok(pack[k]), "%s is well formed", n);
+        CHECK(got <= SMP_USR_SIZE, "%s fits a slot", n);
+    }
+    CHECK(smp_brass(0, 60) < 0, "no pack: no recording");
+    smp_user_scan(1, pack[1]);
+    CHECK(smp_brass(0, 60) < 0 && smp_brass(1, 60) >= 0, "the second pack alone: not the trumpet");
+    smp_user_scan(3, pack[0]);
+    static const int nz[5] = { 8, 3, 4, 4, 2 };
+    for (int inst = 0; inst < 5; inst++) {
+        int last = -2, n = 0;
+        for (int note = 0; note < 128; note++) { int z = smp_brass(inst, note); CHECK(z >= 0, "BRASS %d has note %d", inst, note); n += z != last; last = z; }
+        CHECK(n == nz[inst], "BRASS %d: %d zones", inst, n);
+    }
+    gb_flash_ok = 0; CHECK(smp_brass(0, 60) < 0, "a save: none"); gb_flash_ok = 1;
+    int32_t o[2 * GB_BLOCK];
+    for (int inst = 0; inst < 5; inst++) for (int pl = 0; pl < 3; pl++) for (int note = 36; note <= 88; note += 13) {
+        snd_init(&s, fx, 0); gb_patch *q = &s.trk[0].patch; gb_patch_default(q, ENG_BRASS); gb_patch_set(q, SP_E0, inst); gb_patch_set(q, SP_E6, pl); gb_patch_set(q, SP_E5, 0); gb_patch_set(q, SP_E4, 0);
+        snd_note_on(&s, 1, 0, note, 0.9f);
+        double e[4] = { 0 }; int ok = 1;
+        for (int b = 0; b < 2760; b++) { snd_render(&s, o); for (int i = 0; i < GB_BLOCK; i++) { double x = snd_last_l[i]; ok &= isfinite(x) && fabs(x) < 4; e[b / 690] += x * x; } }
+        CHECK(ok && s.v[0].s.brass.rec == 1, "BRASS %d note %d players %d: recorded, finite", inst, note, pl + 1);
+        for (int i = 1; i < 4; i++) CHECK(e[i] > 0.25 * e[1] && e[i] < 4 * e[1], "BRASS %d note %d players %d held: %.4f, %.4f", inst, note, pl + 1, e[1], e[i]);
+        if (pl) CHECK(s.v[0].s.brass.u.r[0].zone != s.v[0].s.brass.u.r[1].zone, "BRASS %d note %d: two players, two recordings", inst, note);
+        snd_note_off(&s, 1, 0, note); for (int b = 0; b < 1400; b++) snd_render(&s, o);
+        CHECK(snd_voices(&s) == 0, "BRASS %d note %d ends", inst, note);
+    }
+    /* a slurred line: the pitch it arrives at, the level through each slur, no jump of the wave beyond a held note's own */
+    snd_init(&s, fx, 0); gb_patch *q = &s.trk[0].patch; gb_patch_default(q, ENG_BRASS); gb_patch_set(q, SP_E5, 0); gb_patch_set(q, SP_E4, 0); gb_patch_set(q, SP_VOICE, VM_LEGATO);
+    static const int line[6] = { 69, 72, 74, 81, 79, 67 };
+    double held = 0, least = 1e9, step = 0, hstep = 0, prev = 0;
+    for (int k = 0; k < 6; k++) {
+        snd_note_on(&s, 1, 0, line[k], 0.8f); if (k) snd_note_off(&s, 1, 0, line[k - 1]);
+        double re[25] = { 0 }, im[25] = { 0 };
+        for (int b = 0; b < 276; b++) {
+            snd_render(&s, o); double x2 = 0;
+            for (int i = 0; i < GB_BLOCK; i++) {
+                double x = snd_last_l[i], d = fabs(x - prev); prev = x; x2 += x * x;
+                if (k && b < 40 && d > step) step = d;
+                if (b > 138 && d > hstep) hstep = d;
+                if (b >= 138) for (int c = 0; c < 25; c++) { double w = 6.283185307 * 440 * pow(2, (line[k] - 69 + (c - 12) * 0.05) / 12) / GB_SR * ((b - 138) * GB_BLOCK + i); re[c] += x * cos(w); im[c] += x * sin(w); }
+            }
+            static double av; av = b || k ? av + 0.12 * (x2 - av) : x2;
+            if (b > 138) held += av / (6 * 137); if (k && b < 60 && av < least) least = av;
+        }
+        int best = 0; for (int c = 1; c < 25; c++) if (re[c] * re[c] + im[c] * im[c] > re[best] * re[best] + im[best] * im[best]) best = c;
+        CHECK(abs(best - 12) <= 2, "BRASS slur to %d: %+d cents", line[k], (best - 12) * 5);
+        CHECK(s.v[0].s.brass.u.r[1].ended, "the note before is gone");
+    }
+    CHECK(least > 0.10 * held, "BRASS slurs without a hole: %.5f of %.5f", least, held);
+    CHECK(step < 1.6 * hstep, "BRASS slurs without a click: %.4f, held %.4f", step, hstep);
+    printf("recorded brass: least through a slur %.1f dB, step %.2f of a held note's\n", 10 * log10(least / held), step / hstep);
+    smp_user_drop(1); smp_user_drop(3);
+}
+/* BRASS: finite and level everywhere, darker when soft, nothing folded back above the harmonics that fit */
+static void brass_test(void)
+{
+    const gb_engine *e = gb_engines[ENG_BRASS];
+    CHECK(sizeof(((gb_voice *)0)->s.brass) <= sizeof(((gb_voice *)0)->s.raw), "BRASS fits a voice");
+    for (int inst = 0; inst < 5; inst++) for (int note = 12; note <= 120; note += 9) for (int pl = 0; pl < 3; pl++) {
+        float high[2], x[GB_BLOCK];
+        for (int loud = 0; loud < 2; loud++) {
+            gb_patch p; gb_patch_default(&p, ENG_BRASS); gb_patch_set(&p, SP_E0, inst); gb_patch_set(&p, SP_E6, pl); gb_patch_set(&p, SP_E1, 100);
+            gb_voice v = {0}; v.seed = 77u; v.vel = loud ? 1.0f : 0.15f;
+            gb_mod m = {0}; m.pitch = (float)note; m.dt = gb_note_hz(m.pitch) * GB_ISR; m.env0 = m.env1 = 1.0f; m.shape = 64.0f;
+            e->start(&v, &p, 1);
+            double sq = 0, pk = 0; int ok = 1;
+            int nb = pl ? 1200 : 300;                       /* (players beat: over a few beats) */
+            for (int b = 0; b < nb; b++) {
+                e->render(&v, &p, &m, x);
+                for (int i = 0; i < GB_BLOCK; i++) { if (!(x[i] > -4.0f && x[i] < 4.0f)) ok = 0; if (b >= nb / 2) { sq += x[i] * x[i]; pk = fmax(pk, fabs(x[i])); } }
+            }
+            double rms = sqrt(sq / ((double)(nb / 2) * GB_BLOCK));
+            CHECK(ok && rms > 0.08 && rms < 0.45, "BRASS %d note %d players %d: rms %.3f peak %.2f", inst, note, pl + 1, rms, pk);
+            float a = 0, all = 1e-9f;
+            for (int k = 0; k < 40; k++) { float q = v.s.brass.u.amp[k]; all += q * q; if (k >= 5) a += q * q; if ((float)(k + 1) * m.dt > 0.45f) CHECK(q == 0.0f, "BRASS harmonic %d of note %d above the band", k + 1, note); }
+            high[loud] = a / all;
+        }
+        if (note >= 48 && note <= 75) CHECK(high[1] > high[0] || inst > 2, "BRASS %d note %d: louder is brighter (%.5f, %.5f)", inst, note, high[0], high[1]);
+    }
+    /* a held note lives (each harmonic moves, none runs away); a slur dips and comes back, on the new pitch */
+    gb_patch p; gb_patch_default(&p, ENG_BRASS); gb_patch_set(&p, SP_E1, 100); gb_patch_set(&p, SP_E5, 0);
+    gb_voice v = {0}; v.seed = 91u; v.vel = 0.8f; v.pitch_tgt = 69.0f;
+    gb_mod m = {0}; m.env0 = m.env1 = 1.0f; m.shape = 64.0f;
+    float x[GB_BLOCK], lo[6], hi[6]; double held = 0, dip = 1e9, back = 0;
+    for (int k = 0; k < 6; k++) { lo[k] = 1e9f; hi[k] = 0.0f; }
+    e->start(&v, &p, 1);
+    for (int b = 0; b < 2400; b++) {
+        if (b == 2000) v.pitch_tgt = 74.0f;
+        m.pitch = v.pitch_tgt; m.dt = gb_note_hz(m.pitch) * GB_ISR;
+        e->render(&v, &p, &m, x);
+        double e4 = 0; for (int i = 0; i < GB_BLOCK; i++) e4 += x[i] * x[i];
+        static double w[8]; w[b & 7] = e4; double sm = 0; for (int i = 0; i < 8; i++) sm += w[i];
+        if (b < 2000) for (int k = 0; k < 8; k++) CHECK(abs(v.s.brass.live[k]) < 120, "BRASS walk %d stays inside: %d", k, v.s.brass.live[k]);
+        if (b >= 400 && b < 2000) { held += sm / 1600.0; for (int k = 0; k < 6; k++) { lo[k] = fminf(lo[k], v.s.brass.u.amp[k]); hi[k] = fmaxf(hi[k], v.s.brass.u.amp[k]); } }
+        if (b >= 2005 && b < 2030) dip = fmin(dip, sm);
+        if (b >= 2200) back += sm / 200.0;
+    }
+    for (int k = 0; k < 6; k++) CHECK(hi[k] > lo[k] * 1.2f && hi[k] < lo[k] * 8.0f, "BRASS harmonic %d of a held note moves: %.4f .. %.4f", k + 1, lo[k], hi[k]);
+    CHECK(dip < 0.6 * held && dip > 0.05 * held && back > 0.5 * held && back < 2.0 * held, "BRASS slur: held %.3f, dip %.3f, after %.3f", held, dip, back);
+}
+
 static void usb_pcm_test(void)
 {
     CHECK(gb_usb_pcm24(NAN) == 0 && gb_usb_pcm24(INFINITY) == 0 &&
@@ -1108,22 +1218,99 @@ static void route_test(void)
     CHECK(!bad, "stale filter history after quiet load");
 }
 
-static double speaker_harmonic(int hz)
+/* Feed the real strip with known peaks, independent of preset tuning. */
+static void limiter_bus(void)
+{
+    reset();
+    sm_jump(&S.master, 1.0f);
+    sm_jump(&S.trk[0].level, 1.0f);
+    memset(&dbg_bus, 0, sizeof dbg_bus);
+    dbg_bus.live = 1;
+    dbg_bus.pk[0] = 4;
+}
+
+static void limiter_test(void)
+{
+    /* A sustained bass on the left should not modulate a quiet signal
+     * on the right. Run long enough to sample different block offsets. */
+    const int notes[] = {30, 41, 55, 82};
+    for (int j = 0; j < 4; j++) {
+        limiter_bus();
+        float lo = 1, hi = 0;
+        for (int b = 0; b < 400; ++b) {
+            for (int n = 0; n < GB_BLOCK; ++n) {
+                dbg_bus.l[0][n] = 2.0f * sin(6.283185307179586*notes[j]*(b*GB_BLOCK+n)/GB_SR);
+                dbg_bus.r[0][n] = 0.25f;
+            }
+            snd_mix(&S, &dbg_bus, 0, out);
+            if (b < 100) continue;
+            for (int n = 0; n < GB_BLOCK; ++n) {
+                lo = fminf(lo, snd_last_r[n]);
+                hi = fmaxf(hi, snd_last_r[n]);
+            }
+        }
+        CHECK(lo > 0.10f && hi < 0.12f && hi-lo < 0.00005f,
+              "gain ripple under %d Hz bass: %.7f .. %.7f", notes[j], lo, hi);
+    }
+
+    /* Either channel can lead. Check all possible arrival times. */
+    int bad = 0;
+    for (int side = 0; side < 2; ++side) for (int at = 0; at < GB_BLOCK; ++at) {
+        limiter_bus();
+        float *hot = side ? dbg_bus.r[0] : dbg_bus.l[0];
+        float *quiet = side ? dbg_bus.l[0] : dbg_bus.r[0];
+        hot[at] = 3;
+        for (int i = 0; i < GB_BLOCK; ++i) quiet[i] = -0.75f;
+        snd_mix(&S, &dbg_bus, 0, out);
+        float l = side ? snd_last_r[at] : snd_last_l[at];
+        float r = side ? snd_last_l[at] : snd_last_r[at];
+        bad += !(l > 0.89f && l < 0.97501f && fabsf(l*0.25f+r) < 1e-6f);
+        for (int i = at+1; i < GB_BLOCK; ++i)
+            bad += abs(out[2*i+1-side]) > abs(out[2*i-1-side])+1;
+    }
+    CHECK(!bad, "stereo balance or gain rebound on short hits: %d", bad);
+    float gain = S.lim_gain;
+    memset(&dbg_bus, 0, sizeof dbg_bus);
+    snd_mix(&S, &dbg_bus, 0, out);
+    CHECK(S.lim_gain == gain, "gain released during hold");
+    dbg_bus.live = 1; dbg_bus.pk[0] = dbg_bus.l[0][0] = 4;
+    snd_mix(&S, &dbg_bus, 0, out);
+    CHECK(S.lim_gain < gain && snd_last_l[0] <= 0.97501f, "stronger hit during hold");
+    run(350, 0, 0);
+    CHECK(S.lim_gain > 0.99f, "limiter failed to recover");
+
+    /* A low-cut filter can overshoot even when its input is in range. */
+    limiter_bus();
+    S.lowcut = 1;
+    int peak = 0;
+    for (int b = 0; b < 40; ++b) {
+        for (int i = 0; i < GB_BLOCK; ++i) dbg_bus.l[0][i] = b < 20 ? 1.15f : -1.15f;
+        snd_mix(&S, &dbg_bus, 0, out);
+        for (int i = 0; i < GB_BLOCK; ++i) if (abs(out[2*i]) > peak) peak = abs(out[2*i]);
+    }
+    CHECK(peak > 7400000 && peak < 8180000, "low-cut overshoot: %d", peak);
+}
+
+static double speaker_harmonic(int hz, int order, double level)
 {
     float state[SPEAKER_STATE] = {0};
     double real = 0, imag = 0;
     int bad = 0;
-    for (int i = 0; i < GB_SR; ++i) {
-        double phase = 6.283185307179586 * hz * i / GB_SR;
-        out[0] = out[1] = (int32_t)(838860.7 * sin(phase));
-        snd_speaker(out, 1, state, 0);
-        if (out[0] != out[1] || abs(out[0]) > 4194304) ++bad;
-        if (i >= GB_SR / 2) {
-            real += out[0] * cos(2 * phase);
-            imag += out[0] * sin(2 * phase);
+    int32_t pcm[2*OUTPUT_FRAMES];
+    double step = 6.283185307179586 * hz / GB_SR;
+    /* Use the hardware buffer size and integrate over whole periods. */
+    for (int i = 0; i < 2*GB_SR; i += OUTPUT_FRAMES) {
+        for (int n = 0; n < OUTPUT_FRAMES; ++n)
+            pcm[2*n] = pcm[2*n+1] = (int32_t)(8388607 * level * sin(step*(i+n)));
+        snd_speaker(pcm, OUTPUT_FRAMES, state, 0);
+        for (int n = 0; n < OUTPUT_FRAMES; ++n) {
+            if (pcm[2*n] != pcm[2*n+1] || abs(pcm[2*n]) > 4194304) ++bad;
+            if (i+n < GB_SR || i+n >= 2*GB_SR) continue;
+            real += pcm[2*n] * cos(order*step*(i+n));
+            imag += pcm[2*n] * sin(order*step*(i+n));
         }
     }
-    double harmonic = sqrt(real*real + imag*imag) * 4 / GB_SR / 8388607;
+    double harmonic = sqrt(real*real + imag*imag) * 2 / GB_SR / 8388607;
     CHECK(!bad, "speaker stereo and peak bounds");
     return harmonic;
 }
@@ -1131,10 +1318,14 @@ static double speaker_harmonic(int hz)
 static void speaker_test(void)
 {
     float state[SPEAKER_STATE] = {0};
-    double bass = speaker_harmonic(55), lead = speaker_harmonic(440);
-    printf("Speaker 2nd harmonic, 55 Hz %.6f, 440 Hz %.6f\n", bass, lead);
+    double bass = speaker_harmonic(55, 2, 0.1), lead = speaker_harmonic(440, 2, 0.1);
+    double fourth = speaker_harmonic(55, 4, 0.1), sixth = speaker_harmonic(55, 6, 0.1);
+    printf("Speaker 55 Hz H2 %.6f H4 %.6f H6 %.6f, 440 Hz H2 %.6f\n", bass, fourth, sixth, lead);
     CHECK(bass > 0.034 && bass < 0.04, "speaker bass harmonic");
-    CHECK(lead < 0.002 && speaker_harmonic(1000) < 0.0001, "speaker added too much upper octave");
+    CHECK(fourth < 0.12*bass && sixth < 0.04*bass, "speaker bass buzz");
+    CHECK(lead < 0.0006 && speaker_harmonic(1000, 2, 0.1) < 0.00001, "speaker added too much upper octave");
+    double soft = speaker_harmonic(55, 2, 0.02), loud = speaker_harmonic(55, 2, 0.4);
+    CHECK(soft > 0.009 && soft < 0.011 && loud > 0.059 && loud < 0.067, "speaker dynamics");
     memset(state, 0, sizeof state);
     out[0] = 8388607; out[1] = -8388607;
     snd_speaker(out, 1, state, 0);
@@ -1180,10 +1371,119 @@ static void allocation_test(void)
     CHECK(S.v[0].track == 0 && (S.v[1].track == 3 || S.v[2].track == 3), "thin chord before solo");
 }
 
+/* (3.16) the curve between decoded samples: what is recorded passes, its images do not */
+static void curve_test(void)
+{
+    static const double F[4] = { 0.1, 0.3, 0.4, 0.4 };
+    double worst = 0.0;
+    for (int j = 0; j < 4; j++) {
+        /* a sine at F of the material's rate, read 4 times as fine; j 3: the straight line of the noisy drums */
+        double re = 0, im = 0, ire = 0, iim = 0; int N = 4000;
+        for (int i = 0; i < N; i++) {
+            int k = i / 4; int16_t h[6];
+            for (int q = 0; q < 6; q++) h[q] = (int16_t)lrint(20000.0 * sin(6.283185307179586 * F[j] * (k + q - 2)));
+            smp_curve c = j == 3 ? smp_fit_air(h) : smp_fit(h);
+            double y = smp_at(&c, (float)(i & 3) * 0.25f) * 32768.0 / 20000.0, a = 6.283185307179586 * F[j] * i / 4.0, b = 6.283185307179586 * (1.0 - F[j]) * i / 4.0;
+            if (j < 3 && !(i & 3)) worst = fmax(worst, fabs(y * 20000.0 - h[2]));
+            re += y * sin(a); im += y * cos(a); ire += y * sin(b); iim += y * cos(b);
+        }
+        double g = 20 * log10(2 * sqrt(re * re + im * im) / N), im_ = 20 * log10(2 * sqrt(ire * ire + iim * iim) / N + 1e-9);
+        printf("  curve at %.1f of the rate: %+.1f dB, its image %.1f dB\n", F[j], g, im_);
+        if (j < 3) CHECK(g > -1.5 && g < 0.7 && im_ < -22.0, "sample curve %.1f: %.2f, image %.2f", F[j], g, im_);
+        else CHECK(g > -4.2 && g < -3.0 && im_ > -14.0, "the noisy drums' line: %.2f, image %.2f", g, im_);
+    }
+    CHECK(worst < 0.01, "the curve moves the recorded samples: %f", worst);
+}
+/* (3.16) in tune together: a detuned pair lies around its note, and each factory recording sounds its key */
+static double tone(const float *x, int n, double hz)
+{
+    double re = 0, im = 0;
+    for (int i = 0; i < n; i++) { double a = 6.283185307179586 * hz * i / GB_SR, w = 0.5 - 0.5 * cos(6.283185307179586 * i / n); re += w * x[i] * cos(a); im += w * x[i] * sin(a); }
+    return sqrt(re * re + im * im) / n;
+}
+static double centre(int eng, int e0, int e1, int v1, int e2, int v2, int e3, int v3, int note, int oct)
+{
+    enum { NB = 1000, SKIP = 60 }; static float x[NB * GB_BLOCK]; int32_t o[GB_BLOCK * 2];
+    reset(); gb_patch *p = &S.trk[1].patch; gb_patch_default(p, eng); gb_patch_set(p, SP_E0, e0);
+    if (e1 >= 0) gb_patch_set(p, SP_E0 + e1, v1);
+    if (e2 >= 0) gb_patch_set(p, SP_E0 + e2, v2);
+    if (e3 >= 0) gb_patch_set(p, SP_E0 + e3, v3);
+    sm_jump(&S.trk[1].send_dly, 0.0f); sm_jump(&S.trk[1].send_rev, 0.0f); sm_jump(&S.trk[1].send_cho, 0.0f);
+    snd_note_on(&S, GB_OWNER(OWN_KEY, 0), 1, note, 0.8f);
+    for (int b = 0; b < NB + SKIP; b++) { snd_render(&S, o); if (b >= SKIP) for (int n = 0; n < GB_BLOCK; n++) x[(b - SKIP) * GB_BLOCK + n] = snd_last_l[n]; }
+    double e = 0, c = 0, f = 440.0 * pow(2.0, (note - 69) / 12.0 + oct);
+    for (int k = -60; k <= 60; k += 2) { double a = tone(x, NB * GB_BLOCK, f * pow(2.0, k / 1200.0)); e += a * a; c += a * a * k; }
+    return e > 0 ? c / e : 99.0;
+}
+static void tuning_test(void)
+{
+    double va = centre(ENG_VA, 3, 1, 30, 2, 64, -1, 0, 69, 0), pd = centre(ENG_PD, 0, 4, 30, -1, 0, -1, 0, 69, 0);
+    printf("  a pair 30 cents apart lies at %+.1f (ANALOG), %+.1f (PHASE) cents\n", va, pd);
+    CHECK(fabs(va) < 2.0, "ANALOG's pair off its note: %.1f cents", va);
+    CHECK(fabs(pd) < 2.0, "PHASE's pair off its note: %.1f cents", pd);
+    static const int8_t K[4][3] = { { 0, 60, 0 }, { 1, 66, -2 }, { 2, 72, 0 }, { 3, 76, 0 } };   /* set, key, the octave it is heard in */
+    for (int i = 0; i < 4; i++) { double c = centre(ENG_SAMPLE, K[i][0], -1, 0, -1, 0, -1, 0, K[i][1], K[i][2]); CHECK(fabs(c) < 5.0, "set %d, key %d: %.1f cents off", K[i][0], K[i][1], c); }
+}
+/* (3.16) the reverb: its side, its low cut, FREEZE, the longest tail, silence at the end */
+void fx_render(gb_sound *s, const float *dl, const float *dr, const float *rl, const float *rr, float *ol, float *or_);
+static double rev_run(int kind, int blocks, int from, double *left, double *right)
+{
+    float z[GB_BLOCK] = { 0 }; double l2 = 0, r2 = 0, pk = 0; uint32_t sd = 7;
+    for (int b = 0; b < blocks; b++) {
+        float il[GB_BLOCK], ir[GB_BLOCK], ol[GB_BLOCK] = { 0 }, or_[GB_BLOCK] = { 0 };
+        for (int n = 0; n < GB_BLOCK; n++) {
+            float x = kind == 0 ? (b < 30 ? 0.4f * gb_noise(&sd) : 0.0f) : (float)(0.3 * sin(6.283185307179586 * kind * (b * GB_BLOCK + n) / GB_SR));
+            il[n] = x; ir[n] = kind == 0 ? 0.0f : x;
+        }
+        fx_render(&S, z, z, il, ir, ol, or_);
+        for (int n = 0; n < GB_BLOCK; n++) {
+            pk = fmax(pk, fmax(fabs(ol[n]), fabs(or_[n])));
+            if (b >= from) { l2 += ol[n] * ol[n]; r2 += or_[n] * or_[n]; }
+        }
+    }
+    *left = sqrt(l2 / ((blocks - from) * GB_BLOCK)); *right = sqrt(r2 / ((blocks - from) * GB_BLOCK));
+    return pk;
+}
+static void reverb_test(void)
+{
+    double l, r;
+    reset(); rev_run(0, 34, 0, &l, &r);
+    CHECK(l > 1.4 * r, "a sound on the left starts on the left: %.4f / %.4f", l, r);
+    double low = 0, mid = 0;                                   /* (several notes: one alone may sit on a resonance) */
+    for (int f = 26; f <= 50; f += 4) { reset(); rev_run(f, 1000, 600, &l, &r); low += l * l + r * r; }
+    for (int f = 400; f <= 640; f += 40) { reset(); rev_run(f, 1000, 600, &l, &r); mid += l * l + r * r; }
+    printf("reverb: 26..50 Hz %.1f dB against 400..640 Hz\n", 10 * log10(low / mid));
+    CHECK(low < 0.16 * mid, "reverb low cut: %.3f", low / mid);
+    reset(); S.rev_fb = 0.97f; S.rev_damp = 0.0f;
+    double pk = rev_run(0, 7000, 6900, &l, &r);
+    CHECK(pk < 4.0 && l < 0.05, "the longest reverb grows: peak %.3f, rms %.5f", pk, l);
+    reset(); rev_run(0, 200, 199, &l, &r);
+    S.freeze = 1;
+    float z[GB_BLOCK] = { 0 }; double e0 = 0, e1 = 0;
+    for (int b = 0; b < 1400; b++) {
+        float ol[GB_BLOCK] = { 0 }, or_[GB_BLOCK] = { 0 };
+        fx_render(&S, z, z, z, z, ol, or_);
+        for (int n = 0; n < GB_BLOCK; n++) { double e = ol[n] * ol[n] + or_[n] * or_[n]; if (b < 200) e0 += e; else if (b >= 1200) e1 += e; }
+    }
+    S.freeze = 0;
+    printf("  FREEZE: %.1f dB after 2 s\n", 10 * log10(e1 / e0));
+    CHECK(S.rev_depth < 0.02f && e1 > e0 * 0.1, "FREEZE does not hold: %.3f", e1 / e0);
+    int silent = 1;
+    for (int b = 0; b < 14000; b++) {
+        float ol[GB_BLOCK] = { 0 }, or_[GB_BLOCK] = { 0 };
+        fx_render(&S, z, z, z, z, ol, or_);
+        if (b > 13900) for (int n = 0; n < GB_BLOCK; n++) if (ol[n] != 0.0f || or_[n] != 0.0f) silent = 0;
+    }
+    CHECK(silent, "the reverb never falls silent");
+}
+
 int main(void)
 {
     smp_bank_load("assets/samples-bt.bin");
-    speaker_test(); route_test(); allocation_test(); prism_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
+    curve_test();
+    tuning_test(); reverb_test();
+    limiter_test();
+    speaker_test(); route_test(); allocation_test(); prism_test(); brass_test(); brass_rec_test(); usb_pcm_test(); owner_test(); retrig_test(); zipper_test(); steal_test(); guard_test(); pitch_test(); unison_test(); output_test(); split_test(); lfo_test(); mono_test(); master_test(); punch_test(); grain_test(); kits_test(); tfx_test(); fm6_bank_test(); usr_test(); slice_test(); texture_test(); engines_test(); drum_level_test();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

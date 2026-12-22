@@ -281,32 +281,40 @@ GB_HOT static int smp_kit_render(gb_voice *v, float *out)
     const uint8_t *d = smp_zone_data(v->s.dsmp.zone) + z->off;
     int kit = v->s.dsmp.kit, pr = v->s.dsmp.pred, ix = v->s.dsmp.idx, end = 0;
     uint32_t pos = v->s.dsmp.pos;
-    float fr = v->s.dsmp.frac, s0 = v->s.dsmp.s0, s1 = v->s.dsmp.s1, st = v->s.dsmp.step, lp = v->s.dsmp.lp, env = v->s.dsmp.env;
+    float fr = v->s.dsmp.frac, st = v->s.dsmp.step, lp = v->s.dsmp.lp, env = v->s.dsmp.env;
     float denv = v->s.dsmp.denv, dkf = v->s.dsmp.dkf, g = v->s.dsmp.gain;
+    int16_t *h = v->s.dsmp.h;
+    int need = pos ? 0 : 2;                                      /* (its start: the curve looks two samples ahead) */
+    int air = (0x397C >> (v->note & 15)) & 1;                    /* SNARE CLAP HATS SNARE 2 CRASH RIDE SHAKER */
+    smp_curve c = smp_curve_of(h, air);
     for (int i = 0; i < GB_BLOCK; i++) {
-        if (end) break;
         fr += st;
-        while (fr >= 1.0f) {
-            fr -= 1.0f; s0 = s1;
-            if (pos >= z->n) { end = 1; break; }
-            uint32_t b = d[pos >> 1], c = (pos & 1u) ? b >> 4 : b & 15u;
-            int step = smp_ima_step[ix], vd = step >> 3;
-            if (c & 4u) vd += step;
-            if (c & 2u) vd += step >> 1;
-            if (c & 1u) vd += step >> 2;
-            pr += (c & 8u) ? -vd : vd; pr = pr < -32768 ? -32768 : pr > 32767 ? 32767 : pr;
-            ix += smp_ima_idx[c & 7u]; ix = ix < 0 ? 0 : ix > 88 ? 88 : ix;
-            s1 = (float)pr * (1.0f / 32768.0f); pos++;
+        if (fr >= 1.0f || need) {
+            while (fr >= 1.0f || need) {
+                if (need) need--; else fr -= 1.0f;
+                if (pos >= z->n + 2u) { end = 1; break; }
+                if (pos >= z->n) { smp_push(h, 0); pos++; continue; }
+                uint32_t b = d[pos >> 1], q = (pos & 1u) ? b >> 4 : b & 15u;
+                int step = smp_ima_step[ix], vd = step >> 3;
+                if (q & 4u) vd += step;
+                if (q & 2u) vd += step >> 1;
+                if (q & 1u) vd += step >> 2;
+                pr += (q & 8u) ? -vd : vd; pr = pr < -32768 ? -32768 : pr > 32767 ? 32767 : pr;
+                ix += smp_ima_idx[q & 7u]; ix = ix < 0 ? 0 : ix > 88 ? 88 : ix;
+                smp_push(h, pr); pos++;
+            }
+            if (end) break;
+            c = smp_curve_of(h, air);
         }
-        if (end) break;
-        float s = (s0 + (s1 - s0) * fr) * g;
+        float s = smp_at(&c, fr) * g;
         if (kit == 1) { lp += (s - lp) * 0.25f; s = lp; }                             /* DEEP: darker */
         else if (kit == 4) { lp += (s - lp) * 0.5f; s = (float)(int32_t)(lp * 128.0f + (lp < 0.0f ? -0.999f : 0.0f)) * (1.0f / 128.0f); }   /* DUST */
         else if (kit == 2) { s *= env; env -= env * (1.0f / 2048.0f) + (1.0f / 32768.0f); if (env <= 0.0f) end = 1; }   /* TIGHT */
         if (dkf < 1.0f) { s *= denv; denv *= dkf; if (denv < 2.5e-4f) end = 1; }
         out[i] = s;
+        if (end) break;
     }
-    v->s.dsmp.pos = pos; v->s.dsmp.pred = (int16_t)pr; v->s.dsmp.idx = (uint8_t)ix; v->s.dsmp.frac = fr; v->s.dsmp.s0 = s0; v->s.dsmp.s1 = s1;
+    v->s.dsmp.pos = pos; v->s.dsmp.pred = (int16_t)pr; v->s.dsmp.idx = (uint8_t)ix; v->s.dsmp.frac = fr;
     v->s.dsmp.lp = gb_flush(lp); v->s.dsmp.env = env; v->s.dsmp.denv = denv; v->s.dsmp.ended = (uint8_t)end;
     return !end;
 }

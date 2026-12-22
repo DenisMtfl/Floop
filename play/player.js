@@ -15,6 +15,73 @@ function post(type,id,value) {
   if(type==='button'&&id===10&&value)$('listen').textContent='Play / Stop';
   worker.postMessage({type,id,value});
 }
+// Projects outlive the page: one flash image for each release, in IndexedDB.
+// Private windows may refuse it. The synth then starts blank, as before.
+const store={
+  open(){return this.db??=new Promise((done,fail)=>{
+    const req=indexedDB.open('floop',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('flash');
+    req.onsuccess=()=>done(req.result);
+    req.onerror=()=>fail(req.error);
+  });},
+  async run(mode,work){
+    const tx=(await this.open()).transaction('flash',mode), req=work(tx.objectStore('flash'));
+    return new Promise((done,fail)=>{
+      tx.oncomplete=()=>done(req.result);
+      tx.onerror=tx.onabort=()=>fail(tx.error);
+    });
+  }
+};
+async function savedFlash(tag){
+  try{return await store.run('readonly',s=>s.get(tag));}catch{return null;}
+}
+async function keepFlash(tag,flash){
+  try{await store.run('readwrite',s=>s.put(flash,tag));}
+  catch{status('Could not store the project in this browser.','error');}
+}
+$('forget').onclick=async()=>{
+  if(!confirm('Delete every project saved in this browser? This cannot be undone.'))return;
+  try{await store.run('readwrite',s=>s.clear());$('help').close();loadRelease();}
+  catch{status('Could not delete the saved projects.','error');}
+};
+
+// The recorder takes the samples as rendered, before the page volume.
+let take=null;
+function wavFile(chunks){
+  const bytes=chunks.reduce((n,c)=>n+c.byteLength,0), head=new DataView(new ArrayBuffer(44));
+  const text=(at,s)=>{for(let i=0;i<4;i++)head.setUint8(at+i,s.charCodeAt(i));};
+  text(0,'RIFF');head.setUint32(4,36+bytes,true);text(8,'WAVE');text(12,'fmt ');
+  head.setUint32(16,16,true);head.setUint16(20,1,true);head.setUint16(22,2,true);
+  head.setUint32(24,44100,true);head.setUint32(28,176400,true);
+  head.setUint16(32,4,true);head.setUint16(34,16,true);text(36,'data');head.setUint32(40,bytes,true);
+  return new Blob([head,...chunks],{type:'audio/wav'});
+}
+function record(on){
+  $('wav').setAttribute('aria-pressed',String(on));
+  if(on){take={chunks:[],frames:0,shown:-1};return;}
+  const done=take;
+  take=null;
+  $('wav').textContent='Record WAV';
+  if(!done?.frames)return;
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(wavFile(done.chunks));
+  link.download='floop-'+new Date().toISOString().slice(0,19).replace(/[T:]/g,'-')+'.wav';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
+function capture(data){
+  if(!take)return;
+  take.chunks.push(data);
+  take.frames+=data.length/2;
+  const s=Math.floor(take.frames/44100);
+  if(s!==take.shown){
+    take.shown=s;
+    $('wav').textContent='Stop '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  }
+  if(s>=600)record(false);
+}
+$('wav').onclick=()=>{if(!take)audio(true);record(!take);};
+
 function audioLabel() {
   $('sound').textContent=muted?'Enable audio':'Mute';
   $('sound').setAttribute('aria-pressed',String(!muted));
@@ -30,7 +97,7 @@ function audio(enable=true) {
     }
     if(context.state!=='running') context.resume().catch(()=>status('Tap Enable audio to resume.','error'));
     muted=!enable;
-    gain.gain.setTargetAtTime(muted?0:.55,context.currentTime,.009);
+    gain.gain.setTargetAtTime(muted?0:hot?.95:1.9,context.currentTime,.009);
     audioLabel();
   } catch { status('Audio unavailable. Try a current browser.','error'); }
 }
@@ -80,9 +147,16 @@ function pump(){
   }
 }
 setInterval(pump,7);
+// The firmware leaves its DAC 6 dB of room. The page gives them back, unless a release goes above half scale.
+let hot=false;
 function schedule(data) {
   pending--;
   if(context?.state!=='running'||document.hidden)return;
+  if(!hot&&data.some(x=>x>16900||x< -16900)){
+    hot=true;
+    if(!muted)gain.gain.setTargetAtTime(.95,context.currentTime,.002);
+  }
+  if(take)capture(hot?data:data.map(x=>x*1.9));
   const buffer=context.createBuffer(2,data.length/2,44100);
   for(let c=0;c<2;c++) {
     const out=buffer.getChannelData(c);
@@ -97,6 +171,7 @@ function schedule(data) {
 }
 
 function stop() {
+  record(false);
   clearTimeout(watchdog);
   showSteps(null);
   showNotes(null);
@@ -116,31 +191,66 @@ function stop() {
   $('listen').textContent='▶  Play demo';
   drawLights(new Uint8Array(41));
   device.setAttribute('aria-busy','true');
-  $('sound').disabled=$('listen').disabled=true;
+  $('sound').disabled=$('listen').disabled=$('wav').disabled=true;
   display.clearRect(0,0,240,240);
 }
 function fail(message) {
   stop();
   status(message+' Choose another release or restart.','error');
 }
+// The page can carry its modules (scripts/build-local.py) or fetch them.
+const local=window.FLOOP_LOCAL;
+async function unpack(text){
+  const packed=await (await fetch('data:application/octet-stream;base64,'+text)).blob();
+  return new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+async function moduleBytes(item){
+  if(item.data)return unpack(item.data);
+  const res=await fetch('./modules/'+item.file,{signal:AbortSignal.timeout(30000)});
+  if(!res.ok)throw Error('Release unavailable.');
+  const bytes=await res.arrayBuffer();
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+  if(hex!==item.sha256)throw Error('Firmware checksum failed.');
+  return bytes;
+}
+const number=item=>item.tag.replace(/^v|-BT-USB-.*/g,'');
+let comparing=!!local, heard=0;
+function older(){return releases[select.selectedIndex+1];}
+function hear(i){
+  heard=i;
+  $('hearA').setAttribute('aria-pressed',String(!i));
+  $('hearB').setAttribute('aria-pressed',String(!!i));
+}
+function choose(i){
+  if(!ready||$('ab').hidden)return;
+  hear(i);
+  worker.postMessage({type:'select',id:i});
+  status('You hear '+$(i?'hearB':'hearA').textContent+'. Press X to switch.','on');
+}
+$('hearA').onclick=()=>choose(0);
+$('hearB').onclick=()=>choose(1);
+$('compare').onclick=()=>{comparing=!comparing;loadRelease();};
 async function loadRelease(){
   const item=releases[select.selectedIndex];
   if(!item)return;
   const seq=++epoch;
   stop();
+  hot=false;
   $('restart').disabled=false;
   $('download').href='https://github.com/DenisMtfl/Floop/releases/tag/'+encodeURIComponent(item.tag);
   history.replaceState(null,'','#'+encodeURIComponent(item.tag));
   status('Loading '+item.tag+'…');
   try {
-    const res=await fetch('./modules/'+item.file,{signal:AbortSignal.timeout(30000)});
-    if(!res.ok)throw Error('Release unavailable.');
-    const bytes=await res.arrayBuffer();
-    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    const rival=comparing?older():null;
+    const [bytes,other,flash]=await Promise.all([moduleBytes(item),rival&&moduleBytes(rival),savedFlash(item.tag)]);
     if(seq!==epoch)return;
-    const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
-    if(hex!==item.sha256)throw Error('Firmware checksum failed.');
-    worker=new Worker('./engine.js?v=384');
+    $('compare').hidden=!older();
+    $('compare').setAttribute('aria-pressed',String(!!rival));
+    $('ab').hidden=$('duelTip').hidden=!rival;
+    if(rival){$('hearA').textContent=number(item);$('hearB').textContent=number(rival);}
+    hear(0);
+    worker=new Worker(local?URL.createObjectURL(new Blob([local.engine],{type:'text/javascript'})):'./engine.js?v=3174');
     worker.onerror=()=>{if(seq===epoch)fail('Could not start the emulator.');};
     worker.onmessage=({data})=>{
       if(seq!==epoch)return;
@@ -151,7 +261,7 @@ async function loadRelease(){
         $('stepMode').hidden=!data.easy;
         hasRoll=data.notes;
         device.setAttribute('aria-busy','false');
-        $('sound').disabled=$('listen').disabled=false;
+        $('sound').disabled=$('listen').disabled=$('wav').disabled=false;
         master=Math.max(0,Math.min(1023,data.master));
         knobs[7].label(master);
         status('Ready · Play a key or start the demo.','on');
@@ -163,9 +273,10 @@ async function loadRelease(){
         knobs[1].tempo(data.bpm);
         drawLights(data.lights);
       } else if(data.type==='audio')schedule(data.audio);
+      else if(data.type==='flash')keepFlash(item.tag,data.flash);
     };
     watchdog=setTimeout(()=>fail('Startup timed out.'),10000);
-    worker.postMessage({type:'load',bytes},[bytes]);
+    worker.postMessage({type:'load',bytes,other,flash},other?[bytes,other]:[bytes]);
   }catch(e){if(seq===epoch)fail(e.message);}
 }
 $('restart').onclick=loadRelease;
@@ -425,6 +536,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('help').open)zoomLCD(false);
   if(e.ctrlKey||e.altKey||e.metaKey||$('help').open||e.target===select)return;
   // Space always controls transport. Enter activates a focused step.
+  if(e.key.toUpperCase()==='X'&&!e.repeat&&!$('ab').hidden){e.preventDefault();return choose(1-heard);}
   const key=shortcuts.get(e.key.toUpperCase());
   if(e.code==='Space'||key) {
     e.preventDefault();
@@ -486,9 +598,12 @@ async function refreshCatalog(){
   if(catalogBusy || document.hidden)return;
   catalogBusy=true;
   try {
-    const response=await fetch('./releases.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('Release catalog unavailable');
-    const items=await response.json();
+    let items=window.FLOOP_LOCAL?.releases;
+    if(!items){
+      const response=await fetch('./releases.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw Error('Release catalog unavailable');
+      items=await response.json();
+    }
     if(!Array.isArray(items)||!items.length||items.some(x=>!x||typeof x.tag!=='string'||
       typeof x.file!=='string'||!x.file.endsWith('.rfm1')||!/^[a-f0-9]{64}$/.test(x.sha256)))
       throw Error('Invalid release catalog');

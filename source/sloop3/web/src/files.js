@@ -6,7 +6,7 @@ words({
   quality: 'quality', quals: ['AUTO', '22 kHz', '16 kHz', '11 kHz'], smpRec: '● RECORD', smpRecStop: '■ STOP', noMic: 'No audio input: ', rev: 'REVERSE', wav: '⇩ WAV',
   brkAuto: 'AUTO', brkUpTo: 'up to', brkGrid: 'GRID', brkSnap: 'SNAP 1/16', brkClear: 'CLEAR', bars: 'bars', slicesN: ' slices', max16: '16 slices at most.',
   after: 'Once sent:', onTrk: 'put it on', slcTag: ' · SLICE', padTag: ' · pads (kit)', kitWord: 'kit', patOn: 'the break as its pattern', tempoOn: 'its tempo', surePat: 'And replace the notes of the pattern playing on {t}?', brkDone: 'Ready: {t} plays the break ({how}, USR{k}): press PLAY.',
-  root: 'root note', sname: 'name', norm: 'normalize', smpSure: 'Replace slot USR{k} on the FM-1?', smpDone: 'Sample sent: USR', tooLong: 'Too long: cut at ', sec: ' s', emptySlot: 'empty',
+  root: 'root note', sname: 'name', norm: 'normalize', smpSure: 'Replace slot USR{k} on the FM-1?', smpDone: 'Sample sent: USR', brass: 'REAL BRASS → USR3+4', brassSure: 'Put the recorded brass (trumpet, muted trumpet, trombone, horn, tuba) into USR3 and USR4? What is there now is replaced: {s}. The BRASS sounds then play the recordings.', brassDone: 'The recorded brass is on the FM-1: every BRASS sound plays it now.', tooLong: 'Too long: cut at ', sec: ' s', emptySlot: 'empty',
   zones: ' zone(s)', start: 'START', end: 'END', lstart: 'LOOP', hearIt: '▶ hear', stopIt: '■', files: ' file(s)', noAudio: 'This file could not be read as audio: ',
   projTitle: 'Your project', projHelp: 'The FM-1 keeps one project, at its fullest (8 patterns of up to 128 steps on every track, each its own sound). Keep the others here, as files.\n⇩ FILE: the project saved on the FM-1. ⇧ FILE: a file in its place (what was there is replaced), then opened. OPEN: the saved one again (what is not saved is lost).\nTHE PROJECT NOW: as it is, even unsaved. BACKUP: the project and your sounds in one file; RESTORE writes them back.',
   cur: 'saved', used: 'saved', emptyP: 'nothing saved yet', dl: '⇩ file', up: '⇧ file', openP: 'OPEN', now: '⇩ THE PROJECT NOW', backup: 'BACKUP ALL', restore: 'RESTORE…',
@@ -19,7 +19,7 @@ words({
   quality: 'qualité', quals: ['AUTO', '22 kHz', '16 kHz', '11 kHz'], smpRec: '● ENREGISTRER', smpRecStop: '■ STOP', noMic: 'Pas d\'entrée audio : ', rev: 'INVERSER', wav: '⇩ WAV',
   brkAuto: 'AUTO', brkUpTo: 'jusqu\'à', brkGrid: 'GRILLE', brkSnap: 'CALER 1/16', brkClear: 'EFFACER', bars: 'mesures', slicesN: ' tranches', max16: '16 tranches au plus.',
   after: 'Une fois envoyé :', onTrk: 'le mettre sur', slcTag: ' · SLICE', padTag: ' · pads (kit)', kitWord: 'kit', patOn: 'le break comme pattern', tempoOn: 'son tempo', surePat: 'Et remplacer les notes du pattern en cours sur {t} ?', brkDone: 'Prêt : {t} joue le break ({how}, USR{k}) : appuie sur PLAY.',
-  root: 'note de base', sname: 'nom', norm: 'normaliser', smpSure: 'Remplacer la case USR{k} du FM-1 ?', smpDone: 'Échantillon envoyé : USR', tooLong: 'Trop long : coupé à ', sec: ' s', emptySlot: 'vide',
+  root: 'note de base', sname: 'nom', norm: 'normaliser', smpSure: 'Remplacer la case USR{k} du FM-1 ?', smpDone: 'Échantillon envoyé : USR', brass: 'VRAIS CUIVRES → USR3+4', brassSure: 'Mettre les cuivres enregistrés (trompette, trompette bouchée, trombone, cor, tuba) dans USR3 et USR4 ? Ce qui y est maintenant est remplacé : {s}. Les sons BRASS jouent alors ces enregistrements.', brassDone: 'Les cuivres enregistrés sont sur le FM-1 : tous les sons BRASS les jouent.', tooLong: 'Trop long : coupé à ', sec: ' s', emptySlot: 'vide',
   zones: ' zone(s)', start: 'START', end: 'END', lstart: 'LOOP', hearIt: '▶ écouter', stopIt: '■', files: ' fichier(s)', noAudio: 'Ce fichier n\'a pas pu être lu comme de l\'audio : ',
   projTitle: 'Ton projet', projHelp: 'Le FM-1 garde un projet, au plus plein (8 patterns jusqu\'à 128 pas sur chaque piste, chacun avec son son). Garde les autres ici, en fichiers.\n⇩ FICHIER : le projet sauvé sur le FM-1. ⇧ FICHIER : un fichier à sa place (ce qui y était est remplacé), puis ouvert. OUVRIR : le projet sauvé à nouveau (ce qui n\'est pas sauvé est perdu).\nLE PROJET MAINTENANT : tel qu\'il est, même non sauvé. SAUVEGARDE : le projet et tes sons dans un fichier ; RESTAURER les réécrit.',
   cur: 'sauvé', used: 'sauvé', emptyP: 'rien de sauvé encore', dl: '⇩ fichier', up: '⇧ fichier', openP: 'OUVRIR', now: '⇩ LE PROJET MAINTENANT', backup: 'TOUT SAUVEGARDER', restore: 'RESTAURER…',
@@ -139,7 +139,7 @@ function drawSamples() {
   SM.padsEl = el('div', 'row'); SM.padsEl.style.cssText = 'flex-wrap:wrap;gap:4px;margin-top:6px'; c.appendChild(SM.padsEl);
   const r2 = el('div', 'tools'); SM.prog = el('span', 'dim');
   r2.append(button(L('hearIt'), hearPart, 'sm'), button(L('stopIt'), stopSample, 'sm'), button(L('rev'), reversePart, 'sm'), button(L('wav'), saveWav, 'sm'),
-    button(L('smpSend'), uploadSamples, 'pri'), button(L('smpErase'), eraseSlot, 'red'), SM.prog);
+    button(L('smpSend'), uploadSamples, 'pri'), button(L('smpErase'), eraseSlot, 'red'), button(L('brass'), sendBrass, 'sm'), SM.prog);
   c.appendChild(r2);
   if (SM.mode === 2) {                                    /* once sent */
     const r3 = el('div', 'tools'); const ck = (k, t) => { const l = el('label', 'dim'), i = el('input'); i.type = 'checkbox'; i.checked = SM[k]; i.onchange = () => SM[k] = i.checked; l.append(i, ' ' + t); return l; };
@@ -236,6 +236,22 @@ async function resample(x, r) {
   const n = Math.max(1, Math.ceil(x.length * r / 22050)), oc = new OfflineAudioContext(1, n, r), b = oc.createBuffer(1, x.length, 22050); b.copyToChannel(x, 0);
   const s = oc.createBufferSource(); s.buffer = b; s.connect(oc.destination); s.start(); return (await oc.startRendering()).getChannelData(0);
 }
+/* a slot written: its header (480 bytes), its data */
+async function sendSlot(k, h, data) {
+  await retryBusy(() => ask(ED.SAMPLE, [1, k]), 80);
+  for (let off = 0; off < data.length; off += 384) { await ask(ED.SAMPLE, [2, k, ...w32(off), ...data.slice(off, off + 384)]); SM.prog.textContent = Math.floor(off * 100 / data.length) + ' %'; }
+  await ask(ED.SAMPLE, [3, k, ...h]);
+}
+/* (3.17.2) the recorded brass (tools/mkbrasspack.py; BRASS_PACKS: tools/mkeditor.py) into USR3 and USR4 */
+async function sendBrass() {
+  const held = [2, 3].map(k => 'USR' + (k + 1) + ' ' + (SM.slots && SM.slots[k] ? SM.slots[k].nz ? SM.slots[k].name : L('emptySlot') : '?')).join(', ');
+  if (!confirm(L('brassSure').replace('{s}', held))) return;
+  liveBusy++;
+  try {
+    for (let j = 0; j < 2; j++) { const p = Uint8Array.from(atob(BRASS_PACKS[j]), c => c.charCodeAt(0)); await sendSlot(2 + j, p.slice(0, 480), p.slice(512)); }
+    SM.prog.textContent = ''; log(L('brassDone'), 'ok'); readSlots();
+  } catch (e) { SM.prog.textContent = ''; fail(e); } finally { liveBusy--; }
+}
 async function uploadSamples() {
   const k = SM.slot, mode = SM.mode, lp = SM.loop, root = SM.root;
   if (!SM.files.length || !SM.x) return;
@@ -266,9 +282,7 @@ async function uploadSamples() {
     dv.setUint32(16, data.length, true); dv.setUint32(20, crc32(data), true);
     zones.forEach((z, i) => { const b = 32 + 28 * i; dv.setUint32(b, z.off, true); dv.setUint32(b + 4, z.n, true); dv.setUint32(b + 8, z.ls, true); dv.setUint32(b + 12, z.le, true);
       dv.setUint32(b + 16, z.rate, true); dv.setInt16(b + 20, z.root16, true); dv.setInt16(b + 22, z.pred, true); h[b + 24] = z.idx; h[b + 25] = z.lo; h[b + 26] = z.hi; h[b + 27] = z.looped; });
-    await retryBusy(() => ask(ED.SAMPLE, [1, k]), 80);
-    for (let off = 0; off < data.length; off += 384) { await ask(ED.SAMPLE, [2, k, ...w32(off), ...data.slice(off, off + 384)]); SM.prog.textContent = Math.floor(off * 100 / data.length) + ' %'; }
-    await ask(ED.SAMPLE, [3, k, ...h]);
+    await sendSlot(k, h, data);
     SM.prog.textContent = ''; log(L('smpDone') + (k + 1) + ' (' + zones.length + L('zones') + ', ' + Math.ceil(data.length / 1024) + ' KB, ' + (R / 1000).toFixed(R % 1000 ? 2 : 0) + ' kHz)', 'ok'); readSlots();
     if (mode === 2) await breakOnTrack(k, zones.length);
   } catch (e) { SM.prog.textContent = ''; fail(e); } finally { liveBusy--; }

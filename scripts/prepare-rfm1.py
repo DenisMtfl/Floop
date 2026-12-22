@@ -26,6 +26,22 @@ replace_once(core, '#embed "../../cores/sloop3-fm1/assets/samples.bin"',
              '#embed "../../cores/sloop3-fm1/assets/samples-bt.bin"')
 replace_once(core, '#define FM1CORE_S3_BANK_AT 0x48800u',
              f'#define FM1CORE_S3_BANK_AT 0x{bank_offset + 0x4000:x}u')
+# The recorded brass: a power-on finds both packs in the last two user slots, unless something of the user's is there.
+packs = "".join(f'''static const uint8_t fm1core_s3_brass{k}[] = {{
+#embed "../../cores/sloop3-fm1/assets/brass-{k}.fsmp"
+}};
+''' for k in (1, 2))
+replace_once(core, '/* ---------------------------------------------------------------- the flash and its window */',
+             packs + '''static void fm1core_s3_brass(uint32_t at, const uint8_t *pack, uint32_t n)
+{
+    for (uint32_t i = 0; i < 512u; i++) if (fm1nor_image[at + i] != 0xFFu) return;
+    fm1nor_write(at, pack, n);
+}
+/* ---------------------------------------------------------------- the flash and its window */''')
+replace_once(core, "    host_win = fm1nor_image + 0x4000u;\n    fm1core_s3_ns = 0;",
+             "    fm1core_s3_brass(0xC8000u, fm1core_s3_brass1, sizeof fm1core_s3_brass1);\n"
+             "    fm1core_s3_brass(0xE7000u, fm1core_s3_brass2, sizeof fm1core_s3_brass2);\n"
+             "    host_win = fm1nor_image + 0x4000u;\n    fm1core_s3_ns = 0;")
 # The host provides MIDI packets. USB host role changes and the radio are
 # disabled in the firmware's HOST HAL; no physical detach event is generated.
 replace_once(core, 'int usb_host_live(void) { return 1; }',
@@ -40,7 +56,7 @@ replace_once(cmake, 'fm1_add_rfm1(sloop3 ', 'fm1_add_rfm1(sloop_studio_link ')
 replace_once(cmake, 'if(TARGET core_sloop3_obj)', 'if(TARGET core_sloop_studio_link_obj)')
 replace_once(cmake, 'DEFINES HOST)', 'DEFINES HOST S3_RFM1)')
 replace_once(cmake, 'OBJECT_DEPENDS ${_s3}/assets/samples.bin',
-             'OBJECT_DEPENDS ${_s3}/assets/samples-bt.bin')
+             'OBJECT_DEPENDS "${_s3}/assets/samples-bt.bin;${_s3}/assets/brass-1.fsmp;${_s3}/assets/brass-2.fsmp"')
 replace_once(cmake, '3.4.0 a public beta.', 'Floop R4.1 modifications by DenisMtfl.')
 replace_once(cmake, 'The screen fonts: Inter Bold', 'The screen fonts: Inter Medium')
 replace_once(cmake, 'AUTHORS "isod89"', 'AUTHORS "isod89" "DenisMtfl"')

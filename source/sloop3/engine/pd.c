@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * PHASE: phase distortion with SLOOP's parameters (docs/sloop/SPEC-MOTEURS.md), written for this project. A -cos
  * read through a bent phase; DCW how much it bends (ENV adds the envelope's share; the filter's and SHAPE's
- * modulations move it too). WAVE2 takes every other cycle. A second line DTN cents up, mixed or ring-modulated;
+ * modulations move it too). WAVE2 takes every other cycle. A second line DTN cents apart, mixed (the pair around the note) or ring-modulated;
  * SUB a sine an octave down.
  *   E0 WAVE SAW SQR PLS DSIN SPLS RSAW RTRI RTRP   E2 DCW   E4 DTN cents   E6 SUB
  *   E1 WAVE2 - (none) or one of them               E3 ENV   E5 LINE MIX RING */
@@ -59,7 +59,8 @@ GB_HOT static int pd_render(gb_voice *v, const gb_patch *p, const gb_mod *m, flo
     float d = gb_clampf(depth, 0.0f, 127.0f) * (0.8545f / 127.0f), sub = (float)gb_ev(p, 6) * 0.0061f;
     bend b1, b2;
     bend_set(&b1, w1, d); bend_set(&b2, w2 ? w2 - 1 : w1, d);
-    uint32_t inc = (uint32_t)(m->dt * 4294967296.0f), inc2 = det ? (uint32_t)(gb_minf(m->dt * gb_exp2f((float)det * (1.0f / 1200.0f)), 0.45f) * 4294967296.0f) : inc;
+    float dt = det && !ring ? m->dt * gb_exp2f((float)det * (-0.5f / 1200.0f)) : m->dt;   /* (3.16: in tune with the others) */
+    uint32_t inc = (uint32_t)(dt * 4294967296.0f), inc2 = det ? (uint32_t)(gb_minf(dt * gb_exp2f((float)det * (1.0f / 1200.0f)), 0.45f) * 4294967296.0f) : inc;
     uint32_t p0 = v->s.pd.ph[0], p1 = v->s.pd.ph[1], p2 = v->s.pd.ph[2];
     int tg0 = v->s.pd.w & 1, tg1 = (v->s.pd.w >> 1) & 1;
     for (int i = 0; i < GB_BLOCK; i++) {

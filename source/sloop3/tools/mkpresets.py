@@ -5,7 +5,7 @@
 # kits. The gains (all as loud) come from tools/levels.txt, made by build/level_tool (make levels). Also the map from
 # SLOOP's sounds (its engine, its place in that engine's list) to ours, for the import of SLOOP's projects.
 #   tools/mkpresets.py app/preset_data.c
-import json, os, sys
+import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 facts = json.load(open(os.path.join(HERE, '..', 'docs', 'sloop', 'facts.json'), encoding='utf-8'))
@@ -71,7 +71,7 @@ SLICES = [('BREAK 16', [0, 2, 0, 0, 0, 0, 127, 127], [0, 127, 127, 30], [0, 0, 0
 for name, e, env, fx in SLICES:
     out.append('    { %-14s ENG_SLICE, K_FX, { %s }, { %s }, 0, 0, { %s }, { 0, 0, 0, 0 }, { -1, -1, -1, -1, -1, -1, -1, -1 }, %d },' % (
         '"%s",' % name, ', '.join(map(c, e)), ', '.join(map(c, env)), ', '.join(map(c, fx)), round(gains.get(name, 1.0) * 1000)))
-# PRISM is append-only. The first pair voices the factory demo.
+# PRISM is append-only.
 PRISM = [
     ('INK BASS', 'BASS', [42,98,0,85,12,9,92,32], [1,65,84,24], [0,0,0,3]),
     ('HALO EP', 'KEYS', [32,28,21,0,52,34,89,52], [2,89,42,59], [0,22,12,34]),
@@ -84,6 +84,21 @@ PRISM = [
 for name, kind, e, env, fx in PRISM:
     out.append('    { "%s", ENG_PRISM, %s, { %s }, { %s }, 0, %d, { %s }, { 0, 0, 0, 0 }, { -1, -1, -1, -1, -1, -1, -1, -1 }, %d },' %
                (name, KIND[kind], ', '.join(map(c,e)), ', '.join(map(c,env)), kind == 'BASS', ', '.join(map(c,fx)), round(gains.get(name, 1.0)*1000)))
+# BRASS, append-only too (the solo ones play LEGATO: one note at a time, a held one slurred into the next): INST BRIT BRTH BITE SCOP VIB PLAY SPRD; ATK DEC SUS REL; chorus delay reverb; mono; TRANS
+BRASS = [
+    ('TRUMPET',    [0,100,30,50,30,64,0,0], [12,80,118,50], [0,10,40], 0, 0),
+    ('MUTE TPT',   [1,102,40,44,22,56,0,0], [12,80,118,48], [0,24,44], 0, 0),
+    ('TROMBONE',   [2,96,32,50,40,44,0,0], [14,80,118,52], [0,6,40], 0, 0),
+    ('FR HORN',    [3,92,28,36,30,10,0,0], [30,84,118,58], [0,0,56], 0, 0),
+    ('TUBA',       [4,96,34,50,40,0,0,0], [14,76,114,46], [0,0,26], 0, -12),
+    ('TPT SECT',   [0,104,28,62,30,30,2,60], [12,76,114,50], [0,6,42], 0, 0),
+    ('BONE SECT',  [2,104,28,60,34,20,2,60], [12,76,114,50], [0,6,40], 0, 0),
+    ('HORN SECT',  [3,96,26,38,30,8,2,70], [28,86,118,60], [0,0,60], 0, 0),
+    ('BRASS HIT',  [0,112,30,100,40,0,2,50], [8,70,70,40], [0,10,34], 0, 0),
+    ('BONE BASS',  [2,108,34,84,30,0,0,0], [10,74,100,38], [0,0,16], 1, -12)]
+for name, e, env, fx, mono, trans in BRASS:
+    out.append('    { "%s", ENG_BRASS, K_BRASS, { %s }, { %s }, 0, %d, { 0, %s }, { 0, 0, 0, 0 }, { %s, -1, -1, -1, -1, -1, -1 }, %d },' %
+               (name, ', '.join(map(c,e)), ', '.join(map(c,env)), mono, ', '.join(map(c,fx)), 'PX_TRANS, %d' % trans if trans else 'SP_VOICE, VM_LEGATO' if name in ('TRUMPET', 'MUTE TPT', 'TROMBONE') else '-1, -1', round(gains.get(name, 1.0)*1000)))
 out.append('};')
 out.append('const int gb_npresets = (int)(sizeof gb_presets / sizeof gb_presets[0]);')
 out.append('/* SLOOP\'s sounds, engine by engine in its order: ours (0xFF: not here) */')
@@ -93,5 +108,16 @@ out.append('const uint8_t gb_sloop_map[12][32] = {')
 for m in smap:
     out.append('    { %s },' % ', '.join(str(v) for v in m) if m else '    { 0xFF },')
 out.append('};')
+# (3.17) the arpeggios and the extra values, each kind once: 12 bytes a sound fewer in the flash window
+arps, xs = ['0, 0, 0, 0'], ['-1, -1, -1, -1, -1, -1, -1, -1']
+def shared(m):
+    a, x = m.group(1).strip(), m.group(2).strip()
+    if a not in arps: arps.append(a)
+    if x not in xs: xs.append(x)
+    return '%d, %d, %s },' % (arps.index(a), xs.index(x), m.group(3))
+out = [re.sub(r'\{([^{}]*)\}, \{([^{}]*)\}, (\d+) \},$', shared, l) if l.startswith('    { "') else l for l in out]
+out.append('const uint8_t gb_preset_arp[][4] = { %s };' % ', '.join('{ %s }' % a for a in arps))
+out.append('const int8_t gb_preset_x[][8] = {')
+out += ['    { %s },' % x for x in xs] + ['};']
 open(sys.argv[1], 'w', encoding='utf-8').write('\n'.join(out) + '\n')
 print(len(rows), 'sounds +', len(KITS), 'kits', file=sys.stderr)

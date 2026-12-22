@@ -97,6 +97,7 @@ static void frame1(int x, int y, int w, int h, uint16_t c)
 }
 static void fit3(const gfx_font *big, int x, int y, int w, int h, const char *s, uint16_t c, int align);
 static char *put_u(char *p, uint32_t v) { char t[12]; int n = 0; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) *p++ = t[--n]; return p; }
+char *ui_put_time(char *p, unsigned s) { p = put_u(p, s / 60); s %= 60; *p++ = ':'; *p++ = (char)('0' + s / 10); *p++ = (char)('0' + s % 10); *p = 0; return p; }
 
 /* ---------------------------------------------------------------- maths for the pictures */
 static void sincos_(float a, float *sn, float *cs)       /* a in radians, to about 1e-4 */
@@ -168,6 +169,10 @@ static void te_header(const ui_view *v, const char *title, uint16_t tc)
     else ts(122, 5, v->status[0] == 'S' && v->status[1] == ' ' ? "SONG" : "LOOP", G3);
     if (!v->playing && !title[0]) fit3(&font_s, 104, 20, 91, 17, "HOLD HOME", C_HI, 0);
     else for (int k = 0; k < 4; k++) rect(104 + k * 9, 26, 7, 7, v->playing && v->beat == k + 1 ? (k ? WHITE : TE_RED) : G2);
+    if (v->playing) {                                    /* (3.17.3) the time since PLAY (3.17.4: a song's own), beside the beats */
+        ui_put_time(b, v->secs);
+        fit3(&font_s, 146, 21, 56, 16, b, WHITE, 0);
+    }
     if (v->recording || v->armed) {
         disc(224, 12, 8, v->recording || v->blink ? TE_RED : dimc(TE_RED));
         ts(176, 4, "REC", TE_RED);

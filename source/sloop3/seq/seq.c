@@ -5,7 +5,11 @@
 
 /* (3.3.7) what only the interface calls (editing, never while a save has the flash window off): run from the window,
  * the RAM's room kept for what plays (tools/xipcheck.py checks the rule) */
-#define SEQ_COLD __attribute__((section(".xtext.seq")))
+#if defined(__APPLE__) && !defined(__PI32V2__)
+#define SEQ_COLD /* Native Mac tests use Mach-O and have no flash window. */
+#else
+#define SEQ_COLD __attribute__((section(".xtext.seq"), minsize))   /* (3.17.4: the smallest code: none of it runs per block) */
+#endif
 static float tick_per_frame(const seq_t *s) { return s->bpm * 4.0f * (float)SEQ_TPS / 60.0f / s->rate; }
 
 SEQ_COLD void seq_init(seq_t *s, float rate, float bpm, seq_hist *hist)
@@ -564,11 +568,12 @@ SEQ_COLD void seq_set_div(seq_t *s, int trk, int div)
 {
     seq_track *k = &s->t[trk];
     div = div < 0 ? 0 : div >= SEQ_NDIV ? SEQ_NDIV - 1 : div;
-    uint32_t og = global_of(k, k->origin), now = s->tick, se[16], ra[8];
+    /* (3.17.4: negative after a spool into a line: the pattern began before PLAY) */
+    uint32_t og = global_of(k, (int32_t)k->origin < 0 ? 0u - k->origin : k->origin), now = s->tick, se[16], ra[8];
     for (int i = 0; i < 16; i++) se[i] = global_of(k, k->sounding[i].end);
     for (int i = 0; i < 8; i++) ra[i] = global_of(k, k->rat[i].at);
     k->div = (uint8_t)div;
-    k->origin = local_of(k, og);
+    k->origin = (int32_t)k->origin < 0 ? 0u - local_of(k, og) : local_of(k, og);
     for (int i = 0; i < 16; i++) k->sounding[i].end = local_of(k, se[i]);
     for (int i = 0; i < 8; i++) k->rat[i].at = local_of(k, ra[i] > now ? ra[i] : now);
 }
@@ -587,6 +592,14 @@ static void all_off(seq_t *s, int trk)
     for (int i = 0; i < 8; i++) k->rat[i].on = 0;
     if (k->lock_step >= 0) { k->lock_step = -1; if (s->locks) s->locks(s, trk, 0, 0); }
 }
+/* (3.17.4) the song's line at its bar sb, and how far its patterns are then: lines alike play on, as in the song */
+static __attribute__((noinline)) int song_line(const seq_t *s, uint32_t sb, uint32_t *off)
+{
+    int i = 0; while (i + 1 < s->song_n && s->song[i + 1].bar <= sb) i++;
+    int j = i; while (j && !memcmp(s->song[j - 1].pat, s->song[j].pat, SEQ_NTRK)) j--;
+    *off = (sb - s->song[j].bar) * SEQ_BAR;
+    return i;
+}
 void seq_play(seq_t *s, int on)
 {
     for (int t = 0; t < SEQ_NTRK; t++) all_off(s, t);
@@ -599,8 +612,8 @@ void seq_play(seq_t *s, int on)
     s->playing = on;
     s->song_start = 0;
     if (on && s->song_play && s->song_n) {                       /* a song starts as it was recorded (3.4.2: from its LINE) */
-        int i = 0; while (i + 1 < s->song_n && s->song[i + 1].bar <= s->song_from) i++;
-        for (int t = 0; t < SEQ_NTRK; t++) { s->t[t].cur = s->song[i].pat[t]; s->t[t].mute = (uint8_t)((s->song[i].mute >> t) & 1u); }
+        uint32_t off; int i = song_line(s, s->song_from, &off);
+        for (int t = 0; t < SEQ_NTRK; t++) { s->t[t].cur = s->song[i].pat[t]; s->t[t].origin = 0u - local_of(&s->t[t], off); s->t[t].mute = (uint8_t)((s->song[i].mute >> t) & 1u); }
     }
     if (!on) { s->recording = 0; s->song_rec = 0; memset(s->held, 0, sizeof s->held); }
 }
@@ -777,7 +790,17 @@ static uint32_t change_point(const seq_t *s, int trk, uint32_t a, uint32_t g)
 uint32_t seq_song_bar(const seq_t *s)
 {
     uint32_t b = seq_bar(s) - s->song_start;
-    return s->song_play && s->song_len ? (b + s->song_from) % s->song_len : b;
+    return s->song_play && s->song_len ? (b + s->song_from + s->song_len) % s->song_len : b;   /* (3.17.4: + its length: one bar before it starts) */
+}
+int seq_song_pos(const seq_t *s) { return s->playing && seq_bar(s) < s->song_start ? s->song_from : (int)seq_song_bar(s); }
+SEQ_COLD int seq_song_spool(seq_t *s, int d)
+{
+    if (!s->song_n || !s->song_len || s->song_rec) return -1;
+    int to = (s->song_play ? seq_song_pos(s) : 0) + d;
+    s->song_start = s->playing ? seq_bar(s) + 1u : 0u;
+    s->song_from = (uint16_t)(to < 0 ? 0 : to >= s->song_len ? s->song_len - 1 : to);
+    s->song_play = 1;
+    uint32_t off; return song_line(s, s->song_from, &off);
 }
 static void song_capture(seq_t *s, uint32_t bar)                /* what plays from this bar, if it changed */
 {
@@ -866,8 +889,14 @@ static void song_bar(seq_t *s, uint32_t bar)
     if (s->song_rec && bar >= s->song_start) song_capture(s, bar);
     if (s->song_play && s->song_len && bar >= s->song_start) {
         uint32_t sb = (bar - s->song_start + s->song_from) % s->song_len;
-        for (int i = 0; i < s->song_n; i++) if (s->song[i].bar == sb) {
-            int any = 0; for (int t = 0; t < SEQ_NTRK; t++) if (s->song[i].pat[t] != s->t[t].cur) any = 1;
+        uint32_t off = 0; int i = song_line(s, sb, &off), start = bar == s->song_start;
+        if (s->song[i].bar == sb || start) {                     /* (3.17.4) spooled: inside a line, its patterns as far on as there */
+            int any = 0;
+            for (int t = 0; t < SEQ_NTRK; t++) {
+                const seq_track *k = &s->t[t];
+                if (s->song[i].pat[t] != k->cur || (start && (local_of(k, bar * SEQ_BAR) - local_of(k, off) - k->origin) % plen(k))) any = 1;
+            }
+            s->song_off = start ? off : 0;
             for (int t = 0; t < SEQ_NTRK; t++) {
                 seq_track *k = &s->t[t];
                 k->next = any ? s->song[i].pat[t] : SEQ_NONE;          /* (3.3.7: a change starts them all, together) */
@@ -881,6 +910,13 @@ void seq_advance(seq_t *s, uint32_t frames)
 {
     if (!s->playing) return;
     seq_advance_by(s, (uint64_t)(uint32_t)(tick_per_frame(s) * 65536.0f + 0.5f) * frames);   /* (32 bits: under 2^32 at any tempo, and no soft double) */
+}
+/* a track goes to the pattern waiting, at its tick c (3.17.4: as far into it as a spool asks) */
+static __attribute__((noinline)) void change(seq_t *s, int t, uint32_t c)
+{
+    seq_track *k = &s->t[t];
+    k->cur = k->next; k->next = SEQ_NONE; k->origin = c - local_of(k, s->song_off);
+    if (s->switched) s->switched(s, t);                  /* (3.4.2, #24) its sound before its first notes */
 }
 void seq_advance_by(seq_t *s, uint64_t inc)
 {
@@ -900,8 +936,7 @@ void seq_advance_by(seq_t *s, uint64_t inc)
                 uint32_t c = change_point(s, t, x, a);
                 if (c < lb) {
                     if (c > x) play_range(s, t, x, c);
-                    k->cur = k->next; k->next = SEQ_NONE; k->origin = c;
-                    if (s->switched) s->switched(s, t);          /* (3.4.2, #24) its sound before its first notes */
+                    change(s, t, c);
                     x = c;
                     continue;
                 }
@@ -911,7 +946,10 @@ void seq_advance_by(seq_t *s, uint64_t inc)
             play_range(s, t, x, y);
             x = y;
         }
+        /* (3.17.4) a slower DIV: the bar line crossed, the track's own tick not yet past it: now, not a bar late */
+        if (k->next != SEQ_NONE && line < b && !(s->switch_now && !s->song_play)) change(s, t, lb);
     }
+    s->song_off = 0;
     s->tick = b;
     if (s->fill_bar && seq_bar(s) + 1u > s->fill_bar) s->fill_bar = 0;   /* that bar is over */
 }
@@ -939,7 +977,7 @@ void seq_key(seq_t *s, int note, int vel, int down, uint32_t latency_frames)
         s->held[i].on = 0;
         seq_track *k = &s->t[s->rec_trk];
         uint32_t len = plen(k), st = s->held[i].start;
-        int64_t rel = (int64_t)st - (int64_t)k->origin;
+        int64_t rel = (int32_t)(st - k->origin);
         uint32_t local = (uint32_t)(((rel % (int64_t)len) + (int64_t)len) % (int64_t)len);
         uint32_t l = now - st; if (l < SEQ_TPS / 8) l = SEQ_TPS / 8; if (l > len - 1) l = len - 1;
         seq_ev e = { (uint16_t)local, (uint16_t)l, (uint8_t)note, s->held[i].vel, SEQ_ALWAYS, (uint8_t)(s->rec_free ? 1 | SEQ_FREE : 1) };

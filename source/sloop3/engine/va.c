@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * ANALOG: SLOOP's parameters (docs/sloop/SPEC-MOTEURS.md), written for this project. Two oscillators of one wave
- * (band-limited saw and pulse, triangle, sine, PWM moved by SHAPE), the second DTN cents above; noise; a drive; a
+ * (band-limited saw and pulse, triangle, sine, PWM moved by SHAPE), DTN cents apart around the note; noise; a drive; a
  * state-variable filter, low-pass (or band / high-pass: the track's FTYPE), its cutoff following the key by KTR.
  *   E0 WAVE SAW SQR TRI SIN PWM   E2 MIX osc 2's share   E4 CUT  E6 DRV
  *   E1 DTN 0..127 cents           E3 NOIS                E5 RES  E7 KTR */
@@ -110,7 +110,12 @@ GB_HOT static int va_render(gb_voice *v, const gb_patch *p, const gb_mod *m, flo
     GB_UNROLL4
     for (int n = 0; n < GB_BLOCK; n++) x[n] = 0.0f;
     int w = gb_ev(p, 0), det = gb_ev(p, 1), mix = gb_ev(p, 2), nz = gb_ev(p, 3), dr = gb_ev(p, 6);
-    float dt1 = m->dt, dt2 = det ? gb_minf(dt1 * gb_exp2f((float)det * (1.0f / 1200.0f)), 0.45f) : dt1;
+    float dt1 = m->dt, dt2 = dt1;
+    if (det && mix) {                                          /* (3.16: the pair around the note, by MIX: osc 2 alone went up,
+                                                                * and the sound was half of DTN sharp against the others) */
+        float c = (float)det * (1.0f / 1200.0f);
+        dt1 *= gb_exp2f(-c * (float)mix * (1.0f / 127.0f)); dt2 = gb_minf(dt1 * gb_exp2f(c), 0.45f);
+    }
     float pw = gb_clampf(0.5f + (m->shape - 64.0f) * (1.0f / 512.0f), 0.05f, 0.95f);
     float m2 = (float)mix * (1.0f / 127.0f), m1 = 1.0f - m2;
     if (mix) { osc(w, x, &v->s.va.ph[0], dt1, pw, m1); osc(w, x, &v->s.va.ph[1], dt2, pw, m2); }

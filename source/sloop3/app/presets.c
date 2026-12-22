@@ -51,7 +51,8 @@ void preset_apply(gb_sound *s, int trk, int i)
         gb_patch_set(p, SP_ATK, x->env[0]); gb_patch_set(p, SP_DEC, x->env[1]); gb_patch_set(p, SP_SUS, x->env[2]); gb_patch_set(p, SP_REL, x->env[3]);
         gb_patch_set(p, SP_EFLT, x->fenv); gb_patch_set(p, SP_VOICE, x->mono ? VM_MONO : VM_POLY);
         gb_patch_set(p, SP_DIST, x->fx[0]);
-        for (int j = 0; j + 1 < 8 && (uint8_t)x->x[j] != 0xFF; j += 2) if (x->x[j] < SP_N) gb_patch_set(p, x->x[j], x->x[j + 1]);
+        const int8_t *xx = gb_preset_x[x->x];
+        for (int j = 0; j + 1 < 8 && (uint8_t)xx[j] != 0xFF; j += 2) if (xx[j] < SP_N) gb_patch_set(p, xx[j], xx[j + 1]);
         p->protect = (uint8_t)(x->kind == K_BASSE);
     } else p->protect = 1;
     p->gain = x->gain ? (float)x->gain * 0.001f : 1.0f;
@@ -64,11 +65,11 @@ float preset_gain(int i) { return i >= 0 && i < gb_npresets && gb_presets[i].gai
 int preset_trans(int i)
 {
     if (i < 0 || i >= gb_npresets) return 0;
-    const gb_preset *x = &gb_presets[i];
-    for (int j = 0; j + 1 < 8 && (uint8_t)x->x[j] != 0xFF; j += 2) if (x->x[j] == PX_TRANS) return x->x[j + 1];
+    const int8_t *xx = gb_preset_x[gb_presets[i].x];
+    for (int j = 0; j + 1 < 8 && (uint8_t)xx[j] != 0xFF; j += 2) if (xx[j] == PX_TRANS) return xx[j + 1];
     return 0;
 }
-const uint8_t *preset_arp(int i) { return i >= 0 && i < gb_npresets && gb_presets[i].arp[0] ? gb_presets[i].arp : 0; }
+const uint8_t *preset_arp(int i) { return i >= 0 && i < gb_npresets && gb_presets[i].arp ? gb_preset_arp[gb_presets[i].arp] : 0; }
 int preset_of_sloop(int e, int k)
 {
     if (e < 0 || e >= 12 || k < 0 || k >= gb_sloop_n[e]) return -1;

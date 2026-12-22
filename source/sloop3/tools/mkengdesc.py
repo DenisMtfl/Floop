@@ -45,6 +45,9 @@ rows.append('    [ENG_SLICE] = { "SLICE", { "CUT", "PLAY" }, { { "SRC", PF_LIST,
 rows.append('    [ENG_PRISM] = { "PRISM", { "TONE", "BLOOM" }, { ' +
             ', '.join('{ "%s", PF_PCT, 0, 0 }' % x for x in
                       ('AIR','ODD','GLASS','SUB','TWIN','DET','HIT','FADE')) + ' }, 0, -1 },')
+rows.append('    [ENG_BRASS] = { "BRASS", { "BLOW", "PLAY" }, { { "INST", PF_LIST, 5, %s }, ' % lst(['TRMPT', 'MUTED', 'TROMB', 'HORN', 'TUBA']) +
+            ', '.join('{ "%s", PF_PCT, 0, 0 }' % x for x in ('BRIT', 'BRTH', 'BITE', 'SCOP', 'VIB')) +
+            ', { "PLAY", PF_LIST, 3, %s }, { "SPRD", PF_PCT, 0, 0 } }, 1, -1 },' % lst(['SOLO', 'DUO', 'TRIO']))
 out = ['/* SPDX-License-Identifier: GPL-3.0-only', ' * The engines as the player sees them (engdesc.h), written by tools/mkengdesc.py from SLOOP 2.8.5\'s facts', ' * (docs/sloop/facts.json): its labels and choices. */', '#include "engdesc.h"', '']
 for names, nm in lists.items():
     out.append('static const char *const %s[%d] = { %s };' % (nm, len(names), ', '.join('"%s"' % x for x in names)))

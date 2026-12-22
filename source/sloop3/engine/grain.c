@@ -135,7 +135,7 @@ static void spawn(pool *P, gb_voice *v, const gb_patch *p, const gb_mod *m, int 
     float r1 = rnd(P), r2 = rnd(P), r3 = rnd(P), rr = (float)gb_ev(p, 6), sp = (float)gb_ev(p, 5) * (1.0f / 127.0f);
     int rev = r3 * 256.0f < rr;                                       /* RAND 127: half of them backwards */
     float amt = rr * rr * (12.0f / (127.0f * 127.0f));                /* the random detune, up to an octave */
-    float semi = m->pitch + (float)gb_ev(p, 4) - (float)z->root16 * (1.0f / 16.0f) + (2.0f * r1 - 1.0f) * amt;
+    float semi = m->pitch + (float)gb_ev(p, 4) - smp_root(GS(v).zone) + (2.0f * r1 - 1.0f) * amt;
     float st = gb_exp2f(gb_clampf(semi, -96.0f, 96.0f) * (1.0f / 12.0f)) * (float)z->rate * (1.0f / 65536.0f);   /* (3.3.6: as SAMPLE reads it; was / 44100: 1.49 x too fast) */
     st = gb_minf(st, LOAD_MAX);
     if (load + st * (rev ? REV_W : 1.0f) > LOAD_MAX) return;

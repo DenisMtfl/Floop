@@ -273,3 +273,34 @@ dialog h2{margin:0}dialog a{text-decoration:underline}dialog::backdrop{backgroun
   #tools,#undoStep,#openNotes{width:85px}
   .stepTools #stepZoom[hidden]{display:none}
 }
+
+/* Two releases side by side, and the recorder. */
+.ab{display:flex;gap:2px;padding:2px;border:1px solid #bbb6ac;border-radius:10px;background:#e2ddd2}
+.ab[hidden],.toolbar [hidden]{display:none}
+.toolbar .ab button{height:34px;border-radius:8px;border-color:transparent;background:none;font-variant-numeric:tabular-nums}
+.toolbar .ab button[aria-pressed=true]{background:#faf8f3;border-color:#bbb6ac}
+.toolbar #compare[aria-pressed=true]{background:#373632;color:#fff;border-color:#373632}
+.toolbar #wav[aria-pressed=true]{background:#a44c34;color:#fff;border-color:#a44c34;font-variant-numeric:tabular-nums}
+#forget{text-decoration:underline}
+.duel{margin-top:-9px}
+#duelTip{color:#625e54;font-size:14px}
+@media(min-width:761px){main{width:min(100%,1080px,calc((100vh - 258px) * 1.63))}}
+@media(max-width:760px){
+  .toolbar.duel{display:flex;flex-wrap:nowrap;margin-top:-6px}
+  .toolbar.duel button{width:auto;padding:0 10px}
+  .duel .space{display:block}
+  #duelTip{display:none}
+}
+@media(min-width:761px) and (min-height:541px){.zoomed{--panel-width:clamp(550px,calc((100vh - 243px) * 1.28),100%)}}
+@media(max-height:540px) and (orientation:landscape){
+  main{width:min(100%,calc((100vh - 106px) * 1.6))}
+  .toolbar.duel{margin-top:0}
+  #duelTip{display:none}
+  .toolbar .ab button{height:26px}
+}
+@media(max-height:540px) and (min-aspect-ratio:19/10){
+  main{width:min(100%,calc(156vh + 200px))}
+  .toolbar.duel{grid-area:2/2;flex-direction:row;justify-content:space-between}
+  .toolbar.duel button{width:auto;padding:0 12px}
+  .toolbar .ab button{height:30px}
+}

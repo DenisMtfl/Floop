@@ -55,7 +55,7 @@ enum { SR_SEL = 1, SR_MIX = 2, SR_EMPTY = 4, SR_PLAY = 8, SR_MUTE = 16 };
 typedef struct {
     uint8_t page, ntrk, trk, blink;
     /* top bar */
-    uint16_t bpm, bar; uint8_t beat, playing, recording, armed;
+    uint16_t bpm, bar, secs; uint8_t beat, playing, recording, armed;   /* secs: (3.17.3) since PLAY */
     char status[16]; uint16_t status_col;
     /* each track */
     uint16_t col[UI_NTRK];
@@ -110,7 +110,7 @@ typedef struct {
     uint8_t count_n, take_secs, take_bars; uint16_t take_bpm;
     int8_t pat_badge; uint8_t pat_next;            /* TRACKS / the drums: the pattern playing (0..7, -1 none), the one waiting (255 none) */
     uint8_t hot_k, oct; int8_t octave;             /* the knob just turned (0..3, 255 none): its value white; the octave (0: none shown) */
-    char head_r[12];                               /* a layer's readout, top right (FX: its fade) */
+    char head_r[20];                               /* a layer's readout, top right (FX: its fade) */
     uint8_t locked;                                /* the layer locked open (HOME): LOCK */
     uint8_t dpage;                                 /* the drums' screen: 0 GRID, 1 KIT, 2 SOUND */
     uint16_t slc_pat; uint8_t slc_mode, slc_depth, slc_at;   /* (4.0.3) UI_SLICER: the pattern (bit i), OFF GATE STUT, 0..100, the step playing */
@@ -125,3 +125,4 @@ extern const char *const ui_theme_name[UI_NTHEMES];
 void ui_theme(int i);                                      /* a built-in one */
 void ui_theme_own(const uint16_t c[5], uint16_t bg);       /* yours: five steps faintest .. strongest, the background */
 extern const uint16_t ui_knob_col[4];
+char *ui_put_time(char *p, unsigned s);        /* (3.17.4) m:ss, ended */

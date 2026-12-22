@@ -230,6 +230,44 @@ static void song_test(void)
     seq_play(&S, 0);
 }
 
+/* (3.17.4) spooled to any bar, stopped or playing, any DIV: from there on what the song plays there from its start */
+static void spool_test(void)
+{
+    static __typeof__(log_) full; int nf, len, bad = 0, seen = 0, div0 = S.t[1].div;
+    seq_song_set_count(&S, 4); seq_song_set_len(&S, 2, 3); len = S.song_len;   /* (lines 3 and 4 alike: their pattern goes on) */
+    S.t[1].cur = 0; seq_set_len(&S, 1, 64);                      /* (four bars, each its own notes: its phase is heard) */
+    for (int st = 3; st < 64; st += 9) seq_step_toggle(&S, 1, st, 60 + st, 90);
+    for (int dv = 0; dv < SEQ_NDIV; dv++) {
+        seq_play(&S, 0); seq_set_div(&S, 1, dv);
+        seq_song_play_from(&S, 1, 0); nlog = 0; seq_play(&S, 1); run_to((uint32_t)len * SEQ_BAR);
+        nf = nlog < 4096 ? nlog : 4096; memcpy(full, log_, sizeof full[0] * (size_t)nf);
+        for (int to = 0; to < len; to++) for (int pl = 0; pl < 2; pl++) {
+            seq_play(&S, 0); seq_song_play_from(&S, 1, 0); uint32_t at = 0;
+            if (pl) { seq_play(&S, 1); run_to(2 * SEQ_BAR + 700); seq_song_spool(&S, 1); CHECK(seq_song_pos(&S) == 3, "a spool waits: %d", seq_song_pos(&S)); seq_song_spool(&S, to - 3); at = 3 * SEQ_BAR; }
+            else { seq_song_spool(&S, to); }
+            CHECK(seq_song_pos(&S) == to, "spooled to %d: %d", to, seq_song_pos(&S));
+            if (!pl) seq_play(&S, 1);
+            run_to(at); nlog = 0; run_to(at + (uint32_t)(len - to) * SEQ_BAR);
+            int a = 0, b = 0;                                    /* (the notes on, each with its place in the song) */
+            for (;;) {
+                while (a < nf && (!full[a].on || full[a].tick < (uint32_t)to * SEQ_BAR + 40)) a++;
+                while (b < nlog && (!log_[b].on || log_[b].tick < at + 40)) b++;
+                if (a >= nf || b >= nlog) break;
+                int32_t d = (int32_t)(full[a].tick - (uint32_t)to * SEQ_BAR) - (int32_t)(log_[b].tick - at);
+                if (full[a].trk != log_[b].trk || full[a].note != log_[b].note || d > 40 || d < -40) { bad++; break; }
+                a++; b++; seen++;
+            }
+            if (a < nf - 1 && b >= nlog) bad++;
+        }
+    }
+    CHECK(!bad && seen > 1000, "%d spools played something else than the song (%d notes)", bad, seen);
+    seq_play(&S, 0); seq_set_div(&S, 1, div0); seq_song_play_from(&S, 1, 0);
+    seq_song_spool(&S, -5); CHECK(seq_song_pos(&S) == 0, "not before the start"); seq_song_spool(&S, 9999); CHECK(seq_song_pos(&S) == len - 1, "not past the end");
+    /* started inside a pattern, a DIV turned: the pattern still in its place */
+    seq_song_spool(&S, -1); seq_play(&S, 1); int st0 = (int)seq_step_of(&S, 1); seq_set_div(&S, 1, SEQ_DIV_16 + 2); seq_set_div(&S, 1, div0);
+    CHECK(st0 && (int)seq_step_of(&S, 1) == st0, "DIV turned after a spool: step %d, was %d", (int)seq_step_of(&S, 1), st0);
+    seq_play(&S, 0); seq_song_play(&S, 0); printf("spool: every bar, %d DIVs, stopped and playing\n", SEQ_NDIV);
+}
 static void song_hand_test(void)
 {
     printf("song by hand: entries, their patterns and bars, as SLOOP's SONG screen\n");
@@ -269,6 +307,7 @@ static void song_hand_test(void)
         seq_play(&S, 0);
     }
     seq_song_play(&S, 0);
+    spool_test();
     seq_song_set_count(&S, 2); CHECK(S.song_n == 2 && S.song_len == 3, "2 entries: %d bars", S.song_len);
     seq_song_set_count(&S, 0); CHECK(!S.song_n && !S.song_len && !S.song_play, "no song");
 }

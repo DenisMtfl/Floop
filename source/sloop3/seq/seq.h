@@ -91,6 +91,7 @@ typedef struct seq {
     uint8_t song_rec, song_play;
     uint32_t song_start;                 /* the bar the song (or its recording) started on */
     uint16_t song_from;                  /* (3.4.2, issue #27) the song's bar it starts from (a LINE's first) */
+    uint32_t song_off;                   /* (3.17.4) spooled into a line: the ticks its patterns are in already, at the change */
     uint8_t swing;                       /* every track's swing, 0 (straight) .. 100 (a pair played 75 / 25) */
     uint8_t batch, batch_done;           /* batch: the edits until it is cleared count as one undo */
     uint8_t rec_free;                    /* (3.4.2) what seq_key records now is SEQ_FREE (the arp, a roll) */
@@ -177,6 +178,8 @@ void seq_song_record(seq_t *s, int on);                  /* on: from the next ba
 void seq_song_play(seq_t *s, int on);
 void seq_song_play_from(seq_t *s, int on, int line);   /* (3.4.2) from that entry (then round to the first) */
 uint32_t seq_song_bar(const seq_t *s);                   /* the song's bar now */
+int seq_song_pos(const seq_t *s);                        /* (3.17.4) as heard, or where it goes at the next bar line */
+int seq_song_spool(seq_t *s, int d);                     /* (3.17.4) d bars on or back, at the next bar line (stopped: where PLAY starts); the line there, -1: no */
 /* the song by hand (SONG 2/2): an entry's bars (to the next), set (the later ones move), its pattern (trk < 0: every
  * track), how many entries (more: copies of the last, 4 bars each), the entry playing (-1 none) */
 #define SEQ_SONG_BARS 64

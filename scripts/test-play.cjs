@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Boot and exercise the exact host and every module staged for Pages.
 require('./test-catalog.cjs');
+require('./test-pair.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
